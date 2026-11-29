@@ -97,24 +97,23 @@ check('the file manager has a place of its own', ui.open === true && ui.hasManag
 check('and says plainly what the passphrase does and does not do',
   ui.saysWhatItIs === true && ui.saysWhatItIsNot === true, JSON.stringify(ui));
 
-console.log('\n===== the same manager in both places =====');
+console.log('\n===== one manager, reached from both places =====');
 const mounts = await page.evaluate(async () => {
   window.switchTab?.('vault');
   await new Promise((r) => setTimeout(r, 1800));
   const tabMount = document.getElementById('vaultFileManager');
-  const rich = Boolean(tabMount && tabMount.querySelector('.chat-files-head') && tabMount.querySelector('.chat-files-list'));
-  /* Secure Chat's own copy is on the Data page of Settings now, behind the "Local files" row. */
+  const rich = Boolean(tabMount && tabMount.querySelector('.fm-views') && tabMount.querySelector('.fm-list'));
+  /* The Data page of Settings has one row that leads to the same page. */
   window.PoorijaMessenger.go('settings'); window.PoorijaSettingsPages.reset(); window.PoorijaSettingsPages.open('data');
   await new Promise((r) => setTimeout(r, 1200));
-  document.getElementById('chatFileManagerToggle')?.click();
+  const row = document.querySelector('[data-row="files"], [data-msgr-row="files"]');
+  row?.click();
   await new Promise((r) => setTimeout(r, 1400));
-  const chatMount = document.getElementById('chatFileManager');
-  const chatRich = Boolean(chatMount && !chatMount.classList.contains('hidden') && chatMount.querySelector('.chat-files-list'));
-  return { rich, chatRich, mounts: document.querySelectorAll('[data-file-manager]').length };
+  return { rich, row: Boolean(row), tab: window.PoorijaApp.state.activeTab, mounts: document.querySelectorAll('[data-file-manager]').length };
 });
 console.log('  ' + JSON.stringify(mounts));
 check('the tab shows the real file manager, not a stub', mounts.rich === true, JSON.stringify(mounts));
-check('and Secure Chat still shows its own copy', mounts.chatRich === true, JSON.stringify(mounts));
+check('and the Data page of Settings leads to that same one', mounts.row && mounts.tab === 'vault' && mounts.mounts === 1, JSON.stringify(mounts));
 
 console.log('\n===== locking hides the listing =====');
 const hidden = await page.evaluate(async () => {

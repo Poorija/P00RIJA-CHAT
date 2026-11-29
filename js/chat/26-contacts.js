@@ -842,7 +842,7 @@ return `
 `;
 panel.querySelectorAll('[data-chat-jump-message]').forEach((button) => {
 button.addEventListener('click', () => {
-const target = document.querySelector(`[data-id="${button.getAttribute('data-chat-jump-message')}"]`);
+const target = showInThread(button.getAttribute('data-chat-jump-message'));
 target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 target?.classList.add('selected');
 });

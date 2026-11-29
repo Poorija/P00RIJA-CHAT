@@ -12587,7 +12587,7 @@ scroll-margin-top: calc(var(--app-header-height, 4rem) + 0.75rem) !important;
 scroll-margin-bottom: calc(var(--app-keyboard-inset, 0px) + 0.5rem) !important;
 }
 /* Unified Button Styling - 2026-05-15 */
-.bg-brand-500, .bg-brand-600, button.bg-brand-500, button.bg-brand-600, button.bg-gradient-to-r, .chat-send-btn, .audio-play-btn, #setupBtn, #unlockBtn, #verifyResetBtn, #chatSaveProfileBtn, [onclick^="startEncryption"], [onclick^="startDecryption"], [onclick^="generateSecureShare"], [onclick^="newSecureNote"], [onclick^="saveSecureNote"], [onclick^="shareCurrentSecureNote"], [onclick^="signSelectedContent"], [onclick^="verifySelectedSignature"], [onclick^="generateSelfDestructMessage"], [onclick^="readSelfDestructMessage"], [onclick^="resetTabOrder"], [onclick^="renderSecurityCenter"], [onclick^="generateSignatureKeyPair"], [onclick^="downloadSecureShareBundle"], [onclick^="openSecureShare"], [onclick^="exportMigrationData"], [onclick^="importMigrationData"], [onclick^="importPublicKey"], [onclick^="changeSecurityQuestions"], [onclick^="generateTextKey"], [onclick^="setPanicPassword"], [onclick^="saveAdvancedPassword"], [onclick^="promptInstallApp"], [onclick^="selectLanguage"] {
+.bg-brand-500, .bg-brand-600, button.bg-brand-500, button.bg-brand-600, button.bg-gradient-to-r, .chat-send-btn, .audio-play-btn, #setupBtn, #unlockBtn, #verifyResetBtn, #chatSaveProfileBtn, [onclick^="startEncryption"], [onclick^="startDecryption"], [onclick^="generateSecureShare"], [onclick^="newSecureNote"], [onclick^="saveSecureNote"], [onclick^="shareCurrentSecureNote"], [onclick^="signSelectedContent"], [onclick^="verifySelectedSignature"], [onclick^="generateSelfDestructMessage"], [onclick^="readSelfDestructMessage"], :is([data-on-click="a92"]), :is([data-on-click="a35"]), [onclick^="generateSignatureKeyPair"], [onclick^="downloadSecureShareBundle"], [onclick^="openSecureShare"], :is([data-on-click="a41"]), :is([data-on-click="a45"]), [onclick^="importPublicKey"], :is([data-on-click="a58"]), [onclick^="generateTextKey"], :is([data-on-click="a37"], [data-on-click="a94"]), [onclick^="saveAdvancedPassword"], :is([data-on-click="a1"]), :is([data-on-click="a3"], [data-on-click="a4"]) {
 background: linear-gradient(135deg, var(--app-accent), var(--app-accent-2, var(--app-accent))) !important;
 background-color: var(--app-accent) !important;
 color: var(--app-on-accent, #ffffff) !important;
@@ -12597,10 +12597,19 @@ opacity: 1 !important;
 visibility: visible !important;
 transition: all 0.2s ease !important;
 }
-.bg-brand-500:hover, .bg-brand-600:hover, button.bg-brand-500:hover, button.bg-brand-600:hover, button.bg-gradient-to-r:hover, .chat-send-btn:hover, .audio-play-btn:hover, #setupBtn:hover, #unlockBtn:hover, #verifyResetBtn:hover, #chatSaveProfileBtn:hover, [onclick^="startEncryption"]:hover, [onclick^="startDecryption"]:hover, [onclick^="generateSecureShare"]:hover, [onclick^="newSecureNote"]:hover, [onclick^="saveSecureNote"]:hover, [onclick^="shareCurrentSecureNote"]:hover, [onclick^="signSelectedContent"]:hover, [onclick^="verifySelectedSignature"]:hover, [onclick^="generateSelfDestructMessage"]:hover, [onclick^="readSelfDestructMessage"]:hover, [onclick^="resetTabOrder"]:hover, [onclick^="renderSecurityCenter"]:hover, [onclick^="generateSignatureKeyPair"]:hover, [onclick^="downloadSecureShareBundle"]:hover, [onclick^="openSecureShare"]:hover, [onclick^="exportMigrationData"]:hover, [onclick^="importMigrationData"]:hover, [onclick^="importPublicKey"]:hover, [onclick^="changeSecurityQuestions"]:hover, [onclick^="generateTextKey"]:hover, [onclick^="setPanicPassword"]:hover, [onclick^="saveAdvancedPassword"]:hover, [onclick^="promptInstallApp"]:hover, [onclick^="selectLanguage"]:hover {
+.bg-brand-500:hover, .bg-brand-600:hover, button.bg-brand-500:hover, button.bg-brand-600:hover, button.bg-gradient-to-r:hover, .chat-send-btn:hover, .audio-play-btn:hover, #setupBtn:hover, #unlockBtn:hover, #verifyResetBtn:hover, #chatSaveProfileBtn:hover, [onclick^="startEncryption"]:hover, [onclick^="startDecryption"]:hover, [onclick^="generateSecureShare"]:hover, [onclick^="newSecureNote"]:hover, [onclick^="saveSecureNote"]:hover, [onclick^="shareCurrentSecureNote"]:hover, [onclick^="signSelectedContent"]:hover, [onclick^="verifySelectedSignature"]:hover, [onclick^="generateSelfDestructMessage"]:hover, [onclick^="readSelfDestructMessage"]:hover, :is([data-on-click="a92"]):hover, :is([data-on-click="a35"]):hover, [onclick^="generateSignatureKeyPair"]:hover, [onclick^="downloadSecureShareBundle"]:hover, [onclick^="openSecureShare"]:hover, :is([data-on-click="a41"]):hover, :is([data-on-click="a45"]):hover, [onclick^="importPublicKey"]:hover, :is([data-on-click="a58"]):hover, [onclick^="generateTextKey"]:hover, :is([data-on-click="a37"], [data-on-click="a94"]):hover, [onclick^="saveAdvancedPassword"]:hover, :is([data-on-click="a1"]):hover, :is([data-on-click="a3"], [data-on-click="a4"]):hover {
 filter: brightness(1.1) !important;
 transform: scale(1.02) !important;
 box-shadow: var(--app-btn-glow) !important;
+}
+/* Not yet ready to press: pale, and plainly not pressable. The rule above holds
+   every button at full strength, which made a disabled one look ready. */
+#setupBtn:disabled, #setupBtn:disabled:hover {
+    opacity: 0.38 !important;
+    filter: grayscale(0.85) !important;
+    box-shadow: none !important;
+    transform: none !important;
+    cursor: not-allowed !important;
 }
 /* Ensure theme-specific overrides for buttons are removed to maintain unification */
 html.theme-neon button.bg-brand-500, html.theme-neon button.bg-brand-600 {
@@ -12641,7 +12650,7 @@ box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 16%, transparen
 [onclick^="startDecryption"],
 [onclick^="generateSelfDestructMessage"],
 [onclick^="readSelfDestructMessage"],
-[onclick^="renderSecurityCenter"],
+:is([data-on-click="a35"]),
 [onclick^="generateSecureShare"],
 [onclick^="downloadSecureShareBundle"],
 [onclick^="openSecureShare"],
@@ -12651,7 +12660,7 @@ box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 16%, transparen
 [onclick^="generateSignatureKeyPair"],
 [onclick^="signSelectedContent"],
 [onclick^="verifySelectedSignature"],
-[onclick^="resetTabOrder"]
+:is([data-on-click="a92"])
 ) {
 box-shadow: 0 2px 8px color-mix(in srgb, var(--app-text) 12%, transparent) !important;
 }
@@ -12659,7 +12668,7 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--app-text) 12%, transparent) !impo
 [onclick^="startDecryption"],
 [onclick^="generateSelfDestructMessage"],
 [onclick^="readSelfDestructMessage"],
-[onclick^="renderSecurityCenter"],
+:is([data-on-click="a35"]),
 [onclick^="generateSecureShare"],
 [onclick^="downloadSecureShareBundle"],
 [onclick^="openSecureShare"],
@@ -12669,7 +12678,7 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--app-text) 12%, transparent) !impo
 [onclick^="generateSignatureKeyPair"],
 [onclick^="signSelectedContent"],
 [onclick^="verifySelectedSignature"],
-[onclick^="resetTabOrder"]
+:is([data-on-click="a92"])
 ):hover {
 box-shadow: 0 6px 16px color-mix(in srgb, var(--app-text) 14%, transparent) !important;
 filter: brightness(1.05) !important;

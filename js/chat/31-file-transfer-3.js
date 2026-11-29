@@ -775,15 +775,18 @@ function stopCustomRingtone() {
 }
 function startRingtoneLoop() {
 if (chatState.ringtoneInterval || chatState.customRingtoneAudio) return Promise.resolve();
-const custom = selectedSoundFile('call');
-if (custom) return startCustomRingtone(custom);
+/* The caller's own ringtone, when they have one. */
+const ringId = chatState.ringFor || chatState.profile.ringtoneId;
+const own = findCustomSound(ringId);
+if (own && own.slot === 'call') return startCustomRingtone(own);
 primeRingtoneAudio();
-playRingtonePattern();
-const option = getRingtoneOption();
-chatState.ringtoneInterval = window.setInterval(() => playRingtonePattern(), Math.max(900, option.gap));
+playRingtonePattern(ringId);
+const option = getRingtoneOption(ringId);
+chatState.ringtoneInterval = window.setInterval(() => playRingtonePattern(ringId), Math.max(900, option.gap));
 return Promise.resolve();
 }
 function stopRingtoneLoop() {
+chatState.ringFor = '';
 stopCustomRingtone();
 if (chatState.ringtoneInterval) {
 window.clearInterval(chatState.ringtoneInterval);
@@ -826,8 +829,11 @@ pause: () => {},
 };
 // Modern Audio Player state and helpers
 const audioPlayers = new Map();
-function playSound(name) {
+/* `record`: whom it is from or who is calling, for their own sound. */
+function playSound(name, record = null) {
 try {
+if (record && name === 'message' && conversationSoundId(record, 'message')) { playMessageChime(conversationSoundId(record, 'message')); return; }
+if (name === 'ringing' && !chatState.ringtoneInterval && !chatState.customRingtoneAudio) chatState.ringFor = record ? conversationSoundId(record, 'call') : '';
 const sound = sounds[name];
 if (sound) {
 sound.currentTime = 0;
@@ -998,7 +1004,7 @@ syncComposerDirection();
 syncComposerHeight(composer);
 }
 });
-playSound('ringing');
+playSound('ringing', peer);
 if (call) chatState.pendingIncomingCall = call;
 if (invite) chatState.pendingIncomingInvite = invite;
 if (chatState.incomingCallTimer) clearTimeout(chatState.incomingCallTimer);

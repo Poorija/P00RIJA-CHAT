@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.20.23';
+const APP_VERSION_SEMVER = '2.21.2';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v41';
+  return 'chat-v44';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -215,6 +215,7 @@ pwaBenefitDesc: 'برای تجربه بهتر، اجرای آفلاین، ظاه
 installOrGuide: 'نصب / راهنمای نصب',
 continueInBrowser: 'ادامه در مرورگر',
 panicPasswordPlaceholder: 'رمز پروفایل طعمهٔ جدید',
+panicPasswordConfirmPlaceholder: 'تکرار رمز طعمه',
 eraseButtonLabel: 'پاک کردن همه‌چیز در این دستگاه',
 play: 'پخش',
 oneMinute: '1 دقیقه',
@@ -984,6 +985,7 @@ pwaBenefitDesc: 'Install this app as a PWA for a better experience, offline use,
 installOrGuide: 'Install / Setup Guide',
 continueInBrowser: 'Continue in Browser',
 panicPasswordPlaceholder: 'New decoy profile password',
+panicPasswordConfirmPlaceholder: 'Repeat the decoy password',
 eraseButtonLabel: 'Erase everything on this device',
 play: 'Play',
 oneMinute: '1 minute',
@@ -5147,7 +5149,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.20.23-chat-v41';
+const reloadKey = 'poorija-sw-reload-2.21.2-chat-v44';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5160,7 +5162,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.20.23-chat-v41', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.21.2-chat-v44', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -5739,6 +5741,12 @@ reject(wedged);
 })
 ]);
 }
+/* Safari on a Mac, in a tab or added to the Dock. Every WebAuthn ceremony
+   there needs its own click: a second one started by the page after the first
+   is refused. A phone's Safari is not meant by this (coarse pointer). */
+function isAppleDesktopWebKit() {
+return /Apple/.test(navigator.vendor || '') && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS/.test(navigator.userAgent || '') && !isCoarsePointerDevice();
+}
 /* The presence strategy's ceremony: assert THE configured credential, no
    extensions — extension-bearing requests are what wedge some Android
    engines even when the fingerprint sheet itself succeeds. */
@@ -5951,7 +5959,17 @@ support: 'preferred'
    no extensions at all. Desktop browsers negotiate extensions cleanly and
    keep the full-strength first attempt. */
 const bareRequest = () => { const request = baseRequest(); delete request.extensions; return request; };
-const attempts = isCoarsePointerDevice()
+/* Safari: one shape for each click, the next one on the next (see above). The
+   first asks for the key material at creation, so that no second ceremony is
+   needed where Safari can answer it. */
+const safariShapes = [
+() => ({ ...baseRequest(), extensions: { prf: { eval: { first: PASSKEY_PRF_SALT.buffer } } }, authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' } }),
+() => ({ ...bareRequest(), authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'preferred' } }),
+() => ({ ...bareRequest(), authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' } })
+];
+const attempts = isAppleDesktopWebKit()
+? [safariShapes[(Number(state.passkeyShapeIndex) || 0) % safariShapes.length]]
+: isCoarsePointerDevice()
 ? [
 () => ({ ...bareRequest(), authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' } }),
 () => ({ ...baseRequest(), authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' } }),
@@ -6036,11 +6054,17 @@ const credentialId = arrayBufferToBase64Url(credential.rawId);
    instead of the fingerprint. */
 const transports = readCredentialTransports(credential);
 const extensionResults = credential.getClientExtensionResults ? credential.getClientExtensionResults() : {};
-const prfEnabled = Boolean(extensionResults.prf?.enabled || extensionResults.prf?.results?.first);
+/* The key material may come with the creation itself (no second ceremony). */
+const seedAtCreation = extensionResults.prf?.results?.first || null;
+let prfEnabled = Boolean(extensionResults.prf?.enabled || seedAtCreation);
 const largeBlobSupported = Boolean(extensionResults.largeBlob?.supported);
-let record;
+let record = null;
+/* The stronger kinds need a second ceremony. A browser that refuses it (Safari
+   does, without a new click) still has the passkey it just made: the presence
+   kind below uses it as it is, rather than the whole setup failing. */
+try {
 if (prfEnabled) {
-const seed = await derivePasskeyPrfSeed(credential.rawId);
+const seed = seedAtCreation ? new Uint8Array(seedAtCreation) : await webauthnWithWatchdog(() => derivePasskeyPrfSeed(credential.rawId));
 const wrapped = await encryptPasskeyPayload(state.masterPassword, seed);
 record = {
 credentialId,
@@ -6051,14 +6075,21 @@ cipher: wrapped.cipher,
 iv: wrapped.iv
 };
 } else if (largeBlobSupported) {
-await writePasskeyLargeBlob(credential.rawId, state.masterPassword);
+await webauthnWithWatchdog(() => writePasskeyLargeBlob(credential.rawId, state.masterPassword));
 record = {
 credentialId,
 transports,
 createdAt: new Date().toISOString(),
 strategy: 'largeBlob'
 };
-} else {
+}
+} catch (error) {
+if (String(error?.name || '') === 'PoorigaWebauthnWedged') throw error;
+console.warn('[passkey-enroll] the second ceremony did not go through; using the compatible kind:', error?.name || error);
+prfEnabled = false;
+record = null;
+}
+if (!record) {
 /* No PRF, no largeBlob (Brave on Android and friends). The passkey stays
    the user-presence ceremony that gates quick unlock; the master password
    is sealed with a random key kept in this browser's own storage. Weaker
@@ -6102,10 +6133,15 @@ env: describePasskeyEnvironment(),
 /* The engine's raw refusal used to be pasted into this toast. Same reasoning
    as the lock screen: recorded, not displayed. Whether the person cancelled is
    the one distinction they can act on, so it is the one that survives. */
+/* The next click tries the next shape (Safari). */
+const retryHere = isAppleDesktopWebKit();
+if (retryHere) state.passkeyShapeIndex = (Number(state.passkeyShapeIndex) || 0) + 1;
 showNotification(
 cancelled
 ? (state.language === 'fa' ? 'فعال‌سازی بایومتریک لغو شد.' : 'Biometric setup was cancelled.')
-: (state.language === 'fa' ? 'فعال‌سازی بایومتریک انجام نشد.' : 'Biometric setup did not go through.'),
+: (retryHere
+? (state.language === 'fa' ? 'فعال‌سازی بایومتریک انجام نشد. یک بار دیگر دکمه را بزنید تا روش دیگری امتحان شود.' : 'Biometric setup did not go through. Press the button once more to try another way.')
+: (state.language === 'fa' ? 'فعال‌سازی بایومتریک انجام نشد.' : 'Biometric setup did not go through.')),
 'error'
 );
 }
@@ -6647,9 +6683,17 @@ if (pass.length < 8) {
 showNotification(fa ? 'رمز طعمه باید دست‌کم ۸ نویسه باشد' : 'The decoy password needs at least 8 characters', 'warning');
 return;
 }
+/* Typed twice: a slip in a password that is never shown would leave a decoy
+   that opens for nobody, found out only when it is needed. */
+const confirmEl = document.getElementById(inputId.replace('panicPasswordInput', 'panicPasswordConfirm'));
+if (confirmEl && confirmEl !== inputEl && confirmEl.value !== pass) {
+showNotification(fa ? 'تکرار رمز طعمه با رمز یکسان نیست' : 'The repeated decoy password does not match', 'error');
+return;
+}
 try {
 await window.PoorijaVault.setAlternatePassword(state.activeProfile, pass);
 if (inputEl) inputEl.value = '';
+if (confirmEl) confirmEl.value = '';
 showNotification(fa
 ? 'رمز طعمه تنظیم شد. وارد کردن آن پروفایل طعمه را باز می‌کند — چیزی پاک نمی‌شود.'
 : 'Decoy password set. Entering it opens the decoy profile — nothing is erased.', 'success');
@@ -9516,7 +9560,7 @@ async function emergencyWipe({ purgeRelay = true, broadcast = true } = {}) {
   try {
     if (window.indexedDB) {
       const dbs = indexedDB.databases ? await indexedDB.databases() : [];
-      const names = new Set(['poorija-media', 'poorija-stickers', 'poorija-chat-appearance', ...(dbs || []).map(db => db.name).filter(Boolean)]);
+      const names = new Set(['poorija-media', 'poorija-stickers', 'poorija-chat-appearance', 'poorija-history', ...(dbs || []).map(db => db.name).filter(Boolean)]);
       await Promise.all([...names].map(name => new Promise((resolve, reject) => {
         const request = indexedDB.deleteDatabase(name);
         const timer = setTimeout(() => reject(new Error('Database deletion blocked: ' + name)), 5000);

@@ -143,7 +143,6 @@ const CALL_RING_TIMEOUT_MS = 120000;
    than a ring, because a connection that has to go the long way round through
    TURN is slow rather than broken. */
 const CALL_CONNECT_TIMEOUT_MS = 25000;
-const CHAT_RENDER_WINDOW_SIZE = 80;
 /* ------------------------------------------------------------------
  * Remote-value sanitizers.
  *
@@ -274,7 +273,6 @@ Object.defineProperties(globalThis, {
   "SESSION_READY_TIMEOUT_MS": { get() { return SESSION_READY_TIMEOUT_MS; }, set() { throw new TypeError('Assignment to constant variable SESSION_READY_TIMEOUT_MS.'); }, configurable: true },
   "CALL_RING_TIMEOUT_MS": { get() { return CALL_RING_TIMEOUT_MS; }, set() { throw new TypeError('Assignment to constant variable CALL_RING_TIMEOUT_MS.'); }, configurable: true },
   "CALL_CONNECT_TIMEOUT_MS": { get() { return CALL_CONNECT_TIMEOUT_MS; }, set() { throw new TypeError('Assignment to constant variable CALL_CONNECT_TIMEOUT_MS.'); }, configurable: true },
-  "CHAT_RENDER_WINDOW_SIZE": { get() { return CHAT_RENDER_WINDOW_SIZE; }, set() { throw new TypeError('Assignment to constant variable CHAT_RENDER_WINDOW_SIZE.'); }, configurable: true },
   "RESERVED_CONVERSATION_KEYS": { get() { return RESERVED_CONVERSATION_KEYS; }, set() { throw new TypeError('Assignment to constant variable RESERVED_CONVERSATION_KEYS.'); }, configurable: true },
   "isReservedConversationKey": { get() { return isReservedConversationKey; }, set(value) { isReservedConversationKey = value; }, configurable: true },
   "sanitizeRemoteId": { get() { return sanitizeRemoteId; }, set(value) { sanitizeRemoteId = value; }, configurable: true },

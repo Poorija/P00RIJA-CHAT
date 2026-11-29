@@ -1107,6 +1107,7 @@ async function importStickerFiles(fileList) {
   }
 
   renderStickerPanel();
+  refreshPackManager();
   renderStorageCard().catch(() => {});
   const added = created.reduce((sum, pack) => sum + pack.stickers.length, 0);
   if (added || (loose.length && !created.length)) {
@@ -1236,6 +1237,7 @@ async function importTelegramStickerPack(text) {
   chatState.stickerActivePackId = pack.id;
   rememberActiveStickerPack(pack.id);
   renderStickerPanel();
+  refreshPackManager();
   renderStorageCard().catch(() => {});
   const missing = list.length - stickers.length;
   notify(missing
@@ -1290,6 +1292,8 @@ function renderPackManagerList() {
      showed the packs' stored arrival order instead, so an arrow seemed to do
      nothing here while the panel quietly moved. */
   const packs = orderedStickerPacks();
+  const gifs = packManagerElement.querySelector('[data-packman-gifs]');
+  if (gifs) gifs.textContent = t(`گیف‌ها (${gifLibraryRecords().length})`, `GIFs (${gifLibraryRecords().length})`);
   if (!packs.length) {
     list.innerHTML = `<p class="packman-note">${app().escapeHTML(t('هنوز پکی وارد نکرده‌اید.', 'No packs imported yet.'))}</p>`;
     syncPackManagerFooter();
@@ -1307,8 +1311,10 @@ function renderPackManagerList() {
     return `<div class="packman-row">
       <input type="checkbox" data-pack-id="${app().escapeHTML(pack.id)}" aria-label="${app().escapeHTML(pack.title || '')}">
       ${thumb}
-      <input class="packman-name" data-rename="${app().escapeHTML(pack.id)}" value="${app().escapeHTML(pack.title || '')}" maxlength="60">
-      <span class="packman-count">${pack.stickers?.length || 0}</span>
+      <span class="packman-main">
+        <input class="packman-name" data-rename="${app().escapeHTML(pack.id)}" value="${app().escapeHTML(pack.title || '')}" maxlength="60">
+        <button type="button" class="packman-open-pack" data-packpage-open="${app().escapeHTML(pack.id)}">${app().escapeHTML(t(`استیکرها: ${pack.stickers?.length || 0}`, `Stickers: ${pack.stickers?.length || 0}`))} <i class="fas ${document.documentElement.dir === 'rtl' ? 'fa-chevron-left' : 'fa-chevron-right'}" aria-hidden="true"></i></button>
+      </span>
       <button type="button" class="packman-share" data-pack-one-share="${app().escapeHTML(pack.id)}" title="${app().escapeHTML(t('ارسال این پک به گفتگوی باز', 'Share this pack into the open chat'))}" aria-label="${app().escapeHTML(t('ارسال این پک', 'Share this pack'))}"><i class="fas fa-share-nodes"></i></button>
       <span class="packman-move">
         <button type="button" data-move="up" data-pack-id="${app().escapeHTML(pack.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${app().escapeHTML(t('بالا', 'Up'))}"><i class="fas fa-chevron-up" aria-hidden="true"></i></button>
@@ -1346,6 +1352,7 @@ function openPackCoverPicker(packId) {
 }
 
 function closePackManager() {
+  if (packManagerElement?.querySelector('.packpage')) clearPackPagePicks();
   packManagerElement?.remove();
   packManagerElement = null;
   document.documentElement.classList.remove('packman-open');
@@ -1364,6 +1371,10 @@ function openPackManager() {
       </div>
       <div class="packman-body">
         <p class="packman-note">${app().escapeHTML(t('نام هر پک را همین‌جا می‌توانید عوض کنید، و با فلش‌ها ترتیبشان را. ترتیب همان است که در پنل استیکر می‌بینید. برای عوض کردن تصویر شاخص یک پک، روی تصویرش بزنید. با دکمهٔ ارسال هر پک را جداگانه، یا چندتا را تیک‌زده با هم برای گفتگوی باز بفرستید.', 'Rename a pack in place, and use the arrows to order them. That order is the one the sticker panel shows. Tap a pack\'s picture to choose its cover. The share button sends one pack; tick several and send them together into the open chat.'))}</p>
+        <div class="packman-actions">
+          <button type="button" data-packpage-import><i class="fas fa-file-import" aria-hidden="true"></i> <span>${app().escapeHTML(t('وارد کردن استیکر', 'Import stickers'))}</span></button>
+          <button type="button" data-packpage-open="__gifs__"><i class="fas fa-photo-film" aria-hidden="true"></i> <span data-packman-gifs></span></button>
+        </div>
         <div class="packman-list" data-pack-list></div>
       </div>
       <div class="packman-foot">
@@ -1443,7 +1454,9 @@ function openPackManager() {
   }, true);
   host.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && event.target.closest('[data-rename]')) event.target.blur();
-    if (event.key === 'Escape') closePackManager();
+    if (event.key !== 'Escape') return;
+    if (host.querySelector('.packpage')) closePackPage();
+    else closePackManager();
   });
 
   renderPackManagerList();
@@ -2342,6 +2355,8 @@ async function copySelectedStickersTo(target, { move = false } = {}) {
  */
 const STICKER_VIRTUAL_RECENT = '__recent__';
 const STICKER_VIRTUAL_FAVOURITE = '__favourite__';
+/* Every pack at once, as a grid to choose from. */
+const STICKER_VIRTUAL_ALL = '__all__';
 
 /* What a cell draws. A sticker that stays still: its thumbnail. One that
    moves: its still, at once, and the moving sticker over it once it is on
@@ -2413,7 +2428,7 @@ function renderStickerPanel() {
     renderGifShelf();
     return;
   }
-  grid.classList.remove('is-managing', 'is-empty');
+  grid.classList.remove('is-managing', 'is-empty', 'is-all-packs');
   const packs = orderedStickerPacks();
   /* Leaving the manage view ends the pick: a tick that survives into the
      sticker grid and reappears weeks later is a question with no answer. */
@@ -2443,7 +2458,8 @@ function renderStickerPanel() {
   if (activeId === STICKER_VIRTUAL_RECENT && !recent.length) activeId = '';
   if (activeId === STICKER_VIRTUAL_FAVOURITE && !favourites.length) activeId = '';
   const activePack = packs.find((pack) => pack.id === activeId);
-  const virtual = activeId === STICKER_VIRTUAL_RECENT || activeId === STICKER_VIRTUAL_FAVOURITE;
+  const allPacks = activeId === STICKER_VIRTUAL_ALL;
+  const virtual = allPacks || activeId === STICKER_VIRTUAL_RECENT || activeId === STICKER_VIRTUAL_FAVOURITE;
   if (!virtual && !activePack) activeId = packs[0].id;
   chatState.stickerActivePackId = activeId;
 
@@ -2464,7 +2480,10 @@ function renderStickerPanel() {
       t('دلخواه‌ها', 'Favourites'), true) : '',
   ].filter(Boolean).join('');
 
-  const tabsHtml = virtualTabs + packs.map((pack) => tabButton(pack.id, packCoverHtml(pack), pack.title)).join('')
+  /* First, where it is always on screen: with many packs the strip shows only
+     some of them. */
+  const allTab = `<button type="button" class="chat-sticker-tab chat-sticker-tab-all ${allPacks ? 'active' : ''}" data-chat-sticker-all title="${app().escapeHTML(t(`همهٔ پک‌ها (${packs.length})`, `All packs (${packs.length})`))}" aria-label="${app().escapeHTML(t('همهٔ پک‌ها', 'All packs'))}"><i class="fas fa-table-cells-large" aria-hidden="true"></i></button>`;
+  const tabsHtml = allTab + virtualTabs + packs.map((pack) => tabButton(pack.id, packCoverHtml(pack), pack.title)).join('')
     + `<button type="button" class="chat-sticker-tab chat-sticker-tab-add" data-chat-sticker-import title="${app().escapeHTML(t('وارد کردن استیکر', 'Import stickers'))}"><i class="fas fa-plus"></i></button>`;
   /* Written only when it changed: a redraw for something else (a sticker
      sent, a star) must not make every picture load again. */
@@ -2472,6 +2491,7 @@ function renderStickerPanel() {
     tabs.innerHTML = tabsHtml;
     tabs.__html = tabsHtml;
     startPackCovers(tabs);
+    showActiveStickerTab(tabs);
   }
   ensurePackCovers(packs);
 
@@ -2499,6 +2519,18 @@ function renderStickerPanel() {
         <button type="button" class="chat-sticker-selbtn" data-chat-sticker-clear-packs>${app().escapeHTML(t('لغو', 'Clear'))}</button>
       </div>
     </div>`;
+    return;
+  }
+
+  if (allPacks) {
+    stickerSelectionBarHidden();
+    const tiles = packs.map((pack) => `<button type="button" class="chat-sticker-pack-tile" data-chat-sticker-open="${app().escapeHTML(pack.id)}">${packCoverHtml(pack, 'chat-sticker-pack-tile-cover')}<span dir="auto">${app().escapeHTML(pack.title || '')}</span></button>`).join('');
+    grid.classList.add('is-all-packs');
+    if (grid.__html !== tiles || !grid.firstElementChild) {
+      grid.innerHTML = tiles;
+      grid.__html = tiles;
+    }
+    startPackCovers(grid);
     return;
   }
 
@@ -2543,6 +2575,29 @@ function renderStickerPanel() {
     ensurePackThumbs(activePack).catch(() => {});
   }
 }
+
+function stickerSelectionBarHidden() {
+  const bar = document.getElementById('chatStickerSelbar');
+  if (bar && !stickerSelectionActive()) { bar.classList.add('hidden'); bar.replaceChildren(); }
+}
+/* The tab of what is showing is brought into the strip's view, without moving
+   anything else on the page. */
+function showActiveStickerTab(tabs) {
+  const tab = tabs.querySelector('.chat-sticker-tab.active');
+  if (!tab || !tabs.clientWidth) return;
+  const box = tabs.getBoundingClientRect();
+  const at = tab.getBoundingClientRect();
+  if (at.left < box.left) tabs.scrollLeft += at.left - box.left - 8;
+  else if (at.right > box.right) tabs.scrollLeft += at.right - box.right + 8;
+}
+/* A mouse wheel turns one way only: over the strip it moves along it. */
+document.addEventListener('wheel', (event) => {
+  const tabs = event.target.closest?.('#chatStickerTabs');
+  if (!tabs || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || tabs.scrollWidth <= tabs.clientWidth) return;
+  event.preventDefault();
+  const step = event.deltaMode === 1 ? event.deltaY * 32 : event.deltaY;
+  tabs.scrollLeft += getComputedStyle(tabs).direction === 'rtl' ? -step : step;
+}, { passive: false });
 
 /* The sticker library, reachable from a test.
  *
@@ -2998,11 +3053,14 @@ Object.defineProperties(globalThis, {
   "copySelectedStickersTo": { get() { return copySelectedStickersTo; }, set(value) { copySelectedStickersTo = value; }, configurable: true },
   "STICKER_VIRTUAL_RECENT": { get() { return STICKER_VIRTUAL_RECENT; }, set() { throw new TypeError('Assignment to constant variable STICKER_VIRTUAL_RECENT.'); }, configurable: true },
   "STICKER_VIRTUAL_FAVOURITE": { get() { return STICKER_VIRTUAL_FAVOURITE; }, set() { throw new TypeError('Assignment to constant variable STICKER_VIRTUAL_FAVOURITE.'); }, configurable: true },
+  "STICKER_VIRTUAL_ALL": { get() { return STICKER_VIRTUAL_ALL; }, set() { throw new TypeError('Assignment to constant variable STICKER_VIRTUAL_ALL.'); }, configurable: true },
   "stickerCellMediaHtml": { get() { return stickerCellMediaHtml; }, set(value) { stickerCellMediaHtml = value; }, configurable: true },
   "stickerCellHtml": { get() { return stickerCellHtml; }, set(value) { stickerCellHtml = value; }, configurable: true },
   "STICKER_STRIP_MAX": { get() { return STICKER_STRIP_MAX; }, set() { throw new TypeError('Assignment to constant variable STICKER_STRIP_MAX.'); }, configurable: true },
   "stickerStripHtml": { get() { return stickerStripHtml; }, set(value) { stickerStripHtml = value; }, configurable: true },
   "renderStickerPanel": { get() { return renderStickerPanel; }, set(value) { renderStickerPanel = value; }, configurable: true },
+  "stickerSelectionBarHidden": { get() { return stickerSelectionBarHidden; }, set(value) { stickerSelectionBarHidden = value; }, configurable: true },
+  "showActiveStickerTab": { get() { return showActiveStickerTab; }, set(value) { showActiveStickerTab = value; }, configurable: true },
   "setStickerPanelVisible": { get() { return setStickerPanelVisible; }, set(value) { setStickerPanelVisible = value; }, configurable: true },
   "findStickerRecord": { get() { return findStickerRecord; }, set(value) { findStickerRecord = value; }, configurable: true },
   "sendStickerRecord": { get() { return sendStickerRecord; }, set(value) { sendStickerRecord = value; }, configurable: true },

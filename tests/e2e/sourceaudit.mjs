@@ -66,8 +66,12 @@ check(`index.html: inline <script> blocks do not grow (${inlineScripts}, ceiling
    and what remains writes markup; every one of those that carries somebody else's text escapes it
    (app().escapeHTML), which is checked by reading them, not by this count — the count is what stops the
    number growing unnoticed. */
-const INNERHTML_CEILING = 215;
-const INNERHTML_TEMPLATE_CEILING = 103;
+/* 2.21.0 raised both once, for the pages it added (the message menu and album
+   reactions, the conversation page, the merged file manager, a sticker pack's
+   page, the thread's off-screen drawing): ten sites, each read, each escaping
+   what is not its own. */
+const INNERHTML_CEILING = 225;
+const INNERHTML_TEMPLATE_CEILING = 106;
 const jsFiles = [];
 (function collect(dir) {
   for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {

@@ -152,7 +152,7 @@ function jumpToFirstUnread(conversationId) {
   const id = firstUnreadEntryId(conversationId);
   if (!id) return false;
   window.setTimeout(() => {
-    const node = document.querySelector(`#chatMessages [data-id="${CSS.escape(id)}"]`);
+    const node = showInThread(id);
     if (!node) return;
     node.scrollIntoView({ block: 'center', behavior: 'smooth' });
     node.classList.add('is-first-unread');

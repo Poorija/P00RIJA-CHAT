@@ -689,7 +689,7 @@ if (isReservedConversationKey(incoming.conversationId)) return null;
 /* Whether this account said yes to the group is its own answer, and who put
    it there is what this device authenticated — neither is something a
    record from outside gets to carry (49-message-requests.js). */
-const { accepted: _theirAnswer, addedBy: _theirClaim, ...space } = incoming;
+const { accepted: _theirAnswer, addedBy: _theirClaim, chatThemeId: _theirColours, messageToneId: _theirTone, ringtoneId: _theirRing, ...space } = incoming;
 if (space.type !== 'group') return null;
 if (!spaceIncludesLocalUser(space)) return null;
 const collection = chatState.spaces.groups;
@@ -763,7 +763,8 @@ return collection[0];
 async function buildSignedSpaceSyncPayload(space, note = '') {
 const payload = {
 type: 'space-sync',
-space,
+/* This device's colours and sounds for the group stay on it. */
+space: Object.fromEntries(Object.entries(space || {}).filter(([name]) => !CONVERSATION_PREF_FIELDS.includes(name))),
 note: note || '',
 createdAt: new Date().toISOString(),
 fromFingerprint: chatState.identity?.fingerprint || '',

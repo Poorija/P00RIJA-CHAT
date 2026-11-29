@@ -408,12 +408,19 @@ wsServer.on('connection', (ws, req) => {
       record.routeQueries.count += 1;
       if (record.routeQueries.count > 120) return;
       const asked = sanitizeFingerprint(String(message.toFingerprint || '').slice(0, 128));
-      const home = (residentSocketUp(asked) || identityLivesHere(asked)) && !guestBook.movedTo(asked);
+      const home = (residentSocketUp(asked) || identityLivesHere(asked)) && !guestBook.movedTo(asked) && !livesElsewhere(asked);
       const guestHere = !home && guestBook.isGuest(asked);
       safeSend(ws, {
         type: 'route', toFingerprint: asked, home, up: Boolean(findOpenPresenceByFingerprint(asked)),
         ...(guestHere ? { guest: true, ...(guestNoticeFor(asked) ? { notice: guestNoticeFor(asked) } : {}) } : {}), tag: String(message.tag || '').slice(0, 96),
       });
+      return;
+    }
+
+    /* "I am on this relay now", signed (28-where-someone-lives-now.js). */
+    if (message.type === 'home-here') {
+      if (!record.identityVerified) return;
+      acceptHomeHere(record, message);
       return;
     }
 

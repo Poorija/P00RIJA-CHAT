@@ -1,0 +1,47 @@
+/* Sticker packs: the manager's actions and the page of one pack
+   (js/chat/74-pack-manager.js), and the picker's grid of all packs. */
+
+html.msgr body .packman-actions { order: 0; flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+html.msgr body .packman-actions button {
+  flex: 1 1 140px; min-height: 46px; padding: 8px 12px; border: 0; border-radius: 14px;
+  background: var(--cell); color: var(--tint); font: 600 calc(15px * var(--fs, 1))/1.3 var(--ui-font);
+}
+html.msgr body .packman-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+html.msgr body .packman-main .packman-name { width: 100%; }
+html.msgr body .packman-open-pack {
+  min-height: 28px; padding: 2px 0; border: 0; background: transparent; color: var(--tint);
+  font: 500 calc(13px * var(--fs, 1))/1.3 var(--ui-font); text-align: start; white-space: nowrap;
+}
+
+html.msgr body .packpage .packpage-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px var(--gutter) 0; }
+html.msgr body .packpage .packpage-count { flex: 1 1 auto; color: var(--label-2); font-size: calc(13px * var(--fs, 1)); }
+html.msgr body .packpage .packman-coverpick-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+html.msgr body .packpage .packman-coverpick-cell { position: relative; }
+html.msgr body .packpage .packman-coverpick-cell.is-picked { outline: 3px solid var(--tint-fill); outline-offset: -3px; background: color-mix(in srgb, var(--tint) 16%, transparent); }
+html.msgr body .packpage .packpage-tick {
+  position: absolute; inset-block-start: 4px; inset-inline-end: 4px; display: none; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%; background: var(--tint-fill); color: var(--on-tint, #fff); font-size: 11px;
+}
+html.msgr body .packpage .is-picked .packpage-tick { display: grid; }
+html.msgr body .packpage .packpage-foot {
+  flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px;
+  padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 0.5px solid var(--sep);
+}
+html.msgr body .packpage .packpage-tool {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 48px; padding: 6px 10px; border: 0; border-radius: 12px; background: var(--cell); color: var(--tint);
+  font: 600 calc(12px * var(--fs, 1))/1.25 var(--ui-font); text-align: center;
+}
+html.msgr body .packpage .packpage-bar .packpage-tool { flex-direction: row; min-height: 40px; }
+html.msgr body .packpage .packpage-tool.is-danger { color: var(--red); }
+html.msgr body .packpage .packpage-tool:disabled { opacity: 0.4; }
+
+html.msgr #mainApp #content-chat .chat-sticker-grid.is-all-packs { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+html.msgr #mainApp #content-chat .chat-sticker-pack-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 8px 4px;
+  border: 0; border-radius: 12px; background: var(--fill); color: var(--label);
+}
+html.msgr #mainApp #content-chat .chat-sticker-pack-tile > :first-child { width: 52px; height: 52px; display: grid; place-items: center; object-fit: contain; }
+html.msgr #mainApp #content-chat .chat-sticker-pack-tile > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+
+html.msgr body .packpage { background: var(--bg); }

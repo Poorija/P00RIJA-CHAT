@@ -165,125 +165,13 @@ function usageDonut(slices, total) {
   </svg>`;
 }
 
-function fileManagerState() {
-  chatState.fileManager = chatState.fileManager || { category: 'all', query: '', sort: 'recent' };
-  return chatState.fileManager;
+/* A file of a chat behind its own lock, while it is locked. */
+function localFileHidden(file) {
+  return Boolean(file?.conversationId) && conversationLocked(file.conversationId);
 }
-
-/* Two places show this: the fold inside Secure Chat, and the Device files tab.
-   Rendering both from one function means they can never drift apart, and the
-   filter, sort and search a user sets in one carry into the other. */
-async function renderFileManager() {
-  /* A mount is skipped when it is folded away itself, or when it sits on a tab
-     that is not showing. Not an offsetParent test: the Secure Chat fold is
-     opened by removing .hidden from an ancestor in the same tick, and a
-     visibility check would race that and leave the fold empty. */
-  const cards = [...document.querySelectorAll('[data-file-manager]')].filter((node) => {
-    if (node.classList.contains('hidden')) return false;
-    const tab = node.closest('.tab-content');
-    return !tab || !tab.classList.contains('hidden');
-  });
-  if (!cards.length) return;
-  const state = fileManagerState();
-  const files = await collectLocalFiles();
-  chatState.fileManagerCache = files;
-  const totals = new Map(FILE_CATEGORIES.map((category) => [category.id, { bytes: 0, count: 0 }]));
-  files.forEach((file) => {
-    const bucket = totals.get(file.category);
-    if (!bucket) return;
-    bucket.bytes += file.size;
-    bucket.count += 1;
-  });
-  const total = [...totals.values()].reduce((sum, bucket) => sum + bucket.bytes, 0);
-  const slices = FILE_CATEGORIES.map((category) => ({
-    ...category,
-    bytes: totals.get(category.id).bytes,
-    count: totals.get(category.id).count,
-  }));
-
-  let quota = null;
-  try {
-    const estimate = await navigator.storage?.estimate?.();
-    if (estimate?.quota) quota = estimate;
-  } catch (_error) { /* not everywhere */ }
-
-  const visible = files
-    .filter((file) => state.category === 'all' || file.category === state.category)
-    .filter((file) => !state.query || file.name.toLowerCase().includes(state.query.toLowerCase()))
-    .sort((a, b) => (state.sort === 'size' ? b.size - a.size : b.createdAt - a.createdAt));
-
-  const chips = [
-    { id: 'all', label: t('همه', 'All'), count: files.length },
-    ...slices.filter((slice) => slice.count > 0).map((slice) => ({ id: slice.id, label: t(slice.fa, slice.en), count: slice.count })),
-  ];
-
-  const markup = `
-    <div class="chat-files-head">
-      <span><i class="fas fa-folder-open"></i> ${app().escapeHTML(t('مدیریت فایل‌های محلی', 'Local file manager'))}</span>
-      <button type="button" data-files-refresh class="chat-storage-refresh" title="${app().escapeHTML(t('بازخوانی', 'Refresh'))}"><i class="fas fa-rotate"></i></button>
-    </div>
-    <div class="chat-files-summary">
-      ${usageDonut(slices, total)}
-      <div class="chat-files-legend">
-        ${slices.map((slice) => `
-          <button type="button" class="chat-files-legend-row ${state.category === slice.id ? 'is-on' : ''}" data-files-category="${slice.id}">
-            <span class="chat-files-dot" style="background:${slice.color}"></span>
-            <span class="chat-files-legend-name"><i class="fas ${slice.icon}"></i> ${app().escapeHTML(t(slice.fa, slice.en))}</span>
-            <span class="chat-files-legend-size">${app().escapeHTML(formatVaultBytes(slice.bytes))}</span>
-            <span class="chat-files-legend-share">${total ? Math.round((slice.bytes / total) * 100) : 0}%</span>
-          </button>`).join('')}
-      </div>
-    </div>
-    ${quota ? `
-      <div class="chat-files-quota">
-        <div class="chat-files-quota-bar"><span style="width:${Math.min(100, Math.round(((quota.usage || 0) / quota.quota) * 100))}%"></span></div>
-        <span>${app().escapeHTML(t(
-          `${formatVaultBytes(quota.usage || 0)} از ${formatVaultBytes(quota.quota)} سهمیهٔ مرورگر`,
-          `${formatVaultBytes(quota.usage || 0)} of ${formatVaultBytes(quota.quota)} browser quota`,
-        ))}</span>
-      </div>` : ''}
-    <div class="chat-files-controls">
-      <div class="chat-files-chips">
-        ${chips.map((chip) => `<button type="button" class="chat-files-chip ${state.category === chip.id ? 'is-on' : ''}" data-files-category="${chip.id}">${app().escapeHTML(chip.label)} <b>${chip.count}</b></button>`).join('')}
-      </div>
-      <div class="chat-files-tools">
-        <input type="search" data-files-search value="${app().escapeHTML(state.query)}" placeholder="${app().escapeHTML(t('جستجوی نام فایل', 'Search file names'))}">
-        <button type="button" data-files-sort="${state.sort === 'size' ? 'recent' : 'size'}" class="chat-soft-btn">
-          <i class="fas ${state.sort === 'size' ? 'fa-arrow-down-wide-short' : 'fa-clock'}"></i>
-          ${app().escapeHTML(state.sort === 'size' ? t('بزرگ‌ترین', 'Largest') : t('تازه‌ترین', 'Newest'))}
-        </button>
-        ${state.category !== 'all' ? `<button type="button" data-files-clear-category="${state.category}" class="chat-soft-btn danger">${app().escapeHTML(t('حذف این دسته', 'Delete this group'))}</button>` : ''}
-      </div>
-    </div>
-    <div class="chat-files-list">
-      ${visible.length ? visible.slice(0, 300).map((file) => {
-        const category = FILE_CATEGORIES.find((item) => item.id === file.category) || FILE_CATEGORIES[3];
-        const where = conversationLabelFor(file.conversationId);
-        return `
-        <div class="chat-files-row" data-file-id="${app().escapeHTML(file.id)}" data-file-source="${file.source}">
-          <span class="chat-files-icon" style="color:${category.color}"><i class="fas ${category.icon}"></i></span>
-          <span class="chat-files-meta">
-            <b>${app().escapeHTML(file.name)}${file.count ? ` · ${file.count} ${app().escapeHTML(t('استیکر', 'stickers'))}` : ''}</b>
-            <i>${app().escapeHTML(formatVaultBytes(file.size))}${file.createdAt ? ` · ${new Date(file.createdAt).toLocaleDateString(language() === 'fa' ? 'fa-IR' : 'en-GB')}` : ''}${where ? ` · ${where}` : ''}</i>
-          </span>
-          ${file.source === 'vault' ? `<button type="button" data-file-open="${app().escapeHTML(file.id)}" title="${app().escapeHTML(t('باز کردن', 'Open'))}"><i class="fas fa-up-right-from-square"></i></button>` : ''}
-          <button type="button" data-file-save="${app().escapeHTML(file.id)}" title="${app().escapeHTML(t('ذخیره روی دستگاه', 'Save to device'))}"><i class="fas fa-download"></i></button>
-          <button type="button" class="is-danger" data-file-delete="${app().escapeHTML(file.id)}" title="${app().escapeHTML(t('حذف', 'Delete'))}"><i class="fas fa-trash"></i></button>
-        </div>`;
-      }).join('') : `<div class="chat-files-empty">${app().escapeHTML(t('چیزی در این دسته نیست.', 'Nothing in this group.'))}</div>`}
-      ${visible.length > 300 ? `<div class="chat-files-empty">${app().escapeHTML(t(`${visible.length - 300} مورد دیگر — با جستجو محدودتر کنید.`, `${visible.length - 300} more — narrow it down with search.`))}</div>` : ''}
-    </div>`;
-  cards.forEach((card) => {
-    // A lock can close while the IndexedDB reads above are in flight.
-    if (!vaultLockState().unlocked) {
-      card.classList.add('hidden'); card.replaceChildren(); return;
-    }
-    card.innerHTML = markup;
-  });
-}
-
 function findLocalFile(id) {
-  return (chatState.fileManagerCache || []).find((file) => file.id === id) || null;
+  const file = (chatState.fileManagerCache || []).find((item) => item.id === id);
+  return file && !localFileHidden(file) ? file : null;
 }
 
 /* An iPhone or iPad saves through the share sheet ("Save Image", "Save to
@@ -377,6 +265,7 @@ async function deleteLocalFile(id) {
   await renderFileManager();
   renderStorageCard();
   renderMessages();
+  await refreshConversationInfo();
 }
 
 async function clearFileCategory(category) {
@@ -1545,6 +1434,7 @@ async function applyPortableProfilePayload(payload, { confirmed = false } = {}) 
     chatState.calls = [];
     chatState.sessions.clear();
     localStorage.removeItem(CHAT_HISTORY_STORAGE_KEY);
+    if (typeof clearHistoryArchive === 'function') clearHistoryArchive(chatStorageAddress(CHAT_HISTORY_STORAGE_KEY)).catch(() => {});
     localStorage.removeItem(CHAT_CALLS_STORAGE_KEY);
     localStorage.removeItem(CHAT_SESSION_KEYS_STORAGE_KEY);
     /* The account's device role starts over with its new identity. */
@@ -3186,8 +3076,7 @@ Object.defineProperties(globalThis, {
   "collectLocalFiles": { get() { return collectLocalFiles; }, set(value) { collectLocalFiles = value; }, configurable: true },
   "conversationLabelFor": { get() { return conversationLabelFor; }, set(value) { conversationLabelFor = value; }, configurable: true },
   "usageDonut": { get() { return usageDonut; }, set(value) { usageDonut = value; }, configurable: true },
-  "fileManagerState": { get() { return fileManagerState; }, set(value) { fileManagerState = value; }, configurable: true },
-  "renderFileManager": { get() { return renderFileManager; }, set(value) { renderFileManager = value; }, configurable: true },
+  "localFileHidden": { get() { return localFileHidden; }, set(value) { localFileHidden = value; }, configurable: true },
   "findLocalFile": { get() { return findLocalFile; }, set(value) { findLocalFile = value; }, configurable: true },
   "chatIsAppleMobile": { get() { return chatIsAppleMobile; }, set(value) { chatIsAppleMobile = value; }, configurable: true },
   "saveFilesToDevice": { get() { return saveFilesToDevice; }, set(value) { saveFilesToDevice = value; }, configurable: true },

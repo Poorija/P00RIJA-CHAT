@@ -310,7 +310,7 @@ document.addEventListener('click', (event) => {
   if (!button || chatState.selectionMode) return;
   event.preventDefault();
   event.stopPropagation();
-  if (Date.now() < mediaHeldUntil) return;
+  if (Date.now() < messageHeldUntil) return;
   openVideoEntry(button.getAttribute('data-chat-video'));
 }, true);
 
@@ -336,6 +336,8 @@ function groupAlbumBubbles(panel) {
            stylesheet cannot override: the time is said once, under the last. */
         if (index < run.length - 1) bubble.querySelector(':scope > .chat-message-meta')?.style.setProperty('display', 'none', 'important');
       });
+      /* Reactions to the album as a whole, under it (73-message-menu.js). */
+      if (typeof appendAlbumReactions === 'function') appendAlbumReactions(wrap);
     }
     run = [];
   };
@@ -383,47 +385,16 @@ function openPhotoEntry(entryId) {
   openPhotoViewer({ items: photos.map(photoItemOf), index, kind: 'chat' });
 }
 
-/* A tap on a photo. Not while messages are being picked: a tap then means
-   "this one too". A press held on it (or a right click) is the message's
-   own menu instead, with the reactions, as on any other message: the tap that
-   opens the viewer used to stop every click on the picture, so a photo could
-   not be reacted to at all. */
-let mediaHoldTimer = 0;
-let mediaHeldUntil = 0;
-function openMediaToolbar(target) {
-  const bubble = target.closest?.('.chat-message-bubble');
-  if (!bubble || typeof bubble.onclick !== 'function') return false;
-  mediaHeldUntil = Date.now() + 700;
-  bubble.onclick({ target: bubble });
-  return true;
-}
-document.addEventListener('pointerdown', (event) => {
-  const media = event.target.closest?.('[data-chat-photo], [data-chat-video]');
-  window.clearTimeout(mediaHoldTimer);
-  if (!media || event.pointerType === 'mouse' || chatState.selectionMode) return;
-  const x = event.clientX; const y = event.clientY;
-  const cancel = (move) => {
-    if (move && Math.hypot(move.clientX - x, move.clientY - y) < 10) return;
-    window.clearTimeout(mediaHoldTimer);
-    document.removeEventListener('pointermove', cancel, true);
-  };
-  document.addEventListener('pointermove', cancel, true);
-  document.addEventListener('pointerup', () => cancel(), { once: true, capture: true });
-  mediaHoldTimer = window.setTimeout(() => openMediaToolbar(media), 450);
-}, true);
-document.addEventListener('contextmenu', (event) => {
-  const media = event.target.closest?.('[data-chat-photo], [data-chat-video]');
-  if (!media || chatState.selectionMode) return;
-  event.preventDefault();
-  openMediaToolbar(media);
-}, true);
+/* A tap on a photo opens it. Not while messages are being picked: a tap then
+   means "this one too". Not at the end of a press held on it either: that is
+   the message's menu (73-message-menu.js), as on any other message. */
 document.addEventListener('click', (event) => {
   const button = event.target.closest?.('[data-chat-photo]');
   if (!button) return;
   if (chatState.selectionMode) return;
   event.preventDefault();
   event.stopPropagation();
-  if (Date.now() < mediaHeldUntil) return;
+  if (Date.now() < messageHeldUntil) return;
   openPhotoEntry(button.getAttribute('data-chat-photo'));
 }, true);
 
@@ -1493,9 +1464,6 @@ Object.defineProperties(globalThis, {
   "photoItemOf": { get() { return photoItemOf; }, set(value) { photoItemOf = value; }, configurable: true },
   "photoFileName": { get() { return photoFileName; }, set(value) { photoFileName = value; }, configurable: true },
   "openPhotoEntry": { get() { return openPhotoEntry; }, set(value) { openPhotoEntry = value; }, configurable: true },
-  "mediaHoldTimer": { get() { return mediaHoldTimer; }, set(value) { mediaHoldTimer = value; }, configurable: true },
-  "mediaHeldUntil": { get() { return mediaHeldUntil; }, set(value) { mediaHeldUntil = value; }, configurable: true },
-  "openMediaToolbar": { get() { return openMediaToolbar; }, set(value) { openMediaToolbar = value; }, configurable: true },
   "photoIsTouch": { get() { return photoIsTouch; }, set() { throw new TypeError('Assignment to constant variable photoIsTouch.'); }, configurable: true },
   "photoBlobOf": { get() { return photoBlobOf; }, set(value) { photoBlobOf = value; }, configurable: true },
   "savePhoto": { get() { return savePhoto; }, set(value) { savePhoto = value; }, configurable: true },

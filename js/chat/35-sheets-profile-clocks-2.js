@@ -404,12 +404,6 @@ updateChatShellMode();
 renderPeers();
 renderActivePeer();
 });
-/* Their face, full size: the header avatar is a thumbnail and used to answer
-   no tap at all. The popup reads the live record, so it always shows what the
-   thread shows — never a stale copy of either. */
-document.getElementById('chatActiveAvatar')?.addEventListener('click', () => {
-openPeerPhotoCard(getActiveConversation());
-});
 /* Looked at first, changed from there: the viewer has Save, Edit and Change. With
    no picture yet there is nothing to look at, and the chooser opens. */
 document.getElementById('chatProfileAvatarBtn')?.addEventListener('click', () => {
@@ -1472,9 +1466,17 @@ if (event.target.closest('[data-chat-sticker-import]')) {
 openStickerImport();
 return;
 }
-const tab = event.target.closest('[data-chat-sticker-pack]');
+if (event.target.closest('[data-chat-sticker-all]')) {
+chatState.stickerActivePackId = STICKER_VIRTUAL_ALL;
+chatState.stickerManageMode = false;
+document.getElementById('chatStickerManageBtn')?.classList.remove('is-active');
+renderStickerPanel();
+return;
+}
+const tile = event.target.closest('[data-chat-sticker-open]');
+const tab = tile || event.target.closest('[data-chat-sticker-pack]');
 if (tab) {
-chatState.stickerActivePackId = tab.getAttribute('data-chat-sticker-pack') || '';
+chatState.stickerActivePackId = tab.getAttribute(tile ? 'data-chat-sticker-open' : 'data-chat-sticker-pack') || '';
 /* Tapping a tab is the choice worth remembering across a reload. */
 rememberActiveStickerPack(chatState.stickerActivePackId);
 chatState.stickerManageMode = false;
@@ -1687,54 +1689,6 @@ notify(t('وارد کردن استیکر ناموفق بود.', 'Sticker import 
 }
 // --- encrypted local vault -------------------------------------------
 document.getElementById('chatStorageRefreshBtn')?.addEventListener('click', () => renderStorageCard().catch(() => {}));
-// --- the local file manager ----------------------------------------------
-document.getElementById('chatFileManagerToggle')?.addEventListener('click', async () => {
-const card = document.getElementById('chatFileManager');
-if (!card) return;
-const opening = card.classList.contains('hidden');
-card.classList.toggle('hidden', !opening);
-document.getElementById('chatFileManagerToggle')?.classList.toggle('is-active', opening);
-if (opening) await renderFileManager();
-});
-document.addEventListener('click', async (event) => {
-if (!event.target.closest?.('[data-file-manager]')) return;
-const category = event.target.closest('[data-files-category]');
-if (category) {
-fileManagerState().category = category.getAttribute('data-files-category');
-await renderFileManager();
-return;
-}
-const sort = event.target.closest('[data-files-sort]');
-if (sort) {
-fileManagerState().sort = sort.getAttribute('data-files-sort');
-await renderFileManager();
-return;
-}
-if (event.target.closest('[data-files-refresh]')) { await renderFileManager(); return; }
-const clear = event.target.closest('[data-files-clear-category]');
-if (clear) { await clearFileCategory(clear.getAttribute('data-files-clear-category')); return; }
-const open = event.target.closest('[data-file-open]');
-if (open) { await openLocalFile(open.getAttribute('data-file-open')); return; }
-const save = event.target.closest('[data-file-save]');
-if (save) { await saveLocalFile(save.getAttribute('data-file-save')); return; }
-const remove = event.target.closest('[data-file-delete]');
-if (remove) { await deleteLocalFile(remove.getAttribute('data-file-delete')); }
-});
-let fileSearchTimer = 0;
-document.addEventListener('input', (event) => {
-const search = event.target.closest?.('[data-files-search]');
-if (!search || !search.closest('[data-file-manager]')) return;
-const mount = search.closest('[data-file-manager]');
-window.clearTimeout(fileSearchTimer);
-fileSearchTimer = window.setTimeout(() => {
-fileManagerState().query = search.value || '';
-renderFileManager().then(() => {
-/* Re-rendering steals focus from the box the user is typing in. */
-const box = mount.querySelector('[data-files-search]');
-if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-});
-}, 260);
-});
 document.getElementById('chatClearOldMediaBtn')?.addEventListener('click', async () => {
 const removed = await clearMediaVault({ olderThanDays: 30 }).catch(() => 0);
 notify(removed

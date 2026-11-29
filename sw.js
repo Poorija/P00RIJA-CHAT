@@ -7,7 +7,7 @@
  * version as a network service and its users are entitled to your source.
  */
 
-const CACHE_NAME = 'poorija-chat-v2.20.23-chat-v41';
+const CACHE_NAME = 'poorija-chat-v2.21.2-chat-v44';
 
 // Live endpoints proxied by nginx: never cached, always straight to the network.
 const NETWORK_ONLY_PREFIXES = [
@@ -148,6 +148,12 @@ const LAZY_ASSETS = [
   './js/chat/67-path-race.js',
   './js/chat/68-sfu-call.js',
   './js/chat/69-notice-hints.js',
+  './js/chat/70-thread-view.js',
+  './js/chat/71-history-store.js',
+  './js/chat/72-file-manager.js',
+  './js/chat/73-message-menu.js',
+  './js/chat/74-pack-manager.js',
+  './js/chat/75-conversation-info.js',
   './js/chat/sfu-worklet.js',
   './vendor/noise-suppressor/rnnoise-worklet.js',
   './vendor/noise-suppressor/rnnoise.wasm',

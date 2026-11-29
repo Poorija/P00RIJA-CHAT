@@ -541,7 +541,9 @@ html.msgr body .packman-back i { font-size: calc(18px * var(--fs, 1)); }
 html.msgr body .packman-body { padding: 0 var(--gutter) 12px; }
 html.msgr body .packman-note { margin: 14px 16px 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; opacity: 1; color: var(--label-2); order: 2; }
 html.msgr body .packman-body { display: flex; flex-direction: column; }
-html.msgr body .packman-list { order: 1; margin-top: 14px; gap: 0; border-radius: var(--r-card); background: var(--cell); overflow: hidden; }
+/* Its own height, always: clipped corners made it shrink to the screen, which
+   cut every pack past the ninth off with nothing to scroll. */
+html.msgr body .packman-list { order: 1; flex: 0 0 auto; margin-top: 14px; gap: 0; border-radius: var(--r-card); background: var(--cell); overflow: hidden; }
 html.msgr body .packman-row { gap: 12px; min-height: 64px; padding: 8px 14px; border: 0; border-radius: 0; background: transparent; }
 html.msgr body .packman-row + .packman-row { border-top: 0.5px solid var(--sep); }
 html.msgr body .packman-row.on { background: color-mix(in srgb, var(--tint) 12%, transparent); }
@@ -572,7 +574,7 @@ html.msgr body .packman-bulk.is-danger { background: color-mix(in srgb, var(--re
 html.msgr body .packman-bulk:disabled { opacity: 0.4; }
 html.msgr body .packman-list > :not(.packman-row) { padding: 22px 16px; text-align: center; color: var(--label-2); font-size: calc(15px * var(--fs, 1)); }
 html.msgr body .packman-foot { flex-wrap: wrap; }
-html.msgr body .packman-count { flex: 1 0 100%; text-align: center; align-self: auto; }
+html.msgr body .packman-foot .packman-count { flex: 1 0 100%; text-align: center; align-self: auto; }
 html.msgr body .packman-bulk { flex: 1 1 0; white-space: nowrap; padding: 0 10px; font-size: calc(16px * var(--fs, 1)); }
 
 /* ---- Telegram's buttons: what a page asks you to press, not a row that opens something ------ */

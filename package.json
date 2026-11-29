@@ -1,7 +1,7 @@
 {
   "name": "p00rija-chat",
-  "version": "2.20.23",
-  "buildTag": "chat-v41",
+  "version": "2.21.2",
+  "buildTag": "chat-v44",
   "description": "P00RIJA Chat — end-to-end encrypted messenger with its own relay",
   "main": "scripts/server.js",
   "directories": {

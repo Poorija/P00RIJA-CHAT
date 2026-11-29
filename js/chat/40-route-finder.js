@@ -128,14 +128,29 @@ function discoverHomeRelay(peerRecord, { force = false } = {}) {
   if (!force && previous && Date.now() - previous.at < ROUTE_DISCOVERY_COOLDOWN_MS) return Promise.resolve(previous.found || null);
   const promise = (async () => {
     const relays = await linkedRelays();
-    if (!relays.length || !chatState.ws || chatState.ws.readyState !== WebSocket.OPEN) return null;
+    if (!chatState.ws || chatState.ws.readyState !== WebSocket.OPEN) return null;
     const asked = relays.map((relay) => {
       const tag = transitQueryTag('route');
       const answer = awaitTransitAnswer(tag, 15000);
       sendViaTransit({ type: 'route-query', toFingerprint: fingerprint, tag }, { id: relay.id, key: relay.key }, peerRecord);
       return answer.then((reply) => ({ relay, reply }));
     });
+    /* And this relay itself, over the socket: somebody who moved HERE is on no
+       linked relay, and the stored route would go on naming the one they left. */
+    const own = relayPinFor(chatServerOrigin());
+    if (own?.id && own.publicKey) {
+      const tag = transitQueryTag('route');
+      const answer = awaitTransitAnswer(tag, 10000);
+      chatState.ws.send(JSON.stringify({ type: 'route-query', toFingerprint: fingerprint, tag }));
+      asked.push(answer.then((reply) => ({ relay: { id: own.id, key: own.publicKey }, reply: reply?.home === true ? { ...reply, origin: chatServerOrigin() } : reply })));
+    }
+    if (!asked.length) return null;
     const results = await Promise.all(asked);
+    /* A relay that does not know its own public address yet answers without
+       one; the list it came from names it. */
+    for (const result of results) {
+      if (result.reply?.type === 'route' && !result.reply.origin && result.relay.origin) result.reply = { ...result.reply, origin: result.relay.origin };
+    }
     const hit = results.find(({ reply }) => reply?.type === 'route' && reply.home === true && reply.origin);
     if (!hit) {
       /* Not living anywhere that answered, but staying somewhere as a guest:
@@ -279,6 +294,143 @@ function noteRouteBecameRoutable(peerRecord) {
       .catch((error) => console.warn('[Route] re-sending parked messages failed:', error?.message || error))
       .finally(() => routeResendInFlight.delete(fingerprint));
   }, 300);
+}
+
+/* ---- where I live, said to my relay and to my contacts ------------------- */
+
+/* A relay is changed by typing another address, and nothing told anybody: the
+   old relay went on keeping this account's mail as a resident's, and a contact
+   holding the old card wrote into it. So once this relay has proved the key,
+   it is told "I am here" in a statement signed with the identity key, which it
+   shows the rest of its family (scripts/server/28-where-someone-lives-now.js);
+   and when the relay is not the one the contacts were last told, each of them
+   is told too, with the same statement. */
+const HOME_SAID_AGAIN_MS = 60 * 60 * 1000;
+let homeSaid = { socket: null, at: 0 };
+/* A moment after the proof, on the same socket: a relay this account moved away
+   from tells a device that still comes here, with the signed move, just before
+   that moment, and the device follows it (62-guest-mode.js). Announcing at once
+   would say "I live here" on the way out and undo the move. */
+const HOME_SAY_AFTER_MS = 2500;
+function announceHomeSoon() {
+  const ws = chatState.ws;
+  window.setTimeout(() => {
+    if (chatState.ws !== ws) return;
+    announceHomeHere().catch((error) => console.warn('[Route] could not say where this account is:', error?.message || error));
+  }, HOME_SAY_AFTER_MS);
+}
+async function announceHomeHere({ attempt = 0 } = {}) {
+  const fingerprint = chatState.identity?.fingerprint || '';
+  const ws = chatState.ws;
+  if (!fingerprint || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  /* A guest stay is not a move: home is still home. */
+  if (chatState.profile?.activeGuest) return false;
+  if (homeSaid.socket === ws && Date.now() - homeSaid.at < HOME_SAID_AGAIN_MS) return false;
+  const home = myHomeRelay();
+  if (!home?.id || !home.key) {
+    /* The relay's identity is still being fetched: once more, shortly. */
+    if (attempt < 5) window.setTimeout(() => announceHomeHere({ attempt: attempt + 1 }).catch(() => {}), 2500);
+    return false;
+  }
+  homeSaid = { socket: ws, at: Date.now() };
+  const signed = await signGuestStatement({ v: 1, type: 'home-here', fp: fingerprint, to: home.id, at: Date.now() });
+  if (chatState.ws !== ws || ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify({ type: 'home-here', statement: signed.statement, sig: signed.sig }));
+  chatState.homeHere = signed;
+  if (chatState.profile.homeSaidTo !== home.id) {
+    chatState.profile.homeSaidTo = home.id;
+    saveEncrypted(CHAT_PROFILE_STORAGE_KEY, chatState.profile);
+    tellContactsMyRoute(signed, home).catch((error) => console.warn('[Route] contacts could not be told where I am:', error?.message || error));
+  }
+  return true;
+}
+async function tellContactsMyRoute(signed, home) {
+  const contacts = (chatState.peers || []).filter((peer) => !peer.type && peer.fingerprint && peer.publicKeyData
+    && peer.fingerprint !== chatState.identity?.fingerprint && isProfileAudience(peer));
+  const seen = new Set();
+  for (const peer of contacts.slice(0, 300)) {
+    if (seen.has(peer.fingerprint)) continue;
+    seen.add(peer.fingerprint);
+    sendRelayEnvelope(peer, {
+      type: 'route-update',
+      fingerprint: chatState.identity.fingerprint,
+      to: peer.fingerprint,
+      homeRelay: home,
+      homeHere: signed,
+      createdAt: new Date().toISOString(),
+      id: generateId('route'),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+}
+/* How old a statement may be and still move a route: past what a mailbox
+   keeps a message for. */
+const ROUTE_CLAIM_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/* The relay a statement names, as this device knows it: its own, one linked to
+   it, or the one already held for the contact. The statement signs the relay's
+   id only, so an address that travels beside it is never used. */
+async function claimedRoute(id, records) {
+  const origin = chatServerOrigin();
+  const own = relayPinFor(origin);
+  if (own?.id === id && own.publicKey) return normalizeHomeRelay({ origin, id, key: own.publicKey }, 'session');
+  const named = (list) => list.find((relay) => relay.id === id);
+  const linked = named(await linkedRelays()) || named(await linkedRelays({ force: true }));
+  if (!linked) return null;
+  const held = records.map((record) => normalizeHomeRelay(record.homeRelay)).find((home) => home?.id === id);
+  const address = linked.origin || held?.origin || '';
+  return address ? normalizeHomeRelay({ origin: address, id, key: linked.key }, 'session') : null;
+}
+/* A contact's own statement of where they are, checked against the key held for
+   them. The newest statement wins over whatever route was held, a card's
+   included: it is the same person speaking, later. `sender`: whom the relay
+   says the message is from, when it says; nobody else delivers it. */
+async function noteRouteUpdate(payload, { sender = '' } = {}) {
+  const signed = payload?.homeHere;
+  const statement = signed?.statement;
+  const fingerprint = String(payload?.fingerprint || '');
+  if (!statement || statement.v !== 1 || statement.type !== 'home-here' || statement.fp !== fingerprint || typeof signed.sig !== 'string') return false;
+  if (sender && sender !== fingerprint) return false;
+  const at = Number(statement.at);
+  if (!Number.isSafeInteger(at) || at - Date.now() > 10 * 60 * 1000 || Date.now() - at > ROUTE_CLAIM_MAX_AGE_MS) return false;
+  const records = peerRecordsForFingerprint(fingerprint);
+  const key = String(records[0]?.trustedKey || records[0]?.publicKeyData || '');
+  if (!records.length || !key) return false;
+  const holds = await verifyIdentitySignature(key, app().base64ToArrayBuffer(signed.sig), new TextEncoder().encode(directoryCanonicalJson(statement))).catch(() => false);
+  if (!holds) return false;
+  const home = await claimedRoute(String(statement.to || ''), records);
+  if (!home) return false;
+  let moved = false;
+  let changed = false;
+  for (const record of records) {
+    const current = normalizeHomeRelay(record.homeRelay);
+    if (current?.claimedAt >= at) continue;
+    if (current?.id !== home.id) moved = true;
+    record.homeRelay = { ...home, claimedAt: at, updatedAt: new Date().toISOString() };
+    changed = true;
+  }
+  if (!changed) return false;
+  saveContacts();
+  if (moved) {
+    chatState.guestRoutes?.delete(fingerprint);
+    routeDiscoveries.delete(fingerprint);
+    noteRouteBecameRoutable(records[0]);
+    askIfPeerIsThere(records[0], { force: true });
+    renderPeers();
+    renderActivePeer();
+  }
+  return true;
+}
+/* A relay has said the person is not where this device writes to them: look. */
+function noteContactMoved(fingerprint) {
+  const record = peerRecordsForFingerprint(String(fingerprint || ''))[0];
+  if (!record) return;
+  const last = routeDiscoveries.get(record.fingerprint)?.movedAt || 0;
+  if (Date.now() - last < 60 * 1000) return;
+  discoverHomeRelay(record, { force: true }).then((home) => {
+    if (home) { askIfPeerIsThere(record, { force: true }); renderPeers(); renderActivePeer(); }
+  });
+  const entry = routeDiscoveries.get(record.fingerprint);
+  if (entry) entry.movedAt = Date.now();
 }
 
 /* ---- messages parked at a relay their recipient never visits ------------- */
@@ -676,6 +828,16 @@ Object.defineProperties(globalThis, {
   "applyDiscoveredRoute": { get() { return applyDiscoveredRoute; }, set(value) { applyDiscoveredRoute = value; }, configurable: true },
   "routeResendInFlight": { get() { return routeResendInFlight; }, set() { throw new TypeError('Assignment to constant variable routeResendInFlight.'); }, configurable: true },
   "noteRouteBecameRoutable": { get() { return noteRouteBecameRoutable; }, set(value) { noteRouteBecameRoutable = value; }, configurable: true },
+  "HOME_SAID_AGAIN_MS": { get() { return HOME_SAID_AGAIN_MS; }, set() { throw new TypeError('Assignment to constant variable HOME_SAID_AGAIN_MS.'); }, configurable: true },
+  "homeSaid": { get() { return homeSaid; }, set(value) { homeSaid = value; }, configurable: true },
+  "HOME_SAY_AFTER_MS": { get() { return HOME_SAY_AFTER_MS; }, set() { throw new TypeError('Assignment to constant variable HOME_SAY_AFTER_MS.'); }, configurable: true },
+  "announceHomeSoon": { get() { return announceHomeSoon; }, set(value) { announceHomeSoon = value; }, configurable: true },
+  "announceHomeHere": { get() { return announceHomeHere; }, set(value) { announceHomeHere = value; }, configurable: true },
+  "tellContactsMyRoute": { get() { return tellContactsMyRoute; }, set(value) { tellContactsMyRoute = value; }, configurable: true },
+  "ROUTE_CLAIM_MAX_AGE_MS": { get() { return ROUTE_CLAIM_MAX_AGE_MS; }, set() { throw new TypeError('Assignment to constant variable ROUTE_CLAIM_MAX_AGE_MS.'); }, configurable: true },
+  "claimedRoute": { get() { return claimedRoute; }, set(value) { claimedRoute = value; }, configurable: true },
+  "noteRouteUpdate": { get() { return noteRouteUpdate; }, set(value) { noteRouteUpdate = value; }, configurable: true },
+  "noteContactMoved": { get() { return noteContactMoved; }, set(value) { noteContactMoved = value; }, configurable: true },
   "PARKED_RESEND_WINDOW_MS": { get() { return PARKED_RESEND_WINDOW_MS; }, set() { throw new TypeError('Assignment to constant variable PARKED_RESEND_WINDOW_MS.'); }, configurable: true },
   "noteQueuedForStranger": { get() { return noteQueuedForStranger; }, set(value) { noteQueuedForStranger = value; }, configurable: true },
   "routeUnknownWarned": { get() { return routeUnknownWarned; }, set() { throw new TypeError('Assignment to constant variable routeUnknownWarned.'); }, configurable: true },

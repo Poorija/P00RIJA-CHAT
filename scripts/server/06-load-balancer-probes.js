@@ -341,6 +341,16 @@ app.get('/transit-peers', (req, res) => {
     /* The first of a "|"-separated list: clients route by id and key, and an
        operator's alternates for the link are the link's business. */
     .map((entry) => ({ id: entry.id, key: entry.key, origin: String(entry.origin || '').split('|')[0] }));
+  /* Members of this family with no link of their own to this relay, reached
+     through one that has: the app asks them where somebody lives like any
+     other, and what it sends them is carried round. */
+  const own = new Set(peers.map((peer) => peer.id));
+  for (const id of directoryMembers()) {
+    if (id === relayIdentity.id || own.has(id) || !familyDetour(id)) continue;
+    const key = relayKeyFor(id);
+    const origin = String(directoryState.doc?.body?.relays?.find((relay) => relay.id === id)?.origins?.[0] || '');
+    if (key) peers.push({ id, key, origin, via: 'family' });
+  }
   /* Then the relays of partner families this relay's gateways reach, so the
      app's route discovery asks them too. */
   const listed = new Set(peers.map((peer) => peer.id));

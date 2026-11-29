@@ -24,7 +24,15 @@ html.msgr :is(.msgr-brand, .msgr-rail-bottom, .msgr-welcome) { display: none; }
     font-size: 9px;
     font-weight: 800;
     letter-spacing: 1.5px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    cursor: pointer;
   }
+  html.msgr .msgr-brand:hover { background: var(--fill); }
+  html.msgr .msgr-brand:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
   html.msgr .msgr-brand img { display: block; width: 38px; height: 38px; border-radius: 12px; box-shadow: 0 6px 18px color-mix(in srgb, var(--tint) 22%, transparent); }
   html.msgr body #mobileTabBar .mobile-tab-btn { flex: 0 0 58px; width: 100%; }
   html.msgr .msgr-rail-bottom {

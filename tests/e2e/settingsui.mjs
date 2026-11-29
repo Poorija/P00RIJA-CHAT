@@ -109,7 +109,8 @@ const placements = {
   messageTone: await where('chatMessageToneSelect'),
   lock: await where('chatLockToggle'),
   vault: await where('chatStorageCard'),
-  files: await where('chatFileManagerToggle'),
+  /* The file manager is one page now; the vault card holds the button to it. */
+  files: await A.evaluate(()=>{ const el=document.querySelector('#chatStorageCard [data-open-vault]'); return {found:Boolean(el), pane:el?.closest('[data-settings-pane]')?.getAttribute('data-settings-pane')||null}; }),
 };
 console.log('  ' + JSON.stringify(placements));
 check('connection keeps only the relay and TURN', placements.relay.pane==='connection' && placements.turn.pane==='connection', JSON.stringify([placements.relay,placements.turn]));
@@ -162,7 +163,7 @@ const storageWorks = await A.evaluate(async ()=>{
   document.querySelector('[data-settings-tab="storage"]')?.click();
   await new Promise(r=>setTimeout(r,1200));
   return {rows: document.querySelectorAll('#chatStorageStats .chat-storage-row').length,
-    fileBtn: Boolean(document.getElementById('chatFileManagerToggle')?.offsetParent)};
+    fileBtn: Boolean(document.querySelector('#chatStorageCard [data-open-vault]')?.offsetParent)};
 });
 console.log('  ' + JSON.stringify(storageWorks));
 check('the vault card still draws its numbers', storageWorks.rows>=3 && storageWorks.fileBtn, JSON.stringify(storageWorks));

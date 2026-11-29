@@ -1,0 +1,99 @@
+/* The file manager (js/chat/72-file-manager.js): one page, in the app's own
+   card and row style, usable on a narrow phone. */
+
+html.msgr #mainApp .fm { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+html.msgr #mainApp .fm [data-files-refresh] { margin-inline-start: auto; }
+
+html.msgr #mainApp .fm-views { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+html.msgr #mainApp .fm-views [role="tab"] {
+  min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px;
+  background: var(--fill); color: var(--label); font: 600 14px/1.2 var(--ui-font);
+}
+html.msgr #mainApp .fm-views [role="tab"].is-on { background: var(--tint-fill); color: var(--on-tint); }
+html.msgr #mainApp .fm-usage { border-radius: var(--r-card); background: var(--cell); padding: 4px 12px 10px; }
+html.msgr #mainApp .fm-usage > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--label); }
+
+html.msgr #mainApp .fm-selection {
+  position: sticky; top: 0; z-index: 4;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  padding: 8px 12px; border-radius: var(--r-card); background: var(--cell);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+html.msgr #mainApp .fm-all { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 600; color: var(--label); }
+html.msgr #mainApp .fm-selected-count { color: var(--label-2); font-size: 13px; }
+html.msgr #mainApp .fm-selection-actions { display: inline-flex; gap: 6px; margin-inline-start: auto; }
+html.msgr #mainApp .fm-selection-actions button {
+  min-height: 36px; padding: 6px 12px; border: 0; border-radius: 999px;
+  background: var(--fill-2); color: var(--tint); font: 600 13px/1.2 var(--ui-font);
+}
+html.msgr #mainApp .fm-selection-actions button.is-danger { color: var(--red); }
+html.msgr #mainApp .fm-selection-actions button:disabled { opacity: 0.4; }
+html.msgr #mainApp .fm input[type="checkbox"] { width: 20px; height: 20px; min-width: 20px; accent-color: var(--tint-fill); margin: 0; }
+
+html.msgr #mainApp .fm-list { display: flex; flex-direction: column; border-radius: var(--r-card); background: var(--cell); overflow: visible; max-height: none; }
+html.msgr #mainApp .chat-files-row.fm-row {
+  display: grid; grid-template-columns: auto 56px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 10px 12px; margin: 0; border: 0; border-radius: 0; background: transparent;
+  border-block-end: 1px solid var(--sep);
+  content-visibility: auto; contain-intrinsic-size: auto 78px;
+}
+html.msgr #mainApp .chat-files-row.fm-row:last-child { border-block-end: 0; }
+html.msgr #mainApp .chat-files-row.fm-row.is-picked { background: var(--fill-2); }
+html.msgr #mainApp .fm-check { display: grid; place-items: center; width: 28px; height: 44px; }
+html.msgr #mainApp .chat-files-row button.fm-thumb {
+  position: relative; display: grid; place-items: center; width: 56px; height: 56px; padding: 0;
+  overflow: hidden; border: 0; border-radius: 12px; background: var(--fill); color: var(--fm-kind); font-size: 20px;
+}
+html.msgr #mainApp .fm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+html.msgr #mainApp .fm-thumb-play { position: absolute; inset-block-end: 4px; inset-inline-end: 4px; font-size: 10px; color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: 999px; padding: 4px 5px; }
+html.msgr #mainApp .fm-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+html.msgr #mainApp .fm-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); font-size: 14px; }
+html.msgr #mainApp .fm-meta i { font-style: normal; color: var(--label-2); font-size: 12px; }
+html.msgr #mainApp .fm-who { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--label-2); font-size: 12px; }
+html.msgr #mainApp .fm-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.msgr #mainApp .fm-actions { display: inline-flex; gap: 4px; }
+html.msgr #mainApp .chat-files-row .fm-actions button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: var(--fill); color: var(--tint); }
+html.msgr #mainApp .chat-files-row .fm-actions button.is-danger { color: var(--red); }
+
+html.msgr #mainApp .fm-avatar {
+  display: inline-grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; overflow: hidden;
+  border-radius: 999px; background: var(--tint-fill); color: var(--on-tint); font: 700 15px/1 var(--ui-font);
+}
+html.msgr #mainApp .fm-avatar img { width: 100%; height: 100%; object-fit: cover; }
+html.msgr #mainApp .fm-avatar.is-tiny { width: 18px; height: 18px; font-size: 8px; }
+html.msgr #mainApp .fm-avatar.is-big { width: 64px; height: 64px; font-size: 22px; }
+html.msgr #mainApp .fm-people { display: flex; flex-direction: column; border-radius: var(--r-card); background: var(--cell); }
+html.msgr #mainApp button.fm-person {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: start;
+  border: 0; border-block-end: 1px solid var(--sep); background: transparent; color: var(--label);
+}
+html.msgr #mainApp button.fm-person:last-child { border-block-end: 0; }
+html.msgr #mainApp .fm-person-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+html.msgr #mainApp .fm-person-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.msgr #mainApp .fm-person-meta i { font-style: normal; color: var(--label-2); font-size: 12px; }
+html.msgr #mainApp .fm-person-go { color: var(--label-3); }
+html[dir="ltr"].msgr #mainApp .fm-person-go { transform: scaleX(-1); }
+html.msgr #mainApp .fm-person-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-card); background: var(--cell); }
+html.msgr #mainApp .fm-back { width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--fill); color: var(--tint); }
+html[dir="ltr"].msgr #mainApp .fm-back i { transform: scaleX(-1); }
+html.msgr #mainApp .fm-more { padding: 14px; text-align: center; color: var(--label-2); font-size: 13px; }
+
+html.msgr .fm-viewer { position: fixed; inset: 0; z-index: 12000; display: flex; flex-direction: column; background: rgba(6, 8, 14, 0.96); color: #fff; }
+html.msgr .fm-viewer-bar { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; }
+html.msgr .fm-viewer-bar button { width: 40px; height: 40px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+html.msgr .fm-viewer-bar button.is-danger { color: #fca5a5; }
+html.msgr .fm-viewer-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+html.msgr .fm-viewer-title b, html.msgr .fm-viewer-title i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.msgr .fm-viewer-title i { font-style: normal; font-size: 12px; opacity: 0.75; }
+html.msgr .fm-viewer-body { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+html.msgr .fm-viewer-body img, html.msgr .fm-viewer-body video { max-width: 100%; max-height: 100%; object-fit: contain; }
+html.msgr .fm-viewer-body audio { width: min(480px, 92vw); }
+
+@media (max-width: 520px) {
+  html.msgr #mainApp .chat-files-row.fm-row { grid-template-columns: auto 48px minmax(0, 1fr) auto; gap: 8px; padding: 8px; }
+  html.msgr #mainApp .chat-files-row button.fm-thumb { width: 48px; height: 48px; }
+  html.msgr #mainApp .chat-files-row .fm-actions { flex-direction: row; gap: 2px; }
+  html.msgr #mainApp .chat-files-row .fm-actions button { width: 32px; height: 32px; }
+  html.msgr #mainApp .chat-files-row .fm-actions button[data-file-open] { display: none; }
+  html.msgr #mainApp .fm-selection-actions { width: 100%; justify-content: flex-end; }
+}

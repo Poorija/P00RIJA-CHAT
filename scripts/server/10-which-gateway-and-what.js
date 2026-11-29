@@ -173,6 +173,7 @@ function shareReach() {
    relay reaches a member it has no link to through one that has. */
 const FAMILY_LINKS_MS = Math.max(1000, Number(process.env.CHAT_FAMILY_LINKS_MS || 60000));
 const familyLinksFrom = new Map();
+const familyKeys = new Map();
 let familyLinksTimer = null;
 function shareFamilyLinks() {
   if (familyLinksTimer) return;
@@ -180,8 +181,11 @@ function shareFamilyLinks() {
     familyLinksTimer = null;
     const members = directoryMembers();
     const ids = members.filter((id) => relayPeers.linkFor(id)?.isOpen?.());
+    /* With each one's key: a member that has no link to a relay, and never had
+       one, can still seal to it and send through here. */
+    const keys = Object.fromEntries(ids.map((id) => [id, relayPeers.linkFor(id)?.peerKey || '']));
     for (const id of ids) {
-      try { relayPeers.linkFor(id).send({ kind: 'family-links', ids, telegram: alertsByTelegram() }); } catch (_error) { /* the link went */ }
+      try { relayPeers.linkFor(id).send({ kind: 'family-links', ids, keys, telegram: alertsByTelegram() }); } catch (_error) { /* the link went */ }
     }
   }, 200);
   familyLinksTimer.unref?.();
@@ -193,6 +197,11 @@ function receiveFamilyLinks(payload, link) {
   const family = familyIds();
   const ids = (Array.isArray(payload.ids) ? payload.ids : []).slice(0, 2048).map(String).filter((other) => family.has(other));
   familyLinksFrom.set(id, { ids: new Set(ids), at: Date.now(), telegram: payload.telegram === true });
+  /* A key is taken only when it is the one the id is the hash of. */
+  for (const other of ids) {
+    const key = String(payload.keys?.[other] || '');
+    if (key && key.length <= 400 && relayIdFor(key) === other) familyKeys.set(other, key);
+  }
   /* A relay that has just said it has the bot may be the one alerts were waiting for. */
   if (payload.telegram === true && alertOutbox.length && !alertsByTelegram()) flushAlerts().catch(() => {});
 }

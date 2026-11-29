@@ -20,31 +20,51 @@ function dropMailItem(fingerprint, relayId) {
   if (kept.length) offlineBoxes.set(fingerprint, kept); else offlineBoxes.delete(fingerprint);
   saveOfflineBox(fingerprint);
 }
-/* Items to another relay of the family over its link; with `remove`, each
-   leaves this mailbox once the far relay has queued it. Nothing goes without
-   a link: the sweep tries again while the items are kept. */
-function forwardMail(toRelay, fingerprint, items, { remove = false } = {}) {
-  const link = relayPeers.linkFor(toRelay);
-  if (!link || !link.peerKey || !items.length) return false;
+/* The way to another relay of the family: its own link, or, when the path
+   between the two is closed, a member that has one (familyDetour). The frame is
+   sealed to the relay it is for either way, so the one in the middle carries
+   it without opening it. Mail used to go over a direct link or not at all, and
+   a pair of relays whose path was filtered never exchanged what was parked. */
+function relayPathTo(id) {
+  return relayPeers.linkFor(id) || (familyIds().has(id) ? familyDetour(id) : null);
+}
+function relayKeyFor(id) {
+  return relayPeers.linkFor(id)?.peerKey || familyKeys.get(id) || '';
+}
+function sendToRelay(toRelay, inner, onAnswer, who = 'relay') {
+  if (toRelay === relayIdentity.id) return false;
+  const link = relayPathTo(toRelay);
+  const key = relayKeyFor(toRelay);
+  if (!link || !key) return false;
+  let envelope;
+  try { envelope = sealTransit(toRelay, key, inner); } catch (_error) { return false; }
+  const ref = crypto.randomUUID();
+  rememberTransitWait(ref, {
+    clientId: `relay:${who}`, tag: '', toRelay, via: link.peerId, expiresAt: Date.now() + TRANSIT_WAIT_MS,
+    reply: onAnswer,
+  });
+  if (!link.send({ kind: 'transit', ref, envelope })) {
+    forgetTransitWait(ref);
+    return false;
+  }
+  return true;
+}
+/* Items to another relay of the family; with `remove`, each leaves this
+   mailbox once the far relay has queued it. Nothing goes without a way there:
+   the sweeps try again while the items are kept. */
+function forwardMail(toRelay, fingerprint, items, { remove = false, onQueued = null } = {}) {
+  if (!relayPathTo(toRelay) || !relayKeyFor(toRelay) || !items.length) return false;
   for (const item of items) {
-    if (remove && guestForwardInFlight.has(item.relayId)) continue;
-    let envelope;
-    try {
-      envelope = sealTransit(toRelay, link.peerKey, { type: 'relay', toFingerprint: fingerprint, payload: item.payload, persist: true, fwd: (Number(item.hops) || 0) + 1 });
-    } catch (_error) { continue; }
-    const ref = crypto.randomUUID();
-    if (remove) guestForwardInFlight.add(item.relayId);
-    rememberTransitWait(ref, {
-      clientId: 'relay:guest-mail', tag: '', toRelay, via: link.peerId, expiresAt: Date.now() + TRANSIT_WAIT_MS,
-      reply: (answer) => {
-        guestForwardInFlight.delete(item.relayId);
-        if (remove && answer?.type === 'queued') dropMailItem(fingerprint, item.relayId);
-      },
-    });
-    if (!link.send({ kind: 'transit', ref, envelope })) {
-      forgetTransitWait(ref);
+    const tracked = remove || Boolean(onQueued);
+    if (tracked && guestForwardInFlight.has(item.relayId)) continue;
+    if (tracked) guestForwardInFlight.add(item.relayId);
+    const sent = sendToRelay(toRelay, { type: 'relay', toFingerprint: fingerprint, payload: item.payload, persist: true, fwd: (Number(item.hops) || 0) + 1 }, (answer) => {
       guestForwardInFlight.delete(item.relayId);
-    }
+      if (answer?.type !== 'queued') return;
+      if (remove) dropMailItem(fingerprint, item.relayId);
+      else onQueued?.(item);
+    }, 'guest-mail');
+    if (!sent) guestForwardInFlight.delete(item.relayId);
   }
   return true;
 }
@@ -102,7 +122,8 @@ function chaseStrangerMail(fingerprint) {
   const state = strangerAsked.get(fingerprint) || { at: 0, misses: 0, busy: false };
   const wait = state.misses >= 3 ? STRANGER_QUIET_MS : STRANGER_ASK_MS;
   if (state.busy || Date.now() - state.at < wait) return false;
-  const targets = directoryMembers().map((id) => relayPeers.linkFor(id)).filter((link) => link && link.peerKey);
+  /* Every member there is a way to, direct or through another. */
+  const targets = directoryMembers().filter((id) => id !== relayIdentity.id && relayPathTo(id) && relayKeyFor(id));
   if (!targets.length) return false;
   if (!strangerBudget()) return false;
   if (strangerAsked.size >= STRANGER_TABLE_MAX) pruneStrangerTable();
@@ -125,25 +146,16 @@ function chaseStrangerMail(fingerprint) {
       forwardMail(pick.relay, fingerprint, now, { remove: true });
     }
   };
-  for (const link of targets) {
-    let envelope;
-    try { envelope = sealTransit(link.peerId, link.peerKey, { type: 'route-query', toFingerprint: fingerprint }); } catch (_error) { continue; }
-    const ref = crypto.randomUUID();
+  for (const id of targets) {
     pending += 1;
-    rememberTransitWait(ref, {
-      clientId: 'relay:stranger-mail', tag: '', toRelay: link.peerId, via: link.peerId, expiresAt: Date.now() + 20000,
-      reply: (answer) => {
-        if (answer?.type === 'route' && answer.toFingerprint === fingerprint && (answer.home || answer.guest)) {
-          answers.push({ relay: link.peerId, home: Boolean(answer.home), guest: Boolean(answer.guest) });
-        }
-        pending -= 1;
-        if (pending === 0) finish();
-      },
-    });
-    if (!link.send({ kind: 'transit', ref, envelope })) {
-      forgetTransitWait(ref);
+    const sent = sendToRelay(id, { type: 'route-query', toFingerprint: fingerprint }, (answer) => {
+      if (answer?.type === 'route' && answer.toFingerprint === fingerprint && (answer.home || answer.guest)) {
+        answers.push({ relay: id, home: Boolean(answer.home), guest: Boolean(answer.guest) });
+      }
       pending -= 1;
-    }
+      if (pending === 0) finish();
+    }, 'stranger-mail');
+    if (!sent) pending -= 1;
   }
   if (pending <= 0) finish();
   return true;

@@ -114,6 +114,8 @@
   a92(event) { resetTabOrder(); },
   a93(event) { togglePasswordVisibility('panicPasswordInput_dz', this); },
   a94(event) { setPanicPassword('panicPasswordInput_dz'); },
+  a201(event) { togglePasswordVisibility('panicPasswordConfirm_dz', this); },
+  a202(event) { togglePasswordVisibility('panicPasswordConfirm_sc', this); },
   a95(event) { resetAppSettings(); },
   a96(event) { checkForUpdatesNow(); },
   a97(event) { setUpdateAutoCheck(this.checked); },

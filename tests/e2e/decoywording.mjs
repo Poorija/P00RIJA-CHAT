@@ -91,7 +91,9 @@ try {
         texts,
         placeholder: input?.getAttribute('placeholder') || '',
         hasInput: visible(input),
-        hasReset: [...section.querySelectorAll('button')].some((b) => visible(b) && /resetAppSettings/.test(b.getAttribute('onclick') || '')),
+        hasReset: [...section.querySelectorAll('button')].some((b) => visible(b) && b.getAttribute('data-on-click') === 'a95'),
+        hasConfirm: visible(section.querySelector('#panicPasswordConfirm_dz')),
+        hasSave: visible(section.querySelector('button[data-on-click="a94"]')),
       };
     });
     check(`${lang}: the page title names a decoy`, DECOY[lang].test(decoyPage.title) && !WIPE.test(decoyPage.title), decoyPage.title);
@@ -101,6 +103,37 @@ try {
     check(`${lang}: nothing on the page promises a wipe`, promises.length === 0, JSON.stringify(promises));
     check(`${lang}: the page says the real data is left alone`, decoyPage.texts.some((s) => KEEPS[lang].test(s)), JSON.stringify(decoyPage.texts));
     check(`${lang}: the full-reset button is not on the decoy page`, decoyPage.hasReset === false);
+    check(`${lang}: the page asks for the password twice and has a save button`, decoyPage.hasConfirm && decoyPage.hasSave, JSON.stringify([decoyPage.hasConfirm, decoyPage.hasSave]));
+  }
+
+  /* Typed on the page and saved with its button, the decoy password opens a
+     profile of its own; two that differ set nothing. */
+  await page.evaluate(() => PoorijaSettingsPages.open('panic'));
+  await page.waitForTimeout(300);
+  const typed = async (first, second) => {
+    await page.evaluate(([a, b]) => {
+      const section = document.querySelector('[data-msgr-page="panic"]');
+      section.querySelector('#panicPasswordInput_dz').value = a;
+      section.querySelector('#panicPasswordConfirm_dz').value = b;
+      section.querySelector('button[data-on-click="a94"]').click();
+    }, [first, second]);
+    await page.waitForTimeout(2500);
+    return page.evaluate(async (pass) => {
+      const opened = await PoorijaVault.openVault(pass).catch(() => null);
+      return { opens: Boolean(opened), other: Boolean(opened) && opened.pid !== PoorijaApp.state.activeProfile.pid };
+    }, first);
+  };
+  const mismatched = await typed('Decoy#Mismatch1', 'Decoy#Mismatch2');
+  check('two passwords that differ set nothing', mismatched.opens === false, JSON.stringify(mismatched));
+  const saved = await typed('Decoy#Saved2026', 'Decoy#Saved2026');
+  check('saved on the page, the decoy password opens a profile of its own', saved.opens && saved.other, JSON.stringify(saved));
+  check('and the fields are cleared', await page.evaluate(() => !document.getElementById('panicPasswordInput_dz').value && !document.getElementById('panicPasswordConfirm_dz').value));
+
+  /* The change-password and recovery pages have their buttons too. */
+  for (const [name, action] of [['password', 'a54'], ['recovery', 'a58']]) {
+    await page.evaluate((n) => { PoorijaSettingsPages.reset(); PoorijaSettingsPages.open(n); }, name);
+    await page.waitForTimeout(500);
+    check(`the ${name} page has its button`, await page.evaluate(([n, a]) => { const b = document.querySelector(`[data-msgr-page="${n}"] button[data-on-click="${a}"]`); return Boolean(b) && b.getClientRects().length > 0; }, [name, action]));
   }
 
   /* The Danger zone row still asks before it erases: the first dialog opens,

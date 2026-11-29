@@ -15,8 +15,8 @@
  *   - pictures and a video chosen together go as one album: the other side
  *     draws them as one grid, with the time once;
  *   - more than 25 chosen: 25 in the album, the rest as files;
- *   - a press held on a photo opens its toolbar, and a reaction on it reaches
- *     the other side.
+ *   - a right click on a photo opens its menu, and a reaction chosen there
+ *     reaches the other side.
  *
  *   node tests/e2e/albums.mjs
  */
@@ -170,15 +170,13 @@ try {
   });
   await B.mouse.click(target.x, target.y, { button: 'right' });
   await sleep(600);
-  const toolbar = await B.evaluate((id) => {
-    const bubble = document.querySelector(`.chat-message-bubble[data-id="${id}"]`);
-    const react = bubble?.querySelector('[data-chat-toggle-reaction]');
-    return { selected: bubble?.classList.contains('selected'), react: Boolean(react && react.offsetParent), viewer: Boolean(document.querySelector('#photoViewer.is-open')) };
-  }, target.id);
-  check('a long press (or right click) on a photo opens its toolbar with React, not the viewer', toolbar.selected && toolbar.react && !toolbar.viewer, JSON.stringify(toolbar));
-  await B.locator(`.chat-message-bubble[data-id="${target.id}"] [data-chat-toggle-reaction]`).click();
-  await sleep(500);
-  const chose = await B.evaluate(() => { const b = document.querySelector('[data-chat-reaction-choice]'); if (!b) return ''; const e = b.dataset.reaction; b.click(); return e; });
+  const menu = await B.evaluate(() => ({
+    reactions: document.querySelectorAll('.msg-menu [data-menu-react]').length,
+    actions: document.querySelectorAll('.msg-menu [data-menu-act]').length,
+    viewer: Boolean(document.querySelector('#photoViewer.is-open')),
+  }));
+  check('a right click on a photo opens its menu with reactions, not the viewer', menu.reactions >= 7 && menu.actions >= 5 && !menu.viewer, JSON.stringify(menu));
+  const chose = await B.evaluate(() => { const b = document.querySelector('.msg-menu [data-menu-react]'); if (!b) return ''; const e = b.dataset.menuReact; b.click(); return e; });
   check('a reaction can be chosen for it', Boolean(chose), chose);
   const reached = await waitFor(A, (spec) => Object.values(chatState.history).flat().some((e) => e.id === spec.id && Object.values(normalizeMessageReactions(e)).includes(spec.emoji)), { timeoutMs: 30000, arg: { id: target.id, emoji: chose } }).catch(() => false);
   check('and the sender sees it on the photo', reached);

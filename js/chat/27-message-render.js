@@ -133,7 +133,6 @@ restoreKeyAlert();
 return;
 }
 const conversationKey = getConversationKey(peer);
-hydrateConversationMedia(conversationKey).catch((error) => console.warn('[Media] hydrate failed', error));
 if (isConversationCurrentlyVisible(conversationKey)) {
 markConversationRead(conversationKey);
 }
@@ -188,15 +187,31 @@ return;
 }
 const myReactorId = currentReactorId();
 const activeSearchQuery = chatState.searchQuery.trim().toLowerCase();
-const renderHistory = activeSearchQuery ? history : history.slice(-CHAT_RENDER_WINDOW_SIZE);
-const hiddenCount = Math.max(0, history.length - renderHistory.length);
+/* Where the reader is, read before anything changes: it decides which part of
+   the thread is drawn (70-thread-view.js) and where the view ends up. */
+const lastRender = chatState.threadRender || { conversationId: '', newestId: '' };
+const newestEntry = history[history.length - 1];
+const conversationChanged = lastRender.conversationId !== conversationKey;
+const threadGrew = !conversationChanged && Boolean(lastRender.newestId) && lastRender.newestId !== newestEntry.id;
+const wasAtBottom = (panel.scrollHeight - panel.scrollTop - panel.clientHeight) <= THREAD_BOTTOM_SLACK_PX;
+if (conversationChanged && threadView.focus === '') resetThreadView(conversationKey);
+const renderHistory = threadSlice(conversationKey, history, {
+  atBottom: conversationChanged || wasAtBottom,
+  ownNewest: threadGrew && newestEntry.direction === 'out',
+  trim: !conversationChanged && panel.scrollHeight > panel.clientHeight * 4,
+  query: activeSearchQuery,
+});
+const focusId = threadView.focus;
+threadView.focus = '';
+touchThreadMedia(renderHistory);
+hydrateConversationMedia(conversationKey, new Set(renderHistory.map((entry) => entry.id))).catch((error) => console.warn('[Media] hydrate failed', error));
 const historyById = new Map(history.map((entry) => [entry.id, entry]));
 const bubbleClass = (entry) => [
 'chat-message-bubble',
 /* Re-applied on every render from state, so a redraw does not close the
    toolbar somebody is in the middle of using. */
 chatState.activeMessageId === entry.id ? 'selected' : '',
-(!previousIds || !previousIds.has(entry.id)) ? 'is-fresh' : '',
+(!previousIds || (!previousIds.has(entry.id) && String(entry.createdAt || '') >= previousNewestAt)) ? 'is-fresh' : '',
 (entry.direction === 'in' && messageMentionsLocalUser(entry)) ? 'mentions-me' : '',
 entry.direction === 'out' ? 'me' : 'them',
 entry.pinned ? 'pinned' : '',
@@ -209,28 +224,25 @@ const maskedBody = (id) => `<div class="chat-hidden-mask" data-chat-reveal="${ap
 <i class="fas fa-eye-slash"></i>
 <span>${app().escapeHTML(t('پیام مخفی — برای دیدن بزنید یا بکشید', 'Hidden message — tap or swipe to reveal'))}</span>
 </div>`;
-const olderNotice = hiddenCount
-? `<div class="chat-history-window-note">${t(`${hiddenCount} پیام قدیمی‌تر برای سرعت بیشتر فعلاً رندر نشده است. برای پیدا کردن پیام‌های قدیمی از جستجو استفاده کنید.`, `${hiddenCount} older messages are not rendered for speed. Use search to find older messages.`)}</div>`
-: '';
+const edgeNote = (side, text) => `<div class="chat-history-window-note" data-chat-more="${side}"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> ${app().escapeHTML(text)}</div>`;
+const olderNotice = renderHistory.length && renderHistory[0] !== history[0] ? edgeNote('older', t('پیام‌های قدیمی‌تر…', 'Earlier messages…')) : '';
+const newerNotice = renderHistory.length && renderHistory[renderHistory.length - 1] !== newestEntry ? edgeNote('newer', t('پیام‌های تازه‌تر…', 'Newer messages…')) : '';
 /* Work out where the thread should end up before the old DOM - and with it
    the reader's scroll position - is thrown away. */
-const lastRender = chatState.threadRender || { conversationId: '', newestId: '' };
-const newestEntry = history[history.length - 1];
-const conversationChanged = lastRender.conversationId !== conversationKey;
-const threadGrew = !conversationChanged && Boolean(lastRender.newestId) && lastRender.newestId !== newestEntry.id;
-const wasAtBottom = (panel.scrollHeight - panel.scrollTop - panel.clientHeight) <= THREAD_BOTTOM_SLACK_PX;
 const threadAnchor = conversationChanged ? null : captureThreadAnchor(panel);
 const openingThread = conversationChanged || !lastRender.newestId;
 /* Your own message always pulls the view down; someone else's only when you
    were already looking at the newest one. */
 const stickToBottom = openingThread
-|| (threadGrew && (wasAtBottom || newestEntry.direction === 'out'));
-/* Only genuinely new bubbles get the entry animation. The thread is rebuilt
-   wholesale on every render, so without this every message replayed its
-   fade-and-rise each time anything changed - selecting one message made all
-   of them twitch. */
+|| (threadGrew && (wasAtBottom || newestEntry.direction === 'out'))
+/* At the newest message already: a redraw that changes heights (a picture
+   arriving) leaves the reader there. */
+|| (wasAtBottom && !threadView.endId);
+/* Only genuinely new bubbles get the entry animation: not one already drawn,
+   and not an older one coming into view as the reader scrolls up. */
 const previousIds = conversationChanged ? null : lastRender.ids || null;
-chatState.threadRender = { conversationId: conversationKey, newestId: newestEntry.id, ids: new Set(renderHistory.map((entry) => entry.id)) };
+const previousNewestAt = conversationChanged ? '' : (lastRender.newestAt || '');
+chatState.threadRender = { conversationId: conversationKey, newestId: newestEntry.id, newestAt: newestEntry.createdAt || '', ids: new Set(renderHistory.map((entry) => entry.id)) };
 /* Message ids arrive from peers and used to reach this innerHTML raw — an id
    like `"><img src=x onerror=…>` executed as markup. Every attribute below
    goes through the escaper; ingest-side validation (sanitizeRemoteId) keeps
@@ -239,7 +251,7 @@ chatState.threadRender = { conversationId: conversationKey, newestId: newestEntr
    see the raw id. */
 const eid = (value) => app().escapeHTML(String(value ?? ''));
 const requestThread = typeof isMessageRequest === 'function' && isMessageRequest(peer);
-panel.innerHTML = olderNotice + renderHistory.map((entry) => {
+const threadHtml = renderHistory.map((entry) => {
 /* Nothing a request sent is drawn until it is accepted. */
 if (requestThread && typeof requestMasksEntry === 'function' && requestMasksEntry(peer, entry)) return requestMaskedBubble(entry, bubbleClass(entry));
 const canReactToEntry = ['in', 'out'].includes(entry.direction);
@@ -541,6 +553,7 @@ ${senderHtml}
 ${typeof forwardedFromHtml === 'function' ? forwardedFromHtml(entry) : ''}
 ${replyPreview}
 ${photoBody}
+<button type="button" class="chat-media-more" data-chat-media-more="${eid(entry.id)}" aria-label="${app().escapeHTML(t('گزینه‌های پیام', 'Message options'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
 ${reactionToolbar}
 ${meta}
 </div>
@@ -649,7 +662,7 @@ ${meta}
 </div>
 `;
 }).join('');
-if (typeof groupAlbumBubbles === 'function') groupAlbumBubbles(panel);
+drawThread(panel, olderNotice + threadHtml + newerNotice);
 restoreKeyAlert();
 // Re-bind Audio Player events
 panel.querySelectorAll('.modern-audio-player').forEach(container => {
@@ -978,6 +991,8 @@ bubble.onclick = (event) => {
 /* While picking several messages a tap picks; the toolbar opening on the
    same tap is what took two taps per message and covered the next one. */
 if (chatState.selectionMode) return;
+/* The end of a press that opened the message menu. */
+if (Date.now() < messageHeldUntil) return;
 const id = bubble.dataset.id || '';
 /* A sticker or a GIF is lifted out and shown large, with the reactions and
    every action of its toolbar (56-sticker-motion.js). Its own buttons (the
@@ -1019,8 +1034,8 @@ bindSwipeReply(bubble, entryId, panel);
 panel.querySelectorAll('[data-chat-jump-to]').forEach((preview) => {
 preview.onclick = (event) => {
 event.stopPropagation();
-/* dataset gives back the unescaped id; CSS.escape makes it a safe selector. */
-const target = panel.querySelector(`.chat-message-bubble[data-id="${CSS.escape(preview.dataset.chatJumpTo || '')}"]`);
+/* The quoted message may be above what is drawn. */
+const target = showInThread(preview.dataset.chatJumpTo || '');
 target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 });
@@ -1181,18 +1196,36 @@ let holdTimer = 0;
    click after a long press, so the flag is cleared on the next press
    rather than waited on. */
 let heldIntoSelection = false;
-const startHold = () => {
+let holdAt = null;
+const startHold = (event) => {
 heldIntoSelection = false;
+window.clearTimeout(holdTimer);
+if (event.pointerType === 'mouse' && event.button !== 0) return;
+if (event.target?.closest?.('.modern-audio-player, input, textarea, .chat-media-more, .chat-reaction-chip')) return;
+holdAt = { x: event.clientX || 0, y: event.clientY || 0 };
+const byMouse = event.pointerType === 'mouse';
 holdTimer = window.setTimeout(() => {
 if (chatState.selectionMode) return;
-enterSelectionMode(id);
+/* Held: picked. A finger or a pen gets the message's menu with it
+   (73-message-menu.js); a mouse has its right button for that, and a menu at
+   the pointer would cover the next messages to pick. */
 heldIntoSelection = true;
+messageHeldUntil = Date.now() + 800;
+if (byMouse) enterSelectionMode(id);
+else openMessageMenu(bubble, { select: true, point: holdAt });
 navigator.vibrate?.(18);
-}, 520);
+}, 480);
 };
 const cancelHold = () => window.clearTimeout(holdTimer);
 bubble.addEventListener('pointerdown', startHold);
-['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach((name) => bubble.addEventListener(name, cancelHold));
+['pointerup', 'pointercancel', 'pointerleave'].forEach((name) => bubble.addEventListener(name, (event) => {
+cancelHold(event);
+if (heldIntoSelection && name === 'pointerup') messageHeldUntil = Date.now() + 500;
+}));
+/* A finger is never perfectly still: only a real move calls the hold off. */
+bubble.addEventListener('pointermove', (event) => {
+if (holdAt && Math.hypot((event.clientX || 0) - holdAt.x, (event.clientY || 0) - holdAt.y) > 10) cancelHold();
+});
 bubble.addEventListener('click', (event) => {
 if (!chatState.selectionMode) return;
 if (event.target.closest('button, a, input, textarea')) return;
@@ -1210,13 +1243,19 @@ hydrateLottieNodes(panel);
 if (typeof keepThreadStickersMoving === 'function') keepThreadStickersMoving(panel);
 positionMessageOverlays(panel);
 const searchTarget = activeSearchQuery ? panel.querySelector('.search-hit') : null;
-if (searchTarget) {
+const focused = focusId ? panel.querySelector(`.chat-message-bubble[data-id="${CSS.escape(focusId)}"]`) : null;
+if (focused) {
+/* Drawn for a jump: it is put in the middle, at once. */
+scrollThreadTo(panel, Math.max(0, focused.offsetTop - Math.round((panel.clientHeight - focused.offsetHeight) / 2)));
+} else if (searchTarget) {
 searchTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
 searchTarget.classList.add('selected');
 } else if (stickToBottom || !restoreThreadAnchor(panel, threadAnchor)) {
 scrollThreadTo(panel, panel.scrollHeight);
 }
 threadAtBottom = (panel.scrollHeight - panel.scrollTop - panel.clientHeight) <= THREAD_BOTTOM_SLACK_PX;
+fillThreadPane(panel);
+scheduleMediaRelease();
 }
 function positionMessageOverlays(panel = document.getElementById('chatMessages')) {
 if (!panel) return;
@@ -1428,6 +1467,7 @@ button.title = label;
 function renderActivePeer() {
 updateChatShellMode();
 const peer = getActiveConversation();
+if (typeof syncConversationPage === 'function') syncConversationPage(peer);
 /* Whoever is open, if they live on another relay, is asked about here.
  *
  * Every path that opens a conversation ends at this function, which is why the
@@ -1837,12 +1877,6 @@ chatState.history[conversationId].push(entry);
 /* What this device sends shows up on the account's other online devices now,
    not at the next sync. */
 if (entry?.direction === 'out' && typeof mirrorToSiblings === 'function') mirrorToSiblings(conversationId, entry);
-/* A hard 300-entry cap deleted the oldest messages outright while the
-   on-screen note told the user to "use search" — for data that no longer
-   existed. 2000 keeps the store bounded (the blob is size-capped by the
-   quota error path) while the render window, not the store, limits what is
-   drawn. */
-chatState.history[conversationId] = chatState.history[conversationId].slice(-2000);
 storeHistory();
 /* The first message is the moment a passing presence record becomes someone
    worth keeping. saveContacts() is the only thing that writes the book, and
@@ -1857,7 +1891,7 @@ const conversationRecord = conversationRecordById(conversationId);
    (49-message-requests.js); it waits under its chip. */
 const muted = Boolean(conversationRecord?.muted)
 || (typeof isMessageRequest === 'function' && isMessageRequest(conversationRecord));
-if (!muted) playSound('message');
+if (!muted) playSound('message', conversationRecord);
 if (visibleNow && typeof forgetToastTally === 'function') forgetToastTally(conversationId);
 if (!visibleNow && !muted) {
 const sender = conversationRecord;

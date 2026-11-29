@@ -543,6 +543,25 @@
       if (key && key.startsWith(`${PROFILE_PREFIX}${pid}_`)) doomed.push(key);
     }
     doomed.forEach((key) => global.localStorage.removeItem(key));
+    purgeProfileDatabase(pid);
+  }
+  /* The older part of a long history lives in IndexedDB under the same names
+     (js/chat/71-history-store.js); it goes with its profile. */
+  function purgeProfileDatabase(pid) {
+    if (!global.indexedDB || !global.IDBKeyRange) return;
+    try {
+      const request = global.indexedDB.open('poorija-history', 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains('segments')) request.result.createObjectStore('segments', { keyPath: 'id' });
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('segments', 'readwrite');
+        tx.objectStore('segments').delete(global.IDBKeyRange.bound(`${PROFILE_PREFIX}${pid}_`, `${PROFILE_PREFIX}${pid}_\uffff`));
+        tx.oncomplete = () => db.close();
+        tx.onabort = () => db.close();
+      };
+    } catch (_error) { /* no database here */ }
   }
 
   /* Synchronous, which is the whole reason crypto-core exists: the callers in

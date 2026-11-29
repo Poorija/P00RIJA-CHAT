@@ -46,6 +46,13 @@ html.msgr .ui-head {
   background: var(--plain);
 }
 html.msgr .ui-head-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+/* The app's mark at the start of the head (the right in Persian, the left in
+   English): a tap locks the app. Chats, Calls and Groups only, where this
+   head is; a wide screen has the mark in its rail (59-desktop.css). */
+html.msgr .ui-head .msgr-lock-logo { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 44px; margin-inline-start: -4px; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
+html.msgr .ui-head .msgr-lock-logo img { display: block; width: 32px; height: 32px; border-radius: 10px; pointer-events: none; }
+html.msgr .ui-head .msgr-lock-logo:active { background: var(--fill); }
+@media (min-width: 768px) { html.msgr .ui-head .msgr-lock-logo { display: none; } }
 html.msgr .ui-head-title {
   margin: 0;
   flex: 0 1 auto;

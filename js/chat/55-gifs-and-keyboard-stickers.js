@@ -740,6 +740,7 @@ async function importGifFiles(fileList) {
       refused += 1;
     }
   }
+  if (added) refreshPackManager();
   if (added) notify(t(`${added} گیف ذخیره شد.`, `${added} GIF(s) saved.`), 'success');
   if (refused) notify(t('فقط فایل‌های GIF به این قفسه اضافه می‌شوند.', 'Only GIF files can be added to this shelf.'), 'warning');
 }

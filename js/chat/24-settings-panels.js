@@ -291,7 +291,7 @@ function setChatSettingsTab(id) {
   try { localStorage.setItem(CHAT_SETTINGS_TAB_KEY, wanted); } catch (_error) { /* private mode */ }
   if (wanted === 'storage') {
     renderStorageCard();
-    if (!document.getElementById('chatFileManager')?.classList.contains('hidden')) renderFileManager();
+    if (document.getElementById('content-vault') && !document.getElementById('content-vault').classList.contains('hidden')) renderFileManager({ reload: false });
   }
   applyCallsThreadHeader();
   /* Opening a section changes how tall the body wants to be. */

@@ -539,9 +539,27 @@ return false;
 }
 window.PoorijaServerUpdateNotice = { show: showServerUpdateNotice, hide: hideServerUpdateNotice, handleFrame: handleServerUpdateFrame };
 
+/* The relay a socket address names, without the identity in its query. */
+function relayAddressOf(url) {
+try {
+const parsed = new URL(url, window.location.origin);
+return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+} catch (_error) {
+return '';
+}
+}
 function connectPresence() {
 if (chatState.ws && [WebSocket.OPEN, WebSocket.CONNECTING].includes(chatState.ws.readyState)) {
-return;
+if (relayAddressOf(chatState.ws.url) === relayAddressOf(wsUrl())) return;
+/* The address was changed: a socket to the relay that was left is not a
+   connection. It used to be kept, so the app went on living on the old relay
+   with the new one's name in the box — nobody saw them there, and nothing
+   reached them, until something else happened to drop that socket. */
+const left = chatState.ws;
+chatState.ws = null;
+try { left.close(); } catch (_error) { /* already gone */ }
+chatState.peers.forEach((peer) => { if (!peer.type) peer.status = 'offline'; });
+if (chatState.manualOffline) return;
 }
 if (chatState.manualOffline) return;
 /* The handlers below belong to THIS socket. A socket that was abandoned
@@ -773,6 +791,9 @@ if (message.type === 'beacon-stored' || message.type === 'beacon-dropped') retur
 if (typeof handleGuestFrame === 'function' && /^(guest-|home-move)/.test(String(message.type || '')) && handleGuestFrame(message)) return;
 /* The account's device roster (58-device-roster.js). */
 if (message.type === 'roster') {
+/* The relay has taken this device's proof: it is told, signed, that this is
+   where the account is. */
+if (message.guest !== true && typeof announceHomeSoon === 'function') announceHomeSoon();
 if (typeof handleRelayRoster === 'function') handleRelayRoster(message.roster || null, { guest: message.guest === true }).catch((error) => console.warn('[Devices] roster unreadable:', error?.message || error));
 return;
 }
@@ -808,6 +829,8 @@ if (carried) {
 /* Queued for somebody that relay has never met: the message may be waiting
    where its recipient never comes. It stays "queued" rather than earning the
    relayed tick, and the right relay is looked for. */
+/* Sent on to where they are now; this device still writes to where they were. */
+if (message.moved === true && typeof noteContactMoved === 'function') noteContactMoved(message.toFingerprint);
 if (message.known === false && typeof noteQueuedForStranger === 'function') {
   noteQueuedForStranger(message, { carried });
   chatState.pendingRelayTags?.delete(queuedTag);
@@ -828,6 +851,7 @@ if (typeof transitLinkAnswered === 'function') transitLinkAnswered();
 /* A relay from 2.13 also says whether the app is in front of them
    (awake); an older one only that a socket is open. */
 notePeerPresenceAnswer(String(message.toFingerprint), message.up === true, typeof message.awake === 'boolean' ? message.awake : null);
+if (message.moved === true && typeof noteContactMoved === 'function') noteContactMoved(message.toFingerprint);
 return;
 }
 if (message.type === 'error') {
@@ -1016,6 +1040,13 @@ const known = findPeerByAnyKey(payload.fingerprint || payload.peerId || message.
    to this relay); blank over transit, where the card's signature has to say. */
 noteProfileCard(payload, known, { relayFingerprint: String(message.fromFingerprint || '') })
 .catch((error) => console.warn('[chat] profile card could not be read:', error));
+ackRelayMessage(message.relayId);
+return;
+}
+
+/* A contact saying where they are now, signed (40-route-finder.js). */
+if (payload.type === 'route-update') {
+noteRouteUpdate(payload, { sender: String(message.fromFingerprint || '') }).catch((error) => console.warn('[Route] a route update could not be read:', error?.message || error));
 ackRelayMessage(message.relayId);
 return;
 }
@@ -2510,7 +2541,8 @@ async function stripFileMetadataForSend(file) {
         `Metadata in ${known} files is not removed; this one was sent as it is.`), 'warning');
       return file;
     }
-    if (file.size > window.PoorijaMetadata.WHOLE_FILE_CEILING) {
+    /* A video is cleaned from its index alone, whatever its length. */
+    if (format !== 'mp4' && file.size > window.PoorijaMetadata.WHOLE_FILE_CEILING) {
       notify(t('این فایل برای پاک‌سازی متادیتا خیلی بزرگ است و همان‌طور که هست فرستاده می‌شود.',
         'This file is too large to clean, and is being sent as it is.'), 'warning');
       return file;
@@ -3752,6 +3784,7 @@ Object.defineProperties(globalThis, {
   "hideServerUpdateNotice": { get() { return hideServerUpdateNotice; }, set(value) { hideServerUpdateNotice = value; }, configurable: true },
   "showServerUpdateNotice": { get() { return showServerUpdateNotice; }, set(value) { showServerUpdateNotice = value; }, configurable: true },
   "handleServerUpdateFrame": { get() { return handleServerUpdateFrame; }, set(value) { handleServerUpdateFrame = value; }, configurable: true },
+  "relayAddressOf": { get() { return relayAddressOf; }, set(value) { relayAddressOf = value; }, configurable: true },
   "connectPresence": { get() { return connectPresence; }, set(value) { connectPresence = value; }, configurable: true },
   "connectChatTransport": { get() { return connectChatTransport; }, set(value) { connectChatTransport = value; }, configurable: true },
   "buildChatTransport": { get() { return buildChatTransport; }, set(value) { buildChatTransport = value; }, configurable: true },

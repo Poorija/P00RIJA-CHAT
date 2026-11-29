@@ -640,6 +640,7 @@ async function leaveAccount({ reason }) {
     try { chatState.ws?.close?.(); } catch (_error) { /* gone */ }
     chatState.history = {};
     try { await clearMediaVault(); } catch (_error) { /* nothing stored */ }
+    try { await clearHistoryArchive(chatStorageAddress(CHAT_HISTORY_STORAGE_KEY)); } catch (_error) { /* nothing stored */ }
 
     [
       CHAT_IDENTITY_STORAGE_KEY, CHAT_SESSION_KEYS_STORAGE_KEY, CHAT_HISTORY_STORAGE_KEY, CHAT_CALLS_STORAGE_KEY,

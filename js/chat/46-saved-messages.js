@@ -44,6 +44,7 @@ function savedMessagesRecord() {
     /* Not 'online': nobody is on the other end, and the list sorts by it. */
     status: 'saved',
     avatarData: '',
+    chatThemeId: chatState.profile.savedChatThemeId || '',
     lastSeenAt: entries.slice(-1)[0]?.createdAt || '',
   };
 }

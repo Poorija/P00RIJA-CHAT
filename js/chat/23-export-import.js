@@ -190,7 +190,6 @@ async function importChatArchive(file) {
     }
     let added = 0;
     let merged = 0;
-    let truncated = 0;
     conversations.forEach((conversation) => {
       const id = conversation.id;
       if (!id) return;
@@ -221,11 +220,8 @@ async function importChatArchive(file) {
       })).filter((message) => !known.has(message.id));
       if (!incoming.length && existing.length) return;
       if (!existing.length) added += 1; else merged += 1;
-      const combined = [...existing, ...incoming]
+      chatState.history[id] = [...existing, ...incoming]
         .sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
-      const kept = combined.slice(-2000);
-      truncated += combined.length - kept.length;
-      chatState.history[id] = kept;
       /* A conversation nobody has a contact for would be unreachable, so the
          archive's own record is enough to list it. The avatar is the one
          field here that came from another device and is about to be drawn,
@@ -246,9 +242,6 @@ async function importChatArchive(file) {
     saveContacts();
     renderPeers();
     renderMessages();
-    if (truncated) {
-      notify(t(`${truncated} پیام قدیمی‌تر از سقف درون‌ریزی نگه داشته نشد.`, `${truncated} older message(s) were past the import limit and were not kept.`), 'warning');
-    }
     notify(t(`${added} گفتگوی تازه و ${merged} گفتگوی به‌روزشده وارد شد.`,
       `${added} new and ${merged} updated conversation(s) imported.`), 'success');
   } catch (error) {
@@ -270,6 +263,7 @@ async function clearAllChatHistory() {
   );
   if (!ok) return;
   chatState.history = {};
+  clearHistoryArchive(chatStorageAddress(CHAT_HISTORY_STORAGE_KEY)).catch((error) => console.warn('[History] could not be erased:', error?.message || error));
   storeHistory();
   renderPeers();
   renderMessages();

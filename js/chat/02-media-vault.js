@@ -312,11 +312,16 @@ document.addEventListener('error', (event) => {
 /* Rehydrates every attachment in one conversation that lost its object URL,
    then asks for a single re-render. Guarded per conversation so a render
    triggered by the hydration cannot start another hydration. */
-async function hydrateConversationMedia(conversationId) {
-  if (!conversationId || chatState.mediaHydrating.has(conversationId)) return;
+/* With `only`, the files of those messages alone: the ones about to be drawn.
+   Reading a long conversation's every file at once is what ran a phone out of
+   memory. */
+async function hydrateConversationMedia(conversationId, only = null) {
+  if (!conversationId) return;
   const history = chatState.history[conversationId] || [];
-  const pending = history.filter((entry) => isMediaEntry(entry) && !entry.downloadUrl && !entry.viewOnceConsumed);
+  const pending = history.filter((entry) => isMediaEntry(entry) && !entry.downloadUrl && !entry.viewOnceConsumed && (!only || only.has(entry.id)));
   if (!pending.length) return;
+  /* One pass at a time; what was asked for while it ran is read after it. */
+  if (chatState.mediaHydrating.has(conversationId)) { hydrateConversationMedia.again = conversationId; return; }
   chatState.mediaHydrating.add(conversationId);
   let restored = 0;
   try {
@@ -343,7 +348,9 @@ async function hydrateConversationMedia(conversationId) {
   } finally {
     chatState.mediaHydrating.delete(conversationId);
   }
-  if (restored && conversationId === chatState.activeConversationId) renderMessages();
+  const again = hydrateConversationMedia.again === conversationId;
+  if (again) hydrateConversationMedia.again = '';
+  if ((restored || again) && conversationId === chatState.activeConversationId) renderMessages();
   if (restored) renderPeers();
 }
 

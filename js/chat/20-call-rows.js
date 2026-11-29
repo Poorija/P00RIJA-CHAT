@@ -343,13 +343,16 @@ if (chatState.historySaveTimer) {
 clearTimeout(chatState.historySaveTimer);
 chatState.historySaveTimer = null;
 }
-return saveEncrypted(CHAT_HISTORY_STORAGE_KEY, chatState.history);
+/* A long history keeps its older part in the database (71-history-store.js). */
+return typeof writeHistoryNow === 'function' ? writeHistoryNow(chatStorageAddress(CHAT_HISTORY_STORAGE_KEY)) : saveEncrypted(CHAT_HISTORY_STORAGE_KEY, chatState.history);
 }
 function storeHistory({ immediate = false } = {}) {
 pruneExpiredHistory();
 // Persist in the same turn as the mutation: iOS may terminate a background
 // process without pagehide, and auto-lock can run before a deferred timer.
-flushHistoryStore();
+// A large history written a moment ago waits a moment more, with the app in
+// front (historyWriteCanWait).
+if (immediate || typeof historyWriteCanWait !== 'function' || !historyWriteCanWait()) flushHistoryStore();
 scheduleExpirySweep();
 /* The device beacon follows the history, a little behind it; and what
    changed goes to the account's other devices (44-device-beacon.js). */
@@ -482,6 +485,9 @@ saveEncrypted(CHAT_PROFILE_STORAGE_KEY, chatState.profile);
    what it decides. */
 chatState.hasLinkedDevices = Boolean(chatState.profile.hasLinkedDevices);
 chatState.deferredMailAcks = [];
+/* The older pieces are read again with the rest: until then none may be moved
+   or removed (71-history-store.js). */
+if (typeof resetHistoryArchive === 'function') resetHistoryArchive(chatStorageAddress(CHAT_HISTORY_STORAGE_KEY));
 const savedHistory = loadEncrypted(CHAT_HISTORY_STORAGE_KEY, {});
 if (savedHistory && typeof savedHistory === 'object') {
 Object.keys(savedHistory).forEach((key) => {
@@ -509,6 +515,7 @@ if (entry && entry.type === 'call-log' && 'text' in entry) delete entry.text;
 });
 chatState.history = mergeLockedIntervalHistory(chatState.history, savedHistory);
 historyStorageOwner = chatStorageAddress(CHAT_HISTORY_STORAGE_KEY);
+if (typeof loadHistoryArchive === 'function') loadHistoryArchive().catch((error) => console.warn('[History] could not be read:', error?.message || error));
 }
 const savedSessionKeys = loadEncrypted(CHAT_SESSION_KEYS_STORAGE_KEY, {});
 if (savedSessionKeys && typeof savedSessionKeys === 'object') {

@@ -66,6 +66,14 @@ function routeShape(s, now) {
   return keys === 'fp,guest,type,until,v' && s.v === 1 && HEX64.test(String(s.fp || '')) && HEX64.test(String(s.guest || ''))
     && Number.isSafeInteger(s.until) && s.until - now <= NOTICE_LONGEST_MS;
 }
+/* "I am on relay T now": what a person's app says to the relay it lives on,
+   signed with their identity key, and what that relay shows the rest of the
+   family (28-where-someone-lives-now.js). No `from`: an app that was moved by
+   hand does not know, or no longer reaches, every relay it once used. */
+function hereShape(s) {
+  return Object.keys(s).sort().join(',') === 'at,fp,to,type,v' && s.v === 1 && HEX64.test(String(s.fp || ''))
+    && HEX64.test(String(s.to || '')) && Number.isSafeInteger(s.at);
+}
 function moveShape(s) {
   return s.v === 1 && HEX64.test(String(s.fp || '')) && HEX64.test(String(s.from || '')) && HEX64.test(String(s.to || ''))
     && s.from !== s.to && Number.isSafeInteger(s.at);
@@ -82,7 +90,7 @@ function verifyIdentityStatement(signed, { type, now = Date.now() } = {}) {
     return { ok: false, reason: 'malformed' };
   }
   if (statement.type !== type) return { ok: false, reason: 'wrong-type' };
-  const shaped = type === 'guest-at' ? noticeShape(statement) : type === 'home-move' ? moveShape(statement) : type === 'guest-route' ? routeShape(statement, now) : false;
+  const shaped = type === 'guest-at' ? noticeShape(statement) : type === 'home-move' ? moveShape(statement) : type === 'home-here' ? hereShape(statement) : type === 'guest-route' ? routeShape(statement, now) : false;
   if (!shaped) return { ok: false, reason: 'malformed' };
   let keyBytes;
   try { keyBytes = Buffer.from(publicKeyData, 'base64'); } catch (_error) { return { ok: false, reason: 'malformed' }; }
@@ -90,7 +98,7 @@ function verifyIdentityStatement(signed, { type, now = Date.now() } = {}) {
   if (!identityV4.keyMatchesFingerprint(publicKeyData, statement.fp)) return { ok: false, reason: 'key-not-fp' };
   if (!identityV4.verifyProof(publicKeyData, Buffer.from(statementText(statement), 'utf8'), sig)) return { ok: false, reason: 'bad-signature' };
   if ((type === 'guest-at' || type === 'guest-route') && statement.until <= now) return { ok: false, reason: 'expired' };
-  if (type === 'home-move' && (now - statement.at > MOVE_FRESH_MS || statement.at - now > CLOCK_SKEW_MS)) return { ok: false, reason: 'expired' };
+  if ((type === 'home-move' || type === 'home-here') && (now - statement.at > MOVE_FRESH_MS || statement.at - now > CLOCK_SKEW_MS)) return { ok: false, reason: 'expired' };
   return { ok: true };
 }
 
@@ -293,6 +301,7 @@ function createGuestBook({ file, now = Date.now, ttlMs = DAY, forwardMs = 7 * DA
     noteMoved(fp, to, ms, signed = null) { data.moved[fp] = { to, until: now() + ms, signed }; cap(data.moved); persist(); },
     movedTo: (fp) => (live(data.moved[fp]) ? data.moved[fp].to : ''),
     movedStatement: (fp) => (live(data.moved[fp]) ? data.moved[fp].signed || null : null),
+    clearMoved(fp) { if (data.moved[fp]) { delete data.moved[fp]; persist(); } },
     /* The newest move statement taken for an account: anything signed at or
        before it is a replay. Kept as long as a move statement counts. */
     noteMoveAt(fp, at) { data.moveAt[fp] = { at, until: at + 8 * DAY }; cap(data.moveAt); persist(); },
@@ -381,7 +390,19 @@ function guestRefusal({ directory, selfId, guestOf, guestSockets = 0, wsMax = 0,
   return '';
 }
 
+/* Which home claim a full relay lets go of: the oldest of somebody it neither
+   holds mail for nor has seen. Being one of those it serves can be arranged with
+   any new key, so no claim of theirs is ever removed to make room, whoever asks;
+   null when there is nothing else to remove. `held` is in order of arrival. */
+function claimToDrop(held, serves) {
+  for (const fp of held) {
+    if (!serves(fp)) return fp;
+  }
+  return null;
+}
+
 module.exports = {
+  claimToDrop,
   statementText,
   verifyIdentityStatement,
   rosterCopyIndex,

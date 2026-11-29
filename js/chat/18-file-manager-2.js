@@ -82,7 +82,9 @@ const id = /^[a-f0-9]{64}$/i.test(String(value.id || '')) ? String(value.id).toL
    merge where everything else is a plain comparison. A key that does not hash
    to the id is refused at seal time, which is the moment it matters. */
 const key = /^[A-Za-z0-9+/=]{40,400}$/.test(String(value.key || '')) ? String(value.key) : '';
-return { origin, id, key, source: rank, updatedAt: value.updatedAt || new Date().toISOString() };
+/* When the contact themselves signed that they are here (40-route-finder.js). */
+const claimedAt = Number.isSafeInteger(value.claimedAt) && value.claimedAt > 0 ? value.claimedAt : 0;
+return { origin, id, key, source: rank, updatedAt: value.updatedAt || new Date().toISOString(), ...(claimedAt ? { claimedAt } : {}) };
 }
 /* Which of the two to keep. Equal rank means the newer one, because a person
    who moves relays re-shares a card; lower rank never displaces higher. */
@@ -93,6 +95,11 @@ if (!offered) return current;
 if (!current) return offered;
 const currentRank = HOME_RELAY_TRUST[current.source] || 0;
 const offeredRank = HOME_RELAY_TRUST[offered.source] || 0;
+/* A signed statement of where they are is not undone by what was said before
+   it: a message written before a move can arrive after it. */
+if (current.claimedAt && !offered.claimedAt && offeredRank <= currentRank && !(Number(incoming?.saidAt) > current.claimedAt)) {
+return current;
+}
 if (offeredRank < currentRank) return current;
 if (offeredRank > currentRank) return offered;
 return offered.origin === current.origin && offered.id === current.id && offered.key === current.key
@@ -186,6 +193,10 @@ groupMember: Boolean(peer.groupMember),
    reopened — a blocked peer came back unblocked with their whole history. */
 blocked: Boolean(peer.blocked),
 muted: Boolean(peer.muted),
+/* This device's colours and sounds for them (75-conversation-info.js). */
+chatThemeId: /^[a-z0-9-]{0,40}$/i.test(String(peer.chatThemeId || '')) ? String(peer.chatThemeId || '') : '',
+messageToneId: String(peer.messageToneId || '').slice(0, 80),
+ringtoneId: String(peer.ringtoneId || '').slice(0, 80),
 archived: Boolean(peer.archived),
 timerSeconds: Number(peer.timerSeconds || 0),
 /* ---- trust on first use -------------------------------------------------
@@ -407,6 +418,8 @@ normalized.prekeyPq = ''; normalized.prekeyPqSig = '';
    sets it nor clears it: clearing it is the downgrade it exists to stop, and
    setting it would let a relay have this device refuse a contact who cannot
    do the hybrid exchange at all. */
+/* Colours and sounds are chosen here; nothing that arrives says them. */
+if (!options.stored) { normalized.chatThemeId = ''; normalized.messageToneId = ''; normalized.ringtoneId = ''; }
 if (!options.stored) { normalized.kexPinned = 0; normalized.kexBinding = 0; normalized.aadPinned = false; normalized.ratchetPinned = 0; }
 /* The agreement key, and what a contact moved from, are set by the paths that
    check them (checkedIdentity for a card, acceptContinuation for a move) with
@@ -558,6 +571,9 @@ pinOrder: existing.pinOrder || normalized.pinOrder,
 blocked: peer.blocked !== undefined ? Boolean(peer.blocked) : Boolean(existing.blocked),
 muted: peer.muted !== undefined ? Boolean(peer.muted) : Boolean(existing.muted),
 archived: peer.archived !== undefined ? Boolean(peer.archived) : Boolean(existing.archived),
+chatThemeId: normalized.chatThemeId || existing.chatThemeId || '',
+messageToneId: normalized.messageToneId || existing.messageToneId || '',
+ringtoneId: normalized.ringtoneId || existing.ringtoneId || '',
 timerSeconds: peer.timerSeconds !== undefined ? Number(peer.timerSeconds || 0) : Number(existing.timerSeconds || 0),
 synced: Boolean(existing.synced || normalized.synced),
 groupMember: Boolean(existing.groupMember || normalized.groupMember),
@@ -684,6 +700,9 @@ chatState.sessions.forEach((session, peerId) => {
 if (!session?.connection) return;
 const known = [peerId, session.peerId, session.remoteFingerprint].filter(Boolean);
 if (known.some((key) => reachable.has(key))) return;
+/* A link across relays that is still opening: this relay's list never names the
+   other end, who counts as here once the link opens. */
+if (session.connection.relayLink && !session.connection.open) return;
 try {
 session.connection.close();
 } catch (_error) {

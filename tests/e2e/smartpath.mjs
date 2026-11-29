@@ -85,6 +85,27 @@ try {
   check('a direct path that stays poor is moved to a relay path once', escalated.policy === 'relay' && escalated.restarts === 1 && escalated.forced,
     JSON.stringify(escalated));
 
+  /* This relay's list of who is here never names somebody on another relay, so
+     a broadcast of it, arriving while the link is still opening, used to close
+     it. Asked directly, so it does not depend on when a broadcast comes. */
+  const judged = await A.evaluate((fp) => {
+    const peer = findPeerByAnyKey(fp);
+    const was = { status: peer.status, session: chatState.sessions.get(peer.peerId) };
+    const closed = [];
+    const probe = (open, relayLink) => {
+      peer.status = 'offline';
+      chatState.sessions.set(peer.peerId, { peerId: peer.peerId, connection: { relayLink, open, close: () => closed.push(`${relayLink}/${open}`) } });
+      dropStaleSessionChannels();
+    };
+    probe(false, true);
+    probe(true, true);
+    probe(false, false);
+    peer.status = was.status;
+    if (was.session) chatState.sessions.set(peer.peerId, was.session); else chatState.sessions.delete(peer.peerId);
+    return closed;
+  }, fpB);
+  check('a relay link still opening is not closed for being absent from this relay’s list', !judged.includes('true/false') && judged.includes('true/true') && judged.includes('false/false'), JSON.stringify(judged));
+
   section('a live channel across the two relays');
   /* Two relays, a transit link, a key exchange carried across it: under the
      regression gate's parallel load this took longer than 45 seconds while

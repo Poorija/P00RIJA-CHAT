@@ -541,6 +541,12 @@
        action: the id of the button that submits, drawn as the page's primary
        button; extra: more buttons, drawn under it. */
   const realForms = new Map();
+  /* The buttons beside a field and the one that submits a page, named by their
+     action (js/inline-actions.js). They were found by their `onclick`, which no
+     element has had since the page stopped allowing inline script: every one of
+     these pages lost its button. */
+  const FIELD_KEYBOARD = { currentPassword: 'a51', newPassword: 'a52', confirmNewPassword: 'a53', settingsSecurityPassword: 'a56' };
+  const FIELD_EYE = { panicPasswordInput_dz: 'a93', panicPasswordConfirm_dz: 'a201' };
   /* A label is a pair [Persian, English], said in the language of the page at
      each draw: the nodes are built once, the words are not. */
   const say = (pair) => (Array.isArray(pair) ? t(pair[0], pair[1]) : String(pair || ''));
@@ -580,8 +586,8 @@
         rowNode.appendChild(input);
         /* The small buttons that sat beside the field (keyboard, eye) come too. */
         const tools = [];
-        if (field.vk) tools.push(...document.querySelectorAll(`button[onclick*="toggleVirtualKeyboard('${field.id}')"]`));
-        if (field.eye) tools.push(...document.querySelectorAll(`button[onclick*="togglePasswordVisibility('${field.id}'"]`));
+        if (field.vk) tools.push(...document.querySelectorAll(`button[data-on-click="${FIELD_KEYBOARD[field.id] || ''}"]`));
+        if (field.eye) tools.push(...document.querySelectorAll(`button[data-on-click="${FIELD_EYE[field.id] || ''}"]`));
         for (const tool of tools) {
           tool.className = 'msgr-field-tool';
           rowNode.appendChild(tool);
@@ -622,7 +628,7 @@
           { label: ['تکرار', 'Again'], id: 'confirmNewPassword', vk: true },
         ], footer: ['همهٔ داده‌های این دستگاه با رمز تازه دوباره رمز می‌شوند. رمز را جایی امن نگه دارید: بدون آن چیزی باز نمی‌شود.', 'Everything on this device is encrypted again under the new password. Keep it somewhere safe: nothing opens without it.'] },
       ],
-      action: '#changePasswordSection button[onclick^="changeMasterPassword"]',
+      action: '#changePasswordSection button[data-on-click="a54"]',
     }) }],
   });
   definePage('recovery', {
@@ -635,7 +641,7 @@
         { header: ['سؤال ۳', 'Question 3'], rows: [{ id: 'settingsSecQ3' }, { label: ['پاسخ', 'Answer'], id: 'settingsSecA3' }],
           footer: ['اگر رمز اصلی فراموش شود، با این سه پاسخ می‌شود آن را عوض کرد. سه سؤال متفاوت انتخاب کنید.', 'If the master password is forgotten, these three answers can change it. Choose three different questions.'] },
       ],
-      action: '#changeSecurityQuestionsSection button[onclick^="changeSecurityQuestions"]',
+      action: '#changeSecurityQuestionsSection button[data-on-click="a58"]',
     }) }],
     /* The questions are filled in as the old card did when it was opened
        (showChangeSecurityQuestions opens it, so it is closed first). */
@@ -649,9 +655,9 @@
   definePage('panic', {
     title: () => t('رمز پروفایل طعمه', 'Decoy profile password'),
     blocks: [{ form: true, legacy: () => realForm({
-      groups: [{ header: ['رمز طعمه', 'Decoy password'], rows: [{ label: ['رمز تازه', 'New'], id: 'panicPasswordInput_dz', eye: true }],
+      groups: [{ header: ['رمز طعمه', 'Decoy password'], rows: [{ label: ['رمز تازه', 'New'], id: 'panicPasswordInput_dz', eye: true }, { label: ['تکرار', 'Again'], id: 'panicPasswordConfirm_dz', eye: true }],
         footer: ['این رمز در صفحهٔ ورود یک پروفایل طعمهٔ کامل باز می‌کند. داده‌های اصلی دست‌نخورده می‌مانند و چیزی پاک نمی‌شود.', 'Entered at the login screen, this password opens a complete decoy profile. Your real data is left untouched; nothing is erased.'] }],
-      action: 'button[onclick^="setPanicPassword(\'panicPasswordInput_dz\')"]',
+      action: 'button[data-on-click="a94"]',
     }) }],
   });
 
@@ -680,9 +686,8 @@
               row({ icon: 'fa-eraser', tile: '#ff3b30', label: t('پاک‌سازی کل تاریخچه', 'Clear all history'), danger: true, fn: press('chatWipeHistoryBtn') }),
             ])
             + group(t('فایل‌ها و پشتیبان', 'Files and backup'), [
-              row({ icon: 'fa-folder-open', tile: '#ff9500', label: t('مدیریت فایل‌های محلی', 'Local files'), fn: press('chatFileManagerToggle') }),
               row({ icon: 'fa-face-grin', tile: '#af52de', label: t('مدیریت پک‌های استیکر', 'Manage sticker packs'), fn: () => el('chatStickerPacksCard')?.querySelector('button')?.click() }),
-              row({ icon: 'fa-folder-tree', tile: '#34c759', label: t('مدیریت فایل‌ها', 'File manager'), arrow: true, fn: () => PoorijaMessenger.openRow('vault') }),
+              row({ icon: 'fa-folder-tree', tile: '#34c759', label: t('مدیریت فایل‌ها', 'File manager'), row: 'files', arrow: true, fn: () => PoorijaMessenger.openRow('vault') }),
               row({ icon: 'fa-right-left', tile: '#5e5ce6', label: t('مهاجرت و پشتیبان', 'Migration and backup'), arrow: true, fn: () => PoorijaMessenger.openRow('migration') }),
             ]);
         },
@@ -693,7 +698,6 @@
           setTimeout(() => { if (!holder.closest('[hidden]')) refresh(); }, 800);
         },
       },
-      { legacy: () => [el('chatFileManager')].filter(Boolean), wrap: true },
     ],
   });
 

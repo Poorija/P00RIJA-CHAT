@@ -232,27 +232,42 @@
      `meta` are where a phone writes the location and the device; `moov` and
      `trak` have to be walked because they sit inside them. */
   const MP4_META = new Set(['udta', 'meta']);
+  /* Adobe's XMP, kept in a box named by this identifier. */
+  const MP4_XMP_UUID = 'be7acfcb97a942e89c71999491e3afac';
+  /* Boxes walked into, and boxes whose header carries when the file was made. */
+  const MP4_PARENTS = new Set(['moov', 'trak', 'mdia']);
+  const MP4_TIMED = new Set(['mvhd', 'tkhd', 'mdhd']);
   function mp4Boxes(bytes, from, to) {
     const boxes = [];
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     let at = from;
     while (at + 8 <= to) {
-      const size = view.getUint32(at);
+      let size = view.getUint32(at);
       const name = ascii(new DataView(bytes.buffer, bytes.byteOffset + at + 4, 4), 0, 4);
+      let header = 8;
+      /* A size of one means the size is the next eight bytes: how a long
+         recording writes its picture data. */
+      if (size === 1) {
+        if (at + 16 > to) break;
+        size = Number(view.getBigUint64(at + 8));
+        header = 16;
+      }
       const end = size === 0 ? to : at + size;
-      if (size < 8 || end > to) break;
-      boxes.push({ name, start: at, end });
+      if ((size !== 0 && size < header) || end > to) break;
+      boxes.push({ name, start: at, body: at + header, end });
       at = end;
     }
     return boxes;
   }
+  const isXmpBox = (bytes, box) => box.name === 'uuid' && box.end - box.body >= 16
+    && Array.from(bytes.subarray(box.body, box.body + 16), (value) => value.toString(16).padStart(2, '0')).join('') === MP4_XMP_UUID;
   function readMp4(bytes) {
     const fields = [];
     const walk = (from, to) => {
       mp4Boxes(bytes, from, to).forEach((box) => {
-        if (MP4_META.has(box.name)) {
-          const span = Math.min(box.end - box.start - 8, 160);
-          const raw = latin1(new DataView(bytes.buffer, bytes.byteOffset + box.start + 8, Math.max(span, 0)), 0, 160);
+        if (MP4_META.has(box.name) || isXmpBox(bytes, box)) {
+          const span = Math.min(box.end - box.body, 160);
+          const raw = latin1(new DataView(bytes.buffer, bytes.byteOffset + box.body, Math.max(span, 0)), 0, 160);
           fields.push({
             id: `mp4:${box.name}:${box.start}`, group: 'MP4', label: box.name,
             value: raw.replace(/[^\x20-\x7e]/g, ' ').trim().slice(0, 120),
@@ -260,31 +275,77 @@
           });
           return;
         }
-        if (box.name === 'moov' || box.name === 'trak') walk(box.start + 8, box.end);
+        if (box.name === 'moov' || box.name === 'trak') walk(box.body, box.end);
       });
     };
     walk(0, bytes.length);
     return { format: 'mp4', supported: true, fields, warnings: [] };
   }
+  /* A box is emptied where it stands: renamed `free`, which every player skips,
+     and its contents zeroed. Nothing moves. The picture and sound of an MP4 are
+     found by byte positions written in its index, so taking a box out - which
+     is what this did - left every position after it pointing at the wrong
+     bytes: a file whose index came first (a phone's, an export's) arrived and
+     would not play. */
+  function emptyMp4Box(bytes, box) {
+    bytes[box.start + 4] = 0x66; bytes[box.start + 5] = 0x72; bytes[box.start + 6] = 0x65; bytes[box.start + 7] = 0x65;
+    bytes.fill(0, box.body, box.end);
+  }
+  /* Empties what says something about the maker, in `bytes` themselves. */
+  function scrubMp4(bytes, from, to, removed, offset = 0) {
+    mp4Boxes(bytes, from, to).forEach((box) => {
+      if (MP4_META.has(box.name) || isXmpBox(bytes, box)) {
+        removed.push(`mp4:${box.name}:${box.start + offset}`);
+        emptyMp4Box(bytes, box);
+        return;
+      }
+      if (MP4_TIMED.has(box.name) && box.end - box.body >= 12) {
+        /* Version 0 keeps the two times in four bytes each, version 1 in eight. */
+        const width = bytes[box.body] === 1 ? 16 : 8;
+        if (box.body + 4 + width <= box.end && bytes.subarray(box.body + 4, box.body + 4 + width).some((value) => value)) {
+          bytes.fill(0, box.body + 4, box.body + 4 + width);
+          removed.push(`mp4:${box.name}-time:${box.start + offset}`);
+        }
+        return;
+      }
+      if (MP4_PARENTS.has(box.name)) scrubMp4(bytes, box.body, box.end, removed, offset);
+    });
+  }
   function stripMp4(bytes) {
     const removed = [];
-    const rebuild = (from, to) => {
-      const parts = [];
-      mp4Boxes(bytes, from, to).forEach((box) => {
-        if (MP4_META.has(box.name)) { removed.push(`mp4:${box.name}:${box.start}`); return; }
-        if (box.name === 'moov' || box.name === 'trak') {
-          const inner = rebuild(box.start + 8, box.end);
-          const head = new Uint8Array(8);
-          head.set(bytes.subarray(box.start + 4, box.start + 8), 4);
-          new DataView(head.buffer).setUint32(0, inner.length + 8);
-          parts.push(head, inner);
-          return;
-        }
-        parts.push(bytes.subarray(box.start, box.end));
-      });
-      return concat(parts);
-    };
-    return { bytes: rebuild(0, bytes.length), removed };
+    const out = bytes.slice();
+    scrubMp4(out, 0, out.length, removed);
+    return { bytes: out, removed };
+  }
+  /* The same without holding the file: only the index (`moov`) and the boxes to
+     be emptied are read; the picture and sound are carried across as pieces of
+     the original. A long video is cleaned in the memory its index takes. */
+  async function stripMp4Blob(input) {
+    const removed = [];
+    const parts = [];
+    let at = 0;
+    while (at < input.size) {
+      const head = new Uint8Array(await input.slice(at, at + 32).arrayBuffer());
+      if (head.length < 8) break;
+      const view = new DataView(head.buffer);
+      let size = view.getUint32(0);
+      const name = ascii(new DataView(head.buffer, 4, 4), 0, 4);
+      if (size === 1 && head.length >= 16) size = Number(view.getBigUint64(8));
+      const end = size === 0 ? input.size : at + size;
+      if (size !== 0 && (size < 8 || end > input.size)) break;
+      if (name === 'moov' || MP4_META.has(name) || name === 'uuid') {
+        const box = new Uint8Array(await input.slice(at, end).arrayBuffer());
+        const before = removed.length;
+        scrubMp4(box, 0, box.length, removed, at);
+        parts.push(removed.length === before ? input.slice(at, end) : box);
+      } else {
+        parts.push(input.slice(at, end));
+      }
+      at = end;
+    }
+    /* Whatever does not read as a box is carried as it is, never dropped. */
+    if (at < input.size) parts.push(input.slice(at));
+    return { blob: new Blob(parts, { type: input.type || '' }), removed };
   }
 
   /* --- MP3 --------------------------------------------------------------
@@ -590,23 +651,75 @@
      re-encoded: the scan, and every segment that is not metadata, is copied
      across byte for byte, so the picture that comes out is the picture that
      went in. */
+  /* What the picture needs to look as it did: the colour profile, Adobe's note
+     of how the colours are coded (without it a print-coded file comes out
+     inverted), and which way up it is held. */
+  const startsAs = (bytes, segment, text) => ascii(new DataView(bytes.buffer, bytes.byteOffset + segment.bodyAt, Math.min(segment.bodyLength, text.length)), 0, text.length) === text;
+  const pictureNeeds = (bytes, segment) => (segment.marker === 0xe2 && startsAs(bytes, segment, 'ICC_PROFILE'))
+    || (segment.marker === 0xee && startsAs(bytes, segment, 'Adobe'));
+  /* An Exif block with the orientation and nothing else. */
+  const orientationBlock = (orientation) => Uint8Array.of(
+    0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+    0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+    0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+  );
+  function jpegOrientation(bytes, segment) {
+    try {
+      const view = new DataView(bytes.buffer, bytes.byteOffset + segment.bodyAt, segment.bodyLength);
+      if (ascii(view, 0, 4) !== 'Exif') return 0;
+      const little = view.getUint16(6) === 0x4949;
+      const ifd = 6 + view.getUint32(10, little);
+      const count = view.getUint16(ifd, little);
+      for (let i = 0; i < count; i += 1) {
+        const entry = ifd + 2 + (i * 12);
+        if (view.getUint16(entry, little) === 0x0112) return view.getUint16(entry + 8, little);
+      }
+    } catch (_error) { /* a cut-short block says nothing */ }
+    return 0;
+  }
+  /* Where the picture ends: its end marker, found by walking what follows the
+     start of the scan. A phone appends more after it - a second picture, a
+     short video - each with a date and a place of its own. */
+  function jpegPictureEnd(bytes, scanAt) {
+    let at = scanAt;
+    while (at + 1 < bytes.length) {
+      if (bytes[at] !== 0xff) { at += 1; continue; }
+      const marker = bytes[at + 1];
+      if (marker === 0xd9) return at + 2;
+      if (marker === 0x00 || marker === 0xff || (marker >= 0xd0 && marker <= 0xd8) || marker === 0x01) { at += marker === 0xff ? 1 : 2; continue; }
+      if (at + 3 >= bytes.length) break;
+      at += 2 + ((bytes[at + 2] << 8) | bytes[at + 3]);
+    }
+    return bytes.length;
+  }
   function stripJpeg(bytes) {
     const keep = [bytes.subarray(0, 2)];
     const removed = [];
     const segments = jpegSegments(bytes);
+    let orientation = 0;
     segments.forEach((segment) => {
-      if (!segment.scan && JPEG_META_MARKERS.has(segment.marker)) {
+      if (!segment.scan && JPEG_META_MARKERS.has(segment.marker) && !pictureNeeds(bytes, segment)) {
+        if (segment.marker === 0xe1) orientation = orientation || jpegOrientation(bytes, segment);
         removed.push(`jpeg:${segment.marker}:${segment.start}`);
+        return;
+      }
+      if (segment.scan) {
+        const end = jpegPictureEnd(bytes, segment.start);
+        if (end < bytes.length) removed.push(`jpeg:appended:${end}`);
+        keep.push(bytes.subarray(segment.start, end));
         return;
       }
       keep.push(bytes.subarray(segment.start, segment.end));
     });
-    /* Whatever follows the last segment - the EOI marker, and in a real file
-       anything a camera appended after it. The segment walk skips SOI and EOI
-       by design, so without this the rebuilt file loses its ending and the
-       safety check downstream correctly refuses it. */
-    const lastEnd = segments.length ? segments[segments.length - 1].end : 2;
-    if (lastEnd < bytes.length) keep.push(bytes.subarray(lastEnd));
+    if (orientation > 1 && orientation <= 8) keep.splice(1, 0, orientationBlock(orientation));
+    /* With no scan to walk, whatever follows the last segment is the ending:
+       the segment walk skips SOI and EOI by design, so without this the rebuilt
+       file loses it and the safety check downstream correctly refuses it. */
+    if (!segments.some((segment) => segment.scan)) {
+      const lastEnd = segments.length ? segments[segments.length - 1].end : 2;
+      if (lastEnd < bytes.length) keep.push(bytes.subarray(lastEnd));
+    }
     return { bytes: concat(keep), removed };
   }
 
@@ -620,6 +733,15 @@
 
   async function stripMetadata(input) {
     const untouched = (format) => ({ blob: input, removed: [], supported: false, format: format || 'unknown' });
+    if (typeof input?.slice === 'function' && await sniffBlob(input) === 'mp4') {
+      try {
+        const result = await stripMp4Blob(input);
+        if (result.blob.size !== input.size || await sniffBlob(result.blob) !== 'mp4') return untouched('mp4');
+        return { blob: result.blob, removed: result.removed, supported: true, format: 'mp4' };
+      } catch (error) {
+        return untouched('mp4');
+      }
+    }
     let bytes;
     try {
       bytes = await bytesOf(input);
@@ -752,24 +874,15 @@
     },
     mp4: (bytes, id) => {
       const at = Number(String(id).split(':')[2]);
+      const out = bytes.slice();
       let hit = false;
-      const rebuild = (from, to) => {
-        const parts = [];
-        mp4Boxes(bytes, from, to).forEach((box) => {
-          if (box.start === at) { hit = true; return; }
-          if (box.name === 'moov' || box.name === 'trak') {
-            const inner = rebuild(box.start + 8, box.end);
-            const head = new Uint8Array(8);
-            head.set(bytes.subarray(box.start + 4, box.start + 8), 4);
-            new DataView(head.buffer).setUint32(0, inner.length + 8);
-            parts.push(head, inner);
-            return;
-          }
-          parts.push(bytes.subarray(box.start, box.end));
+      const walk = (from, to) => {
+        mp4Boxes(out, from, to).forEach((box) => {
+          if (box.start === at) { hit = true; emptyMp4Box(out, box); return; }
+          if (MP4_PARENTS.has(box.name)) walk(box.body, box.end);
         });
-        return concat(parts);
       };
-      const out = rebuild(0, bytes.length);
+      walk(0, out.length);
       return hit ? out : null;
     },
     mp3: (bytes, id) => {

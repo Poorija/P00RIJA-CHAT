@@ -476,7 +476,7 @@ function handleTransitFrame(payload, link) {
         /* A guest's socket is up, but they do not live here: they are named
            a guest instead, and the asking client keeps that route in memory
            only, never as the person's address. */
-        const home = (residentSocketUp(asked) || identityLivesHere(asked)) && !guestBook.movedTo(asked);
+        const home = (residentSocketUp(asked) || identityLivesHere(asked)) && !guestBook.movedTo(asked) && !livesElsewhere(asked);
         const guestHere = !home && guestBook.isGuest(asked);
         link.send({
           kind: 'transit-result',
@@ -496,8 +496,17 @@ function handleTransitFrame(payload, link) {
            clients (isAppAwake). The far side showed "online" for somebody
            whose phone had been in a pocket for an hour: same relay said
            away, another relay said up. */
-        answer: { type: 'presence', toFingerprint: asked, up, awake: up ? isAppAwake(findOpenPresenceByFingerprint(asked)) : false },
+        /* `moved` sends the asking app looking for where they are now. */
+        answer: { type: 'presence', toFingerprint: asked, up, awake: up ? isAppAwake(findOpenPresenceByFingerprint(asked)) : false, ...(livesElsewhere(asked) ? { moved: true } : {}) },
       });
+      return;
+    }
+    if (inner?.type === 'home-claim') {
+      if (!homeClaimAllowed(link)) {
+        link.send({ kind: 'transit-result', ref: payload.ref, answer: { type: 'error', reason: 'transit-busy' } });
+        return;
+      }
+      receiveHomeClaim(inner, (answer) => link.send({ kind: 'transit-result', ref: payload.ref, answer }));
       return;
     }
     /* The relay's own voice never arrives by transit. A system-note is either
@@ -550,6 +559,7 @@ function transitAnswerForClient(answer) {
       /* Whether the far relay knows this recipient. Passed on only as a
          boolean; absent (older relay) stays absent. */
       ...(typeof answer.known === 'boolean' ? { known: answer.known } : {}),
+      ...(answer.moved === true ? { moved: true } : {}),
     };
   }
   if (type === 'presence') {
@@ -559,6 +569,7 @@ function transitAnswerForClient(answer) {
       up: answer.up === true,
       /* Absent from an older relay, and then absent here too. */
       ...(typeof answer.awake === 'boolean' ? { awake: answer.awake && answer.up === true } : {}),
+      ...(answer.moved === true ? { moved: true } : {}),
     };
   }
   if (type === 'route') {
@@ -572,6 +583,8 @@ function transitAnswerForClient(answer) {
       ...(answer.guest === true && answer.home !== true ? { guest: true, ...guestNoticeForClient(answer.notice) } : {}),
     };
   }
+  /* Another relay holds a home claim this relay sent it. */
+  if (type === 'claim-ok') return { type: 'claim-ok' };
   if (type === 'turn') {
     /* Only TURN urls, only a handful, only plain strings: the client puts
        these into an RTCPeerConnection, and nothing else may ride along. */

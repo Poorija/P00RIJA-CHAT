@@ -522,7 +522,7 @@ chatState.searchQuery = '';
 }
 renderMessages();
 window.setTimeout(() => {
-const node = document.querySelector(`#chatMessages [data-id="${CSS.escape(hit.entryId || '')}"]`);
+const node = showInThread(hit.entryId || '') || document.querySelector(`#chatMessages [data-id="${CSS.escape(hit.entryId || '')}"]`);
 if (!node) return;
 node.scrollIntoView({ block: 'center', behavior: 'smooth' });
 node.classList.add('fsearch-ring');

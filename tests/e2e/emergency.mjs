@@ -215,6 +215,8 @@ const C = await boot('C');
 await C.page.evaluate(()=>{
   const el = document.getElementById('panicPasswordInput_sc');
   if (el) { el.value = 'PanicWord#2026'; el.dispatchEvent(new Event('input', { bubbles: true })); }
+  const again = document.getElementById('panicPasswordConfirm_sc');
+  if (again) again.value = 'PanicWord#2026';
   window.setPanicPassword?.('panicPasswordInput_sc');
 });
 await C.page.waitForTimeout(1500);

@@ -650,9 +650,13 @@ function purgeConversationEverywhere(conversationId, { contact = 'remove', group
         else if (entry?.id) { try { dropMessageMedia(entry.id); } catch (error) { /* nothing stored */ } }
       }
       if (kept.length) chatState.history[name] = kept;
-      else delete chatState.history[name];
+      else {
+        delete chatState.history[name];
+        forgetHistoryPieces([name]);
+      }
     } else {
       delete chatState.history[name];
+      forgetHistoryPieces([name]);
       try { dropConversationMedia(name); } catch (error) { /* nothing stored */ }
     }
     try { if (chatState.drafts) delete chatState.drafts[name]; } catch (error) { /* no drafts */ }
@@ -728,6 +732,25 @@ function purgeConversationEverywhere(conversationId, { contact = 'remove', group
   catch (error) { /* nothing to persist to */ }
 
   storeHistory({ immediate: true });
+  /* Asked for before the older part of a long history was read: it is trimmed
+     to the same moment once it is here. */
+  if (beforeMs && !historyArchive.loaded) {
+    loadHistoryArchive().then((read) => {
+      if (!read) return;
+      names.forEach((name) => {
+        const list = chatState.history[name];
+        if (!Array.isArray(list)) return;
+        const kept = list.filter((entry) => entryTime(entry) > beforeMs);
+        if (kept.length === list.length) return;
+        list.forEach((entry) => { if (entry?.id && entryTime(entry) <= beforeMs) dropMessageMedia(entry.id); });
+        if (kept.length) chatState.history[name] = kept;
+        else { delete chatState.history[name]; forgetHistoryPieces([name]); }
+      });
+      storeHistory({ immediate: true });
+      renderPeers();
+      renderMessages();
+    }).catch((error) => console.warn('[History] a deletion could not reach the older messages:', error?.message || error));
+  }
   /* Remembered as gone, so a sibling's next sync does not bring the old
      messages back — and told to those siblings, unless that is where the
      deletion came from. */
@@ -1147,6 +1170,8 @@ function myProfileCard(askForTheirs = false) {
     fingerprint: chatState.identity?.fingerprint || '',
     peerId: chatState.peerId || chatState.profile.stablePeerId || '',
     homeRelay: myHomeRelay(),
+    /* Signed on its own: moves a route that a card set (noteRouteUpdate). */
+    ...(chatState.homeHere?.statement?.to === myHomeRelay()?.id ? { homeHere: chatState.homeHere } : {}),
     /* One round trip, not a conversation: the first card asks for one back, the
        reply does not ask again. */
     pleaseReply: askForTheirs === true,
@@ -1336,6 +1361,7 @@ async function noteProfileCard(payload, peerRecord, { relayFingerprint = '' } = 
   }, { online: false, profile: takeProfile ? { avatarData, mood } : null });
   if (merged && takeProfile && version) merged.profileVersion = version;
   saveContacts();
+  if (payload.homeHere && typeof noteRouteUpdate === 'function') await noteRouteUpdate(payload);
   renderPeers?.();
   renderActivePeer?.();
   /* Answer once, so the two sides end up knowing the same amount -- and answer it
@@ -1669,7 +1695,7 @@ const peerId = String(payload?.fromPeerId || '');
 const peer = chatState.peers.find((record) => (fingerprint && record.fingerprint === fingerprint)
 || (peerId && record.peerId === peerId));
 if (!peer) return;
-const next = betterHomeRelay(peer.homeRelay, { ...homeRelay, source: 'session' });
+const next = betterHomeRelay(peer.homeRelay, { ...homeRelay, source: 'session', saidAt: Date.parse(payload?.createdAt || '') || 0 });
 if (!next) return;
 /* Compared field by field rather than as JSON: betterHomeRelay hands back a
    NORMALISED copy even when it kept what was already there, which differs
@@ -3299,7 +3325,8 @@ const key = getPeerHistoryKey(findPeerBySession(session), session);
 const entry = (chatState.history[key] || []).find((item) => item.id === message.messageId);
 if (entry) {
 if (message.reaction) spawnReactionAnimation(message.reaction, message.messageId);
-applyMessageReaction(entry, message.reaction || '', resolveRemoteReactorId(session, message));
+if (message.album === true && typeof applyAlbumReaction === 'function') applyAlbumReaction(entry, String(message.reaction || '').slice(0, 16), resolveRemoteReactorId(session, message));
+else applyMessageReaction(entry, message.reaction || '', resolveRemoteReactorId(session, message));
 storeHistory();
 renderPeers();
 renderMessages();

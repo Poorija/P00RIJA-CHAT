@@ -263,6 +263,36 @@ does not block.
 Not done: the index is not hidden (no VRF) — a fingerprint is not secret and the
 log holds public keys only.
 
+## Saying where one lives now (2.21)
+
+An app that has proved its key to a relay (and is not there as a guest) says,
+signed with its identity key,
+
+    { v: 1, type: 'home-here', fp, to, at }
+
+`fp` is its fingerprint, `to` the relay it is on, `at` the time. A relay accepts it
+from the socket that proved `fp`, only when `to` is itself, and only within seven
+days of `at`; a later statement displaces an earlier one, never the reverse. It then
+shows it to every other member of the family, over their link or through a member
+that has one (`scripts/server/28-where-someone-lives-now.js`). A relay that holds
+mail for `fp`, and has not seen them prove their key since the statement reached it,
+sends copies on to `to`, answers senders and presence questions with `moved: to`, and
+raises no push for what it sent on. It keeps its own copy until retention ends, so
+another device of the account that still comes there loses nothing; the app files a
+message once however often it arrives.
+
+The app also tells its contacts (`route-update`, inside the encrypted conversation,
+carrying the same signed statement); the receiver checks the signature against the
+contact's key and keeps the newest `at`. The statement signs the relay's id only, so
+the receiver takes that relay's address from its own list of linked relays and never
+from beside the statement; it refuses one older than thirty days, one for a relay it
+does not know, and one the relay says came from somebody else. A full relay (20,000
+claims) lets go only of claims for people it holds no mail for and has not seen
+(and of expired ones), takes no new claim when there are none of those,
+and takes at most 600 a minute from one relay. No relay can write or alter one. What it
+reveals to the relays of the family is which of them a fingerprint last used, which
+the family's presence answers already tell.
+
 ## A message for somebody who is away
 
 The relay keeps it in a mailbox until they collect it. It is sealed so that the

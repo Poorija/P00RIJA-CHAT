@@ -1,0 +1,57 @@
+/* A message's menu (js/chat/73-message-menu.js), album reactions, and holding
+   a finger on a message without the page selecting its text. */
+
+@media (pointer: coarse) {
+  html.msgr #chatMessages .chat-message-bubble, html.msgr #chatMessages .chat-album,
+  html.msgr #chatMessages .chat-message-bubble * {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  html.msgr #chatMessages .chat-message-bubble input, html.msgr #chatMessages .chat-message-bubble textarea {
+    -webkit-user-select: text; user-select: text;
+  }
+}
+html.msgr #chatMessages.chat-messages-panel .chat-message-bubble.is-selectable,
+html.msgr #chatMessages.chat-messages-panel .chat-message-bubble.is-selectable * { -webkit-user-select: none; user-select: none; }
+
+html.msgr #chatMessages .chat-message-bubble .chat-media-more {
+  position: absolute; z-index: 3; inset-block-start: 6px; inset-inline-end: 6px;
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 999px;
+  background: rgba(10, 12, 20, 0.55); color: #fff; font-size: 13px;
+}
+html.msgr #chatMessages .chat-message-bubble.is-selectable .chat-media-more { display: none; }
+@media (hover: hover) {
+  html.msgr #chatMessages .chat-message-bubble .chat-media-more { opacity: 0; transition: opacity 0.15s; }
+  html.msgr #chatMessages .chat-message-bubble:hover .chat-media-more,
+  html.msgr #chatMessages .chat-message-bubble .chat-media-more:focus-visible { opacity: 1; }
+}
+
+html.msgr #chatMessages .chat-album > .chat-album-reactions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px 2px; }
+
+html.msgr .msg-menu { position: fixed; inset: 0; z-index: 11000; pointer-events: none; }
+html.msgr .msg-menu-card {
+  pointer-events: auto; position: fixed; display: flex; flex-direction: column; gap: 8px;
+  width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px; border: 1px solid var(--glass-edge); border-radius: 18px; background: var(--cell); color: var(--label);
+  box-shadow: 0 18px 50px rgba(8, 12, 24, 0.32); animation: msg-menu-in 0.16s ease-out !normal;
+}
+html.msgr .msg-menu.is-sheet .msg-menu-card {
+  left: 8px !normal; right: 8px; top: auto !normal; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 70vh;
+}
+html.msgr .msg-menu-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: var(--fill); }
+html.msgr .msg-menu-scope button { min-height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--label); font: 600 13px/1 var(--ui-font); }
+html.msgr .msg-menu-scope button.is-on { background: var(--tint-fill); color: var(--on-tint); }
+html.msgr .msg-menu-reactions { display: flex; flex-wrap: wrap; gap: 2px; justify-content: space-between; }
+html.msgr .msg-menu-reactions.is-all { justify-content: flex-start; max-height: 180px; overflow-y: auto; }
+html.msgr .msg-menu-reactions button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: transparent; font-size: 22px; line-height: 1; color: var(--label-2); }
+html.msgr .msg-menu-reactions button:hover, html.msgr .msg-menu-reactions button.is-mine { background: var(--fill-2); }
+html.msgr .msg-menu-reactions button[data-menu-more] { font-size: 14px; background: var(--fill); }
+html.msgr .msg-menu-preview { padding: 6px 10px; border-radius: 10px; background: var(--fill); color: var(--label-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.msgr .msg-menu-actions { display: flex; flex-direction: column; }
+html.msgr .msg-menu-actions button {
+  display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--label); font: 500 15px/1.3 var(--ui-font); text-align: start;
+}
+html.msgr .msg-menu-actions button i { width: 20px; text-align: center; color: var(--tint); }
+html.msgr .msg-menu-actions button:hover { background: var(--fill); }
+html.msgr .msg-menu-actions button.is-danger, html.msgr .msg-menu-actions button.is-danger i { color: var(--red); }
+@keyframes msg-menu-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }

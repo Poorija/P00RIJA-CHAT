@@ -159,7 +159,7 @@
     const tabs = barTabs();
     const signature = `${fa() ? 'fa' : 'en'}|${tabs.map((entry) => entry.id).join(',')}`;
     if (bar.dataset.msgrSignature !== signature || bar.querySelectorAll('[data-msgr-tab]').length !== tabs.length) {
-      const brand = `<div id="msgrDesktopBrand" class="msgr-brand" aria-label="P00RIJA Chat"><img src="assets/pwa-icons/icon-192.png" alt="" draggable="false"><span>CHAT</span></div>`;
+      const brand = `<button id="msgrDesktopBrand" type="button" class="msgr-brand"><img src="assets/pwa-icons/icon-192.png" alt="" draggable="false"><span>CHAT</span></button>`;
       const lens = '<span class="msgr-lens" aria-hidden="true"></span>';
       const actions = `<div class="msgr-rail-bottom"><button id="msgrThemeBtn" type="button" class="msgr-rail-action"><i class="fas fa-moon" aria-hidden="true"></i><span class="msgr-rail-action-label"></span></button><button id="msgrRailProfileBtn" type="button" class="msgr-rail-profile"><span class="msgr-rail-avatar"><img id="msgrRailProfileImage" class="hidden" alt=""><span id="msgrRailProfileInitial">P</span><i class="msgr-rail-presence" aria-hidden="true"></i></span><span id="msgrRailProfileName" class="msgr-rail-action-label"></span></button></div>`;
       bar.innerHTML = brand + lens + tabs.map((entry) => `<button type="button" class="mobile-tab-btn" data-msgr-tab="${entry.id}" aria-label="${esc(t(entry.fa, entry.en))}"><i class="fas ${entry.icon}" aria-hidden="true"></i><span>${esc(t(entry.fa, entry.en))}</span></button>`).join('') + actions;
@@ -179,11 +179,23 @@
   }
 
   function buildDesktopChrome(bar) {
+    bar.querySelector('#msgrDesktopBrand')?.addEventListener('click', lockFromLogo);
     bar.querySelector('#msgrThemeBtn')?.addEventListener('click', () => el('themeToggleBtn')?.click());
     bar.querySelector('#msgrRailProfileBtn')?.addEventListener('click', openProfile);
   }
 
+  /* The app's mark is the quick way to lock it, from the rail on a wide screen
+     and from the top bar of the lists on a phone. */
+  function lockFromLogo() { global.lockApp?.(); }
+  function nameLockButton(button) {
+    if (!button) return;
+    const label = t('قفل کردن برنامه', 'Lock the app');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  }
+
   function syncDesktopChrome() {
+    nameLockButton(el('msgrDesktopBrand'));
     const theme = el('msgrThemeBtn');
     const dark = document.documentElement.classList.contains('dark');
     if (theme) {
@@ -367,6 +379,7 @@
     const names = { chats: t('گفتگوها', 'Chats'), calls: t('تماس‌ها', 'Calls'), groups: t('گروه‌ها', 'Groups') };
     const title = head.querySelector('#uiHeadTitle');
     if (title) title.textContent = names[id] || '';
+    nameLockButton(el('msgrLockLogo'));
     const search = head.querySelector('#uiHeadSearch span');
     if (search) search.textContent = t('جستجو', 'Search');
     const more = head.querySelector('#uiHeadMore');
@@ -762,6 +775,7 @@
     head.className = 'ui-head';
     head.innerHTML = `
       <div class="ui-head-bar">
+        <button id="msgrLockLogo" type="button" class="msgr-lock-logo"><img src="assets/pwa-icons/icon-192.png" alt="" draggable="false"></button>
         <h1 id="uiHeadTitle" class="ui-head-title"></h1>
         <span id="uiHeadStatus" class="ui-head-status" aria-hidden="true"></span>
         <div class="ui-head-actions">
@@ -771,6 +785,7 @@
       </div>
       <button id="uiHeadSearch" type="button" class="ui-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span></span></button>`;
     rail.prepend(head);
+    el('msgrLockLogo').addEventListener('click', lockFromLogo);
     el('uiHeadNew').addEventListener('click', () => el('chatStartChatBtn')?.click());
     el('uiHeadSearch').addEventListener('click', () => el('chatSearchOpenBtn')?.click());
     el('uiHeadMore').addEventListener('click', (event) => {

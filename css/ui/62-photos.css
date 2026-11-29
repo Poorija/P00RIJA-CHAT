@@ -117,9 +117,9 @@ html.msgr .chat-messages-panel .chat-album {
   width: min(304px, 80%);
   padding: 3px;
   border-radius: var(--ap-radius, var(--r-bubble));
-  background: var(--bubble-in);
+  background: var(--ap-bubble-them, var(--bubble-in));
 }
-html.msgr .chat-messages-panel .chat-album.is-out { align-self: flex-end; margin-inline-start: auto; background: var(--bubble-out); }
+html.msgr .chat-messages-panel .chat-album.is-out { align-self: flex-end; margin-inline-start: auto; background: var(--ap-bubble-me, var(--bubble-out)); }
 html.msgr .chat-messages-panel .chat-album.is-in { align-self: flex-start; margin-inline-end: auto; }
 html[dir="rtl"].msgr .chat-messages-panel .chat-album.is-out { margin-inline-start: 0; margin-inline-end: auto; }
 html[dir="rtl"].msgr .chat-messages-panel .chat-album.is-in { margin-inline-end: 0; margin-inline-start: auto; }
@@ -132,10 +132,10 @@ html.msgr .chat-messages-panel .chat-album > .chat-message-bubble.chat-photo-bub
   background: transparent;
   box-shadow: none;
 }
-html.msgr .chat-messages-panel .chat-album[style*="--album-n"] > .chat-message-bubble:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+html.msgr .chat-messages-panel .chat-album[style*="--album-n"] > .chat-message-bubble:first-child:nth-last-child(odd of .chat-message-bubble) { grid-column: 1 / -1; }
 html.msgr .chat-album .chat-photo { aspect-ratio: 1; max-height: none; border-radius: 6px; }
-html.msgr .chat-album > .chat-message-bubble:first-child:nth-last-child(odd) .chat-photo { aspect-ratio: 1.6; }
-html.msgr .chat-album > .chat-message-bubble:not(:last-child) > .chat-message-meta { display: none; }
+html.msgr .chat-album > .chat-message-bubble:first-child:nth-last-child(odd of .chat-message-bubble) .chat-photo { aspect-ratio: 1.6; }
+html.msgr .chat-album > .chat-message-bubble:not(:nth-last-child(1 of .chat-message-bubble)) > .chat-message-meta { display: none; }
 /* A tile's toolbar is placed against the album, not the tile: from a narrow
    tile it hung out of the thread, over the chat list. */
 html.msgr .chat-messages-panel .chat-album { position: relative; }

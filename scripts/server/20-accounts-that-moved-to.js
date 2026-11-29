@@ -187,13 +187,17 @@ totalRelays++;
          key here. False means the message may be waiting at a relay its
          recipient never visits, and the client goes looking for the right one
          instead of showing a reassuring tick. */
-      reply({ type: 'queued', toFingerprint, count: remaining ? remaining.length : 0, tag, known: identityLivesHere(toFingerprint) || guestBook.isGuest(toFingerprint) });
+      /* Somebody who has said they are on another relay now: a copy goes there
+         at once, and the sender's app is told to look for them again. */
+      const elsewhere = Boolean(livesElsewhere(toFingerprint));
+      reply({ type: 'queued', toFingerprint, count: remaining ? remaining.length : 0, tag, known: identityLivesHere(toFingerprint) || guestBook.isGuest(toFingerprint) || elsewhere, ...(elsewhere ? { moved: true } : {}) });
+      const sentOn = elsewhere && forwardElsewhere(toFingerprint, [offlineItem]);
       /* Someone whose guest stay here ended: it goes on to their home. */
       forwardIfGuestLeft(toFingerprint);
       /* Written to here by one of this relay's own clients for somebody who does
          not live here: find where they do (14-guest-mail.js). Mail that came by
          another relay is not chased, so two relays cannot hand it to each other. */
-      if (!viaRelay) chaseStrangerMail(toFingerprint);
+      if (!viaRelay && !elsewhere) chaseStrangerMail(toFingerprint);
       /* A real chat message travels as a sealed 'offline-chat' envelope, so
          the type the relay can see is the envelope's, not the message's —
          gating on the inner names meant no queued message ever rang a
@@ -202,7 +206,10 @@ totalRelays++;
       const wakes = isReceiptEnvelope ? false : payloadType === 'offline-chat'
         ? message.payload?.notify !== false
         : PUSHABLE_PAYLOADS.has(payloadType);
-      if (wakes) {
+      /* Sent on, it is the relay they are on that rings them: ringing here too
+         was a notification for a message this relay's address would never
+         show them. */
+      if (wakes && !sentOn) {
         /* A sealed envelope hides what it is, so a group call to a sleeping
            phone used to ring as "chat update". The sender marks the outside
            of the envelope with the call verb and, for a group, the word

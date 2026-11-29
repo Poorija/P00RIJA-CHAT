@@ -39,6 +39,8 @@
   const LS_PREFIX = /^(poorija_|monitor_)/;
   const MEDIA_DB = 'poorija-media';
   const STICKER_DB = 'poorija-stickers';
+  /* The older part of long histories (js/chat/71-history-store.js). */
+  const HISTORY_DB = 'poorija-history';
 
   const t = (fa, en) => (global.PoorijaApp?.state?.language === 'en' ? en : fa);
 
@@ -129,6 +131,12 @@
       cipher: bytesToBase64(row.cipher instanceof ArrayBuffer ? new Uint8Array(row.cipher) : row.cipher),
     }));
 
+    const historyRows = await readStore(HISTORY_DB, 'segments');
+    const historySegments = historyRows.map((row) => ({
+      ...row,
+      cipher: bytesToBase64(row.cipher instanceof ArrayBuffer ? new Uint8Array(row.cipher) : row.cipher),
+    }));
+
     const packRows = await readStore(STICKER_DB, 'packs');
     const packs = [];
     for (const pack of packRows) {
@@ -157,6 +165,7 @@
       createdAt: new Date().toISOString(),
       localStorage: localStore,
       media,
+      historySegments,
       packs,
       sounds,
       counts: {
@@ -317,6 +326,18 @@
         ...sound,
         blob: new Blob([base64ToBytes(sound.blob)], { type: sound.blobType || sound.mime || 'audio/mpeg' }),
       }));
+      /* This device's own pieces go first: the history restored is the
+         backup's, not a mixture of the two. */
+      await new Promise((resolve) => {
+        const request = indexedDB.deleteDatabase(HISTORY_DB);
+        request.onsuccess = resolve;
+        request.onerror = resolve;
+        request.onblocked = () => setTimeout(resolve, 1500);
+      });
+      try {
+        const pieces = (snapshot.historySegments || []).map((row) => ({ ...row, cipher: base64ToBytes(row.cipher).buffer }));
+        if (pieces.length) await writeStore(HISTORY_DB, 'segments', pieces, 1);
+      } catch (_error) { failed.push('history'); }
       let writtenPacks = 0;
       let writtenSounds = 0;
       try {

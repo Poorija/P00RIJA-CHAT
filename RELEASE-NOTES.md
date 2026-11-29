@@ -1,3 +1,95 @@
+# P00RIJA Chat 2.21.2
+
+Version 2.21.2 · build chat-v44
+
+2.21.1 with one more finding of the security review fixed: a relay whose store of
+"I am here" statements is full never removes one of somebody it serves to make
+room. 2.21.0 reached one server and 2.21.1 none; their notes follow and are part of
+this release.
+
+# P00RIJA Chat 2.21.1
+
+Version 2.21.1 · build chat-v43
+
+**Fixed — found by a security review of 2.21.0 before it was rolled out**
+
+- A contact's "I am here" statement signs the relay's identity, and the address that
+  travelled beside it was believed. The address now comes only from this device's own
+  list of linked relays; a statement older than thirty days, or delivered by somebody
+  else, moves nothing.
+- Claims made with throw-away keys could push real people's claims out of a relay's
+  store. No claim of somebody the relay serves is removed to make room, and each
+  relay may bring a limited number a minute.
+- The file manager listed, previewed and saved files of chats behind their own lock.
+  They are hidden while the chat is locked, and the page says how many.
+
+**Fixed — video stickers and videos showed as empty space on an iPhone**
+
+- In 2.21.0 the thread was drawn aside and moved into the page. Safari on an iPhone
+  plays a video that arrives that way and does not paint it: video stickers and the
+  stills of video messages were blank. They are made in the page again. Nothing was
+  lost; the messages show once the app has loaded this version.
+
+2.21.0 reached one server; everything below is part of this release.
+
+# P00RIJA Chat 2.21.0
+
+Version 2.21.0 · build chat-v42
+
+**Fixed — mail after somebody changes relay**
+
+- A message written to somebody who had moved to another relay could end as a
+  notification on their phone and never arrive: the old relay still took them for its
+  own, kept the mail and rang them. The app now tells the relay it is on, signed with
+  its identity key, "I am here now"; every relay of the family learns it, over a direct
+  link or through a member that has one, and the old relay sends on what it holds.
+  Senders and open apps follow the new relay at once, and the app closes its
+  connection to the old one.
+- Mail parked on a relay for another relay now also goes by way of a third one when
+  the direct link between the two is closed.
+
+**Fixed**
+
+- A direct channel to a contact on another relay could be closed while it was still
+  opening, when the list of who is on one's own relay arrived at that moment.
+- Video sent with metadata removal could arrive unplayable (a file with its index at
+  the front), and a photo could arrive turned or with changed colours.
+- Pictures and moving stickers in a thread no longer restart or flicker when a message
+  arrives.
+- Long conversations: older messages load as you scroll up (the "use search" note is
+  gone), memory use stays bounded, and nothing is cut at 2,000 messages. A history
+  above 1,500 messages keeps its older part in the browser's database.
+- Safari on a Mac, as an installed app, can turn on unlocking with Touch ID.
+- Setting up: the button stays dim and cannot be pressed until every field is filled,
+  the passwords match and the terms are accepted.
+- Settings: the decoy profile password has a confirmation field and a Save button
+  again, as do the password and recovery pages (their buttons had gone since 2.20.0).
+- Sticker packs: all of them are shown (the manager stopped at about nine, and the
+  strip could not be reached with a mouse). A button shows every pack at once.
+
+**New**
+
+- Files: one page for everything kept on the device, with pictures of each item, whom
+  it went to or came from, selection, save, ZIP and delete, and a view per person.
+- A held finger on a message selects it and opens its menu (react, reply, copy,
+  forward, pin, delete), on photos and videos too; a right click on a computer. An
+  album takes a reaction or an action as a whole or one picture at a time.
+- Sticker pack manager: open a pack to copy, move, delete, mark, choose its cover,
+  make a new pack, share or save it as a file; GIFs and importing are there too.
+- A page for each conversation, opened by tapping who it is with: picture and status,
+  call, mute and search, photos, videos, music, voice, links, GIFs, stickers and files,
+  the space the chat takes, its own colours and sounds, and its details. These colours
+  and sounds stay on your device. A system notification's sound is still the phone's.
+- Tapping the app's mark locks the app: at the top of Chats, Calls and Groups on a
+  phone, and in the side column on a tablet or computer.
+
+**What changes on the wire and on disk**
+
+- A new signed statement, `home-here` (docs/PROTOCOL.md). Relays on an earlier version
+  ignore it; the fix for a moved contact needs the relays of the family on 2.21.0.
+- A new database on the device, `poorija-history`, encrypted like the rest of the
+  history, wiped with it and carried by the encrypted backup.
+
 # P00RIJA Chat 2.20.23
 
 Version 2.20.23 · build chat-v41

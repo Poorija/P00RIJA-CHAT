@@ -113,7 +113,7 @@ const chat = await page.evaluate(async ()=>{
     navLabel: document.querySelector('[data-chat-view="connection"]')?.textContent.trim(),
     /* The fold above the group list is gone: making a group is a dialog now. */
     groupMaker: Boolean(document.getElementById('chatGroupMaker')),
-    fileManager: Boolean(document.getElementById('chatFileManagerToggle')),
+    fileManager: Boolean(document.getElementById('vaultFileManager') && document.querySelector('[data-open-vault]')),
     verifyStrip: Boolean(document.getElementById('chatCallVerifyStrip')),
     groupCallDock: document.querySelectorAll('.chat-gcall-dock button').length,
     reactionBars: document.querySelectorAll('.chat-call-reaction-bar').length,

@@ -150,6 +150,7 @@ function handleSpaceRemoval(incoming) {
   const index = chatState.spaces.groups.indexOf(existing);
   chatState.spaces.groups.splice(index, 1);
   delete chatState.history[existing.conversationId];
+  forgetHistoryPieces([existing.conversationId]);
   dropConversationMedia(existing.conversationId);
   saveSpaces();
   storeHistory({ immediate: true });
@@ -425,6 +426,7 @@ function leaveSpace(space) {
   const index = chatState.spaces.groups.findIndex((item) => item.conversationId === space.conversationId);
   if (index >= 0) chatState.spaces.groups.splice(index, 1);
   delete chatState.history[space.conversationId];
+  forgetHistoryPieces([space.conversationId]);
   dropConversationMedia(space.conversationId);
   saveSpaces();
   storeHistory({ immediate: true });

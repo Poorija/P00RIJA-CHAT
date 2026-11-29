@@ -230,7 +230,7 @@ function showGroupCallInvite(message) {
       <button type="button" data-gcall-accept class="chat-gcall-invite-btn is-accept"><i class="fas fa-phone"></i></button>
     </div>`;
   box.classList.remove('hidden');
-  playSound('ringing');
+  playSound('ringing', conversationRecordById(message.spaceId));
   /* A group invitation rang until somebody touched it. It gives up on the
      same clock a one-to-one call does, and leaves a missed call behind so
      there is a record of having been asked. */
