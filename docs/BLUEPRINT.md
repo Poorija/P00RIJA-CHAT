@@ -843,6 +843,7 @@ All page titles are shown by the shell’s top bar (`PoorijaMessenger.title()`);
 1. **Live preview** (`#chatLivePreview`, the legacy card **moved to the top and kept in sight** while sliders are used; five sample bubbles: two incoming, three outgoing with the sent/delivered/seen ticks). It is a faithful miniature of the thread: it reads `--ap-*` (§13.3).
 2. **Theme**: Light / Dark / Automatic (check mark; automatic follows `prefers-color-scheme` and stores `poorija_theme_auto`).
 3. **Text** group: **Text size slider** (80–140 %, shows `NN%`), **Persian font** and **English font** choices (rows are drawn in their own typeface).
+   On a wide window (768px and up) two more groups, **Conversation width** and **Calls width**: *Full width (automatic)*, the default, or *Set by hand* with a 40–95 % slider (`PoorijaMessenger.setPageWidth`, `localStorage['poorija_page_width']`, applied as `--chat-col` / `--calls-col`).
 4. **Chat appearance** (header; legacy pane `appearance` moved in, wrapped):
    * *Chat theme* select (`chatChatTheme`): Follow the app theme · Midnight · Parchment · Forest · Rose · Slate (each sets `bubbleMe/bubbleThem/textMe/textThem/background`).
    * *Bubble* section: **My bubble** colour (`chatBubbleMineColor`), **Their bubble** colour (`chatBubbleTheirsColor`), **Transparency** 35–100 % (`chatBubbleAlpha`), **Corner radius** 2–26 px (`chatBubbleRadius`), **Chat text zoom** 85–140 % (`chatZoom`).
@@ -1567,6 +1568,7 @@ Shell scripts in `scripts/` (deploy, setup, update, backup, cert renewal, instal
 | `panelui` | The central panel's page, in Chromium and WebKit: |
 | `panelupdates` | Server updates from the central panel (tools/panel/updates.mjs), with a stand-in docker and a stand-in ssh: |
 | `panicconfirm` | two quick Escapes open an “Erase everything?” question and erase nothing; Escape or Cancel backs out; only the confirming button wipes (one press, or presses over half a second apart, ask nothing) |
+| `pagewidth` | A wide window is used by the conversation and calls columns, or the share set by hand, kept across a restart; a phone unchanged; the About cards level. |
 | `peeridsuffix` | A device whose account address is already held still gets onto P2P. |
 | `perf` | How the relay behaves as the room fills up. |
 | `persist` | three attachments live on both sides and survive reload; stickers still render |
@@ -1604,7 +1606,8 @@ Shell scripts in `scripts/` (deploy, setup, update, backup, cert renewal, instal
 | `release48` | chat-v48. - the phone's quick-access bar survives a lock and a quick-unlock; |
 | `retention` | The retention rules, exercised directly against the relay's own store. |
 | `run-all` | runs every suite against a running instance and prints one table |
-| `screenguard` | The screen guard's page half, in a browser (the native halves are the platform's own switches and are compiled, not driven, here). |
+| `screenguard` | The screen guard's page half, in a browser: the cover is drawn, solid, over the whole window at wide and phone widths (the native halves are the platform's own switches and are compiled, not driven, here). |
+| `shellui` | The desktop app against a stand-in shell: the relay question comes only with no relay or an address that is none, never because the app was opened; no notices-while-closed switch. |
 | `scroll` | long thread scrolls; after sending it sits at the newest message; long press turns selection on |
 | `scrollmob` | same as scroll at a phone viewport |
 | `sealedsender` | Sealed sender and padding, read off the relay's own mailbox file. |

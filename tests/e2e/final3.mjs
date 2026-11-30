@@ -169,8 +169,12 @@ await A.evaluate(()=>document.querySelector('#chatPeerList .chat-peer-card')?.cl
 await A.waitForTimeout(2500);
 await A.setInputFiles('#chatFileInput', `${FIX}/loose1.png`);
 await A.waitForTimeout(4000);
-await A.evaluate(()=>document.getElementById('chatComposerPlusBtn')?.click());
-await A.waitForTimeout(300);
+/* Opened until the entry is there to be pressed: on a loaded machine a redraw
+   can close the menu again, or it opens later than any fixed wait. */
+for (let attempt = 0; attempt < 20 && !await A.isVisible('#chatStickerBtn'); attempt += 1) {
+  await A.evaluate(()=>document.getElementById('chatComposerPlusBtn')?.click());
+  await A.waitForTimeout(700);
+}
 await A.click('#chatStickerBtn'); await A.waitForTimeout(400);
 await A.setInputFiles('#chatStickerInput', `${FIX}/pack.wastickers`);
 await A.waitForTimeout(3000);

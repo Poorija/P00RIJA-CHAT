@@ -51,16 +51,44 @@ if [ "$MODE" != "debug" ] && [ ! -f "$KEYSTORE_PROPS" ]; then
     echo "    bash scripts/android-keystore.sh"
 fi
 
+# Gradle writes a release APK into the "universal" slot whatever architectures it
+# was asked for, so the arm64-only one is moved to a slot of its own and the
+# universal one of this version, if there, is put back.
+APKS="src-tauri/gen/android/app/build/outputs/apk"
+SLOT="$APKS/universal/release"
+ARM_APK="$APKS/arm64/release/app-arm64-release.apk"
+VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+
 if [ "$MODE" = "arm64" ]; then
     log "Building the arm64-only release APK"
-    npx tauri android build --apk --target aarch64 || exit 1
-    OUT="src-tauri/gen/android/app/build/outputs/apk/arm64/release"
+    held="$(mktemp -d)"
+    if [ -f "$SLOT/app-universal-release.apk" ] \
+        && grep -q "\"versionName\": *\"$VERSION\"" "$SLOT/output-metadata.json" 2>/dev/null; then
+        cp -p "$SLOT/app-universal-release.apk" "$SLOT/output-metadata.json" "$held/"
+    fi
+    rm -f "$SLOT/app-universal-release.apk" "$SLOT/output-metadata.json" "$ARM_APK"
+    npx tauri android build --apk --target aarch64
+    built=$?
+    if [ "$built" -eq 0 ] && [ ! -f "$ARM_APK" ] && [ -f "$SLOT/app-universal-release.apk" ]; then
+        mkdir -p "$(dirname "$ARM_APK")"
+        mv -f "$SLOT/app-universal-release.apk" "$ARM_APK"
+        rm -f "$SLOT/output-metadata.json"
+    fi
+    if [ -f "$held/app-universal-release.apk" ]; then
+        mkdir -p "$SLOT"
+        cp -pf "$held/app-universal-release.apk" "$held/output-metadata.json" "$SLOT/"
+    fi
+    rm -rf "$held"
+    [ "$built" -eq 0 ] || exit 1
+    OUT="$(dirname "$ARM_APK")"
 elif [ "$MODE" = "debug" ]; then
     log "Building the debug APK"
     npx tauri android build --debug --apk || exit 1
     OUT="src-tauri/gen/android/app/build/outputs/apk/universal/debug"
 else
     log "Building the release APK and AAB"
+    # An arm64-only package made before this is older code: build it again after.
+    rm -f "$ARM_APK"
     npx tauri android build --apk --aab || exit 1
     OUT="src-tauri/gen/android/app/build/outputs"
 fi

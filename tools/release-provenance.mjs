@@ -67,6 +67,9 @@ const serialise = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 function sign(file) {
   if (!fs.existsSync(KEY)) { console.log(`  not signed: no release key at ${KEY}`); return false; }
+  /* ssh-keygen asks before replacing a signature, gets no answer here and keeps
+     the old one, which then does not verify against what was just written. */
+  fs.rmSync(`${file}.sig`, { force: true });
   execFileSync('ssh-keygen', ['-Y', 'sign', '-q', '-f', KEY, '-n', NAMESPACE, file]);
   return true;
 }

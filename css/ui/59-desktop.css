@@ -117,11 +117,13 @@ html.msgr :is(.msgr-brand, .msgr-rail-bottom, .msgr-welcome) { display: none; }
   html.msgr body #mainApp #content-chat .chat-head-btn:hover { background: var(--fill); color: var(--tint); }
 
   html.msgr body #mainApp #content-chat .chat-messages-panel {
-    padding: 22px max(20px, calc((100% - 820px) / 2)) 14px;
+    /* The column is as wide as the room, or the share of it the person set
+       (js/messenger.js, Settings > Appearance). */
+    padding: 22px max(20px, calc((100% - var(--chat-col, 100%)) / 2)) 14px;
     scrollbar-gutter: stable;
     scroll-padding-block: 24px;
   }
-  html.msgr body #mainApp #content-chat .chat-session-banner { max-width: 820px; margin-inline: auto; }
+  html.msgr body #mainApp #content-chat .chat-session-banner { max-width: var(--chat-col, 100%); margin-inline: auto; }
   html.msgr .chat-jump-latest { inset-block-end: 116px; }
   html.msgr .chat-messages-panel .chat-message-bubble { max-width: min(74%, 640px); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
 
@@ -130,7 +132,7 @@ html.msgr :is(.msgr-brand, .msgr-rail-bottom, .msgr-welcome) { display: none; }
     gap: 6px;
     box-sizing: border-box;
     width: calc(100% - 32px);
-    max-width: 860px;
+    max-width: var(--chat-col, 100%);
     margin: 0 auto 14px;
     padding: 7px 8px;
     background: color-mix(in srgb, var(--cell) 96%, transparent);

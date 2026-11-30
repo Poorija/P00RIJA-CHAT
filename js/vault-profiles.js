@@ -854,6 +854,8 @@
        lock screen has to be able to read it. It says only that the switch is
        on, the same for every profile of the device. */
     'poorija_screen_guard',
+    /* How wide the columns are drawn (js/messenger.js): about the screen. */
+    'poorija_page_width',
 
     /* Push belongs to the INSTALLATION, not to a profile: there is one service
        worker, one endpoint and one subscription for the whole browser. Two

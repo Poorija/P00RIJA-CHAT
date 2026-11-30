@@ -499,3 +499,6 @@ html.msgr .msgr-hc-pet .chat-pet-id { display: flex; flex-direction: column; ali
   html.msgr .msgr-hc-pet .chat-pet .pet-frame:nth-of-type(1) { opacity: 1 !normal; }
 }
 
+
+/* The desktop app has no push service to reach it while closed (js/messenger-settings.js). */
+html.desktop-runtime #chatPushSettingsCard { display: none; }

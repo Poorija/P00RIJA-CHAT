@@ -141,9 +141,9 @@ html.msgr .chat-recent-call.is-missed b { color: var(--red); }
     overflow-y: auto;
     box-sizing: border-box;
     width: 100%;
-    max-width: 560px;
+    max-width: var(--calls-col, 100%);
     margin: 0 auto;
-    padding: 28px 24px;
+    padding: 22px 20px;
   }
 }
 /* the two group-call buttons share the width of the list and keep their words on one line */

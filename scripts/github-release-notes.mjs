@@ -57,7 +57,7 @@ const rows = [
   ['Android', 'arm64 APK (every current phone, smaller)', find(/-arm64\.apk$/), 'As above.'],
   ['Android', 'App bundle (.aab)', find(/\.aab$/), 'For stores and bundletool; not for installing directly.'],
   ['iOS', 'Xcode project, to sign with your own Apple identity', find(/-iOS-project\.zip$/), 'Not a ready app: README-SIGNING.txt inside says how to build and sign it.'],
-  ['Source', 'The exact tree these were built from', find(/-source\.tar\.gz$/), 'Read it, rebuild it, compare.'],
+  ['Source', 'The public export of the tree these were built from', find(/-source\.tar\.gz$/), 'Read it, rebuild it, compare.'],
 ].filter((row) => row[2]);
 
 const table = rows

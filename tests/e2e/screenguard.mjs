@@ -42,14 +42,41 @@ try {
   check('and coming back uncovers it', (await covered(PAGE)) === false);
   const status = await PAGE.evaluate(() => document.getElementById('screenGuardStatus')?.textContent || '');
   check('in a browser it says a screenshot cannot be stopped there', /cannot be stopped/.test(status), status);
-  const layer = await PAGE.evaluate(() => {
+  /* The class alone covers nothing: the cover has to be drawn, solid, over the
+     whole window, whatever else styles the page. */
+  const drawn = () => PAGE.evaluate(() => {
     window.dispatchEvent(new Event('blur'));
-    const style = getComputedStyle(document.body, '::after');
-    const result = { position: style.position, z: style.zIndex };
+    const found = [document.documentElement, document.body].map((node) => {
+      const style = getComputedStyle(node, '::after');
+      return { on: node.tagName, display: style.display, content: style.content, position: style.position, z: Number(style.zIndex), width: parseFloat(style.width), height: parseFloat(style.height), back: style.backgroundColor };
+    });
+    const cover = found.find((f) => f.z > 1000000 && f.display !== 'none' && f.content !== 'none' && f.position === 'fixed'
+      && f.width >= innerWidth - 1 && f.height >= innerHeight - 1 && /^rgb\(/.test(f.back));
     window.dispatchEvent(new Event('focus'));
-    return result;
+    return { ok: Boolean(cover), width: innerWidth, found };
   });
-  check('the cover sits over everything', layer.position === 'fixed' && Number(layer.z) > 1000000, JSON.stringify(layer));
+  for (const [where, size] of [['a wide window', { width: 1360, height: 900 }], ['a phone', { width: 390, height: 844 }]]) {
+    await PAGE.setViewportSize(size);
+    for (const view of ['the list', 'an open conversation', 'settings']) {
+      await PAGE.evaluate(async (name) => {
+        if (name === 'settings') window.switchTab('settings');
+        else {
+          window.switchTab('chat'); setChatView('chats');
+          if (name === 'an open conversation') openSavedMessages();
+          else { chatState.activeConversationId = ''; renderActivePeer(); }
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }, view);
+      const seen = await drawn();
+      check(`the cover is drawn over everything: ${where}, ${view}`, seen.ok, JSON.stringify(seen));
+    }
+  }
+  await PAGE.setViewportSize({ width: 1360, height: 900 });
+  const hidden = await PAGE.evaluate(() => {
+    const style = getComputedStyle(document.documentElement, '::after');
+    return style.content === 'none' || style.display === 'none';
+  });
+  check('and is gone once the app is looked at again', hidden);
 
   await PAGE.reload({ waitUntil: 'load' });
   await PAGE.waitForTimeout(1500);

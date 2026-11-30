@@ -90,28 +90,36 @@ await A.page.evaluate(()=>document.querySelector('#chatPeerList .chat-peer-card'
 await A.page.waitForTimeout(3000);
 await A.page.fill('#chatComposer', 'live and forward secret');
 await A.page.click('#chatSendMessageBtn');
-await B.page.waitForTimeout(5000);
 
 /* In B's history rather than on B's screen: A is not one of B's contacts, so
    the conversation waits under Requests (49-message-requests.js) instead of
    quoting itself in the list. */
-const arrived = await B.page.evaluate(()=>Object.values(chatState.history).flat().some((e)=>e.text==='live and forward secret'));
+/* Waited for, not timed: on a slow machine the channel is slow to open and the
+   message goes by the relay after the app has given the channel its eight
+   seconds, so it can take a quarter of a minute. */
+let arrived = false;
+for (let attempt = 0; attempt < 90 && !arrived; attempt += 1) {
+  arrived = await B.page.evaluate(()=>Object.values(chatState.history).flat().some((e)=>e.text==='live and forward secret'));
+  if (!arrived) await B.page.waitForTimeout(500);
+}
 check('the message arrives', arrived === true, String(arrived));
-/* The two ends are read until they agree, for a few seconds: a message can arrive by the relay a moment before
-   the last confirmation of the exchange has settled on both sides, and a one-shot read then saw the key
-   mid-change (one failure in about seven runs, on a slow runner). Two ends that never agree still fail. */
+/* The two ends are read until they agree: a message can arrive by the relay before the exchange has settled, or
+   before the channel has opened at all, and a channel that did not open is dialled again, as the app does when
+   the person goes on writing. Two ends that never agree on a key still fail, and having none is not agreeing. */
 let keysA; let keysB;
-for (let attempt = 0; attempt < 12; attempt += 1) {
+const agreed = () => Boolean(keysA[0]?.key) && keysA[0].key !== '(none)' && keysA[0].key === keysB[0]?.key;
+for (let attempt = 0; attempt < 60; attempt += 1) {
   [keysA, keysB] = await Promise.all([
     A.page.evaluate(()=>window.__keyFingerprints()),
     B.page.evaluate(()=>window.__keyFingerprints()),
   ]);
-  if (keysA[0]?.key && keysA[0].key === keysB[0]?.key) break;
+  if (agreed()) break;
+  if (attempt % 10 === 9) await A.page.evaluate(()=>{ startSecureSession(activePeer(), { silent: true }); });
   await A.page.waitForTimeout(1000);
 }
 console.log('  A ' + JSON.stringify(keysA) + '\n  B ' + JSON.stringify(keysB));
 check('both ends hold the same derived key, from one exchange each',
-  keysA[0]?.key && keysA[0].key === keysB[0]?.key, `${keysA[0]?.key} vs ${keysB[0]?.key}`);
+  agreed(), `${keysA[0]?.key} vs ${keysB[0]?.key}`);
 
 console.log('\n===== an envelope queued under lock survives the lock =====');
 /* The window closes while the message is in flight, which is the case that

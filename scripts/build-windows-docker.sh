@@ -43,10 +43,20 @@ HOST_PLATFORM="linux/amd64"
 IMAGE="poorija-windows-builder:$(echo "$HOST_PLATFORM" | tr '/' '-')"
 
 log "Preparing the builder image ($IMAGE)"
-docker build --platform "$HOST_PLATFORM" -t "$IMAGE" -f config/Dockerfile.builder-windows . || {
-    fail "Building the builder image failed."
-    exit 1
-}
+if ! docker build --platform "$HOST_PLATFORM" -t "$IMAGE" -f config/Dockerfile.builder-windows .; then
+    # A package mirror that cannot be reached must not stop a build the image
+    # already here can do.
+    if ! made="$(docker image inspect "$IMAGE" --format '{{.Created}}' 2>/dev/null)" || [ -z "$made" ]; then
+        fail "Building the builder image failed."
+        exit 1
+    fi
+    log "The builder image could not be built again; using the one already here, made $made."
+    log "If config/Dockerfile.builder-windows has changed since then, build the image again when the mirror answers."
+fi
+
+# What the build in the container rewrites in this tree is put back at the end.
+# shellcheck source=scripts/keep-tree.sh
+source scripts/keep-tree.sh
 
 log "Cross-compiling $RUST_TARGET"
 docker run --rm \

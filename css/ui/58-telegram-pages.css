@@ -430,7 +430,8 @@ html.msgr #mainApp .tab-content#content-about #aboutCard > .flex-col > a > div {
 html.msgr #mainApp .tab-content#content-about #aboutCard > .flex-col > a > div > :first-child { color: var(--label-2); font-size: calc(13px * var(--fs, 1)); }
 html.msgr #mainApp .tab-content#content-about #aboutCard > .flex-col > a > div > :last-child { color: var(--tint); font-size: calc(17px * var(--fs, 1)); font-weight: 400; overflow-wrap: anywhere; }
 
-html.msgr #mainApp .tab-content#content-about .about-donate { margin: 22px 0 0; padding: 14px 16px 16px; border: 0; border-radius: var(--r-card); background: var(--cell); box-shadow: none; text-align: start; }
+/* As wide as the cards above and below it: the old sheet holds it to 36rem. */
+html.msgr #mainApp .tab-content#content-about .about-donate { box-sizing: border-box; width: 100%; max-width: none; margin: 22px 0 0; padding: 14px 16px 16px; border: 0; border-radius: var(--r-card); background: var(--cell); box-shadow: none; text-align: start; }
 html.msgr #mainApp .tab-content#content-about .about-donate-head { justify-content: flex-start; gap: 8px; margin-bottom: 4px; }
 html.msgr #mainApp .tab-content#content-about .about-donate-head h3 { margin: 0; font-size: calc(17px * var(--fs, 1)); font-weight: 600; color: var(--label); }
 html.msgr #mainApp .tab-content#content-about .about-donate-hint { margin: 0 0 12px; font-size: calc(15px * var(--fs, 1)); line-height: 1.45; color: var(--label-2); }
@@ -443,7 +444,9 @@ html.msgr #mainApp .tab-content#content-about .about-donate-btn {
   font-size: calc(17px * var(--fs, 1)); font-weight: 600; box-shadow: none;
 }
 html.msgr #mainApp .tab-content#content-about .about-donate-btn.is-primary { background: var(--tint-fill); color: var(--on-tint, #fff); }
-html.msgr #mainApp .tab-content#content-about #aboutCard > .mt-12 { width: 100%; max-width: none; margin: 22px 0 0; padding: 14px 16px; border: 0; border-radius: var(--r-card); background: var(--cell); text-align: start; }
+/* The cards are flat here: the old sheet's shadow showed under some and not others. */
+html.msgr #mainApp .tab-content#content-about #aboutCard > .flex-col > a { box-shadow: none; }
+html.msgr #mainApp .tab-content#content-about #aboutCard > .mt-12 { box-shadow: none; box-sizing: border-box; width: 100%; max-width: none; margin: 22px 0 0; padding: 14px 16px; border: 0; border-radius: var(--r-card); background: var(--cell); text-align: start; }
 
 /* ---- chat wallpapers: Telegram's grid of thumbnails, the chosen one ringed and ticked ---- */
 

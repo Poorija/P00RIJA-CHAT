@@ -227,7 +227,8 @@ const unexpectedFailures = failed.filter((entry) => !/^chat-health HTTP 404$/.te
 let ownProbeSeen = false;
 const realErrors = errors.filter((text) => {
   if (/Failed to load resource.*404/.test(text) && unexpectedFailures.length === 0) return false;
-  if (/Executing inline event handler violates/.test(text) && !ownProbeSeen) { ownProbeSeen = true; return false; }
+  /* Chromium's words for it, and WebKit's. */
+  if (/Executing inline event handler violates|Refused to execute a script for an inline event handler/.test(text) && !ownProbeSeen) { ownProbeSeen = true; return false; }
   return true;
 });
 check('no script threw', realErrors.length === 0, JSON.stringify(realErrors.slice(0, 4)) + ' failed: ' + JSON.stringify(unexpectedFailures.slice(0, 6)));

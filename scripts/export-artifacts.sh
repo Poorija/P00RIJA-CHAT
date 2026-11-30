@@ -154,27 +154,46 @@ fi
 
 fi # mobile exports
 
-# The source, as git has it.
+# The source, as it is published.
 #
 # Every binary above is unsigned or ad-hoc signed, which means nobody
 # downloading one can check what went into it. The archive is the answer to
-# that: it is `git archive` of the exact commit the binaries were built from,
-# so anyone can read the source, rebuild it, and compare.
+# that: the commit the binaries were built from, so anyone can read the source,
+# rebuild it, and compare.
 #
-# git archive rather than `tar` of the directory, deliberately — it emits only
-# what is COMMITTED, so node_modules, dist/, Export/, and the three things that
-# must never leave this machine (.env, certs/, data/ with the Web Push private
-# key in it) cannot end up inside it by accident. A tar of the working tree
-# would depend on remembering every exclusion, and a forgotten one ships a key.
+# The public export of that commit (scripts/build-github-folder.sh), not the
+# tree itself: this tree names one deployment's hosts and paths, and an archive
+# made straight from it carried them. The export is taken from git, so what is
+# not committed (.env, certs/, data/, node_modules/) cannot be in it; it
+# replaces what is private and refuses itself if any is left. No export, no
+# archive, and none left from an earlier run.
 if [ "$DESKTOP_ONLY" -eq 0 ]; then
+rm -f "$EXPORT/Source/"*-source.tar.gz "$EXPORT/Source/COMMIT.txt"
 if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 && git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then
     mkdir -p "$EXPORT/Source"
     src_archive="$EXPORT/Source/p00rija-chat-${VERSION}-source.tar.gz"
     commit="$(git -C "$ROOT" rev-parse --short HEAD)"
-    if git -C "$ROOT" archive --format=tar --prefix="p00rija-chat-${VERSION}/" HEAD         | gzip -9 > "$src_archive" 2>/dev/null; then
+    made=0
+    # Its output names the strings it replaces, so it is not shown here.
+    if bash "$ROOT/scripts/build-github-folder.sh" >/dev/null 2>&1; then
+        # Packed by git, from a repository of the export's own made for this:
+        # the archive then names no user of this machine as owner of its files.
+        packing="$(mktemp -d)"
+        git init -q "$packing"
+        if (cd "$ROOT/GitHub" \
+                && git --git-dir="$packing/.git" --work-tree=. -c core.autocrlf=false add -A -f . \
+                && tree="$(git --git-dir="$packing/.git" write-tree)" \
+                && git --git-dir="$packing/.git" archive --format=tar --prefix="p00rija-chat-${VERSION}/" "$tree") \
+            | gzip -9n > "$src_archive"; then
+            made=1
+        fi
+        rm -rf "$packing"
+    fi
+    if [ "$made" -eq 1 ]; then
         # The commit it came from, next to it — a tarball with no provenance is
         # just a folder.
-        printf '%s\n' "$commit" > "$EXPORT/Source/COMMIT.txt"
+        printf '%s\nThe public export of that commit: what is private to the build machine is replaced.\n' "$commit" \
+            > "$EXPORT/Source/COMMIT.txt"
         # A dirty tree means the archive is NOT what was built. Say so here
         # rather than letting somebody find out by diffing.
         if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then
@@ -184,7 +203,8 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 && git -C "$ROOT" rev-pars
         printf "  %-7s %-22s %s\n" "$(du -h "$src_archive" | cut -f1)" "Source" "$(basename "$src_archive") @ $commit"
         copied=$((copied + 1))
     else
-        missing+=("Source/source archive")
+        rm -f "$src_archive"
+        missing+=("Source/source archive (the public export failed: run scripts/build-github-folder.sh to see why)")
     fi
 else
     missing+=("Source/source archive (no commit to archive)")

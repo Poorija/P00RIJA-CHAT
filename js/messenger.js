@@ -800,6 +800,35 @@
     });
   }
 
+  /* ---- how wide the columns of a wide window are ------------------------- */
+
+  /* The conversation and the calls column take the whole room, or the share of
+     it the person set. A choice about this screen, so it is kept on the device
+     and outside the vault. */
+  const WIDTH_KEY = 'poorija_page_width';
+  const WIDTH_PAGES = ['chat', 'calls'];
+  const widthShare = (value) => Math.min(95, Math.max(40, Math.round(Number(value) || 70)));
+  function storedWidths() {
+    try { return JSON.parse(global.localStorage.getItem(WIDTH_KEY) || '{}') || {}; } catch (_error) { return {}; }
+  }
+  function pageWidth(page) {
+    const stored = storedWidths()[page] || {};
+    return { manual: stored.manual === true, percent: widthShare(stored.percent) };
+  }
+  function applyPageWidths() {
+    WIDTH_PAGES.forEach((page) => {
+      const { manual, percent } = pageWidth(page);
+      document.documentElement.style.setProperty(`--${page}-col`, manual ? `${percent}%` : '100%');
+    });
+  }
+  function setPageWidth(page, change) {
+    if (!WIDTH_PAGES.includes(page)) return;
+    const next = { ...pageWidth(page), ...change };
+    const all = { ...storedWidths(), [page]: { manual: next.manual === true, percent: widthShare(next.percent) } };
+    try { global.localStorage.setItem(WIDTH_KEY, JSON.stringify(all)); } catch (_error) { /* private mode */ }
+    applyPageWidths();
+  }
+
   /* ---- wiring ------------------------------------------------------------ */
 
   /* The text-size choice lands on <body> as an inline font-size (app.js). The
@@ -924,6 +953,7 @@
     document.documentElement.classList.add('msgr', 'tabbar-wide-on');
     followTextSize();
     followRanges();
+    applyPageWidths();
     followAppearance();
     renderRows();
     buildHead();
@@ -990,7 +1020,7 @@
     sync();
   }
 
-  global.PoorijaMessenger = { TABS, ROWS, barTabs, localInBar, setBarTab, go, openRow, openProfile, activeId, title, renderBar, sync, openMenu, closeMenu, hasMenu: () => Boolean(openMenuEl) };
+  global.PoorijaMessenger = { TABS, ROWS, barTabs, localInBar, setBarTab, pageWidth, setPageWidth, go, openRow, openProfile, activeId, title, renderBar, sync, openMenu, closeMenu, hasMenu: () => Boolean(openMenuEl) };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

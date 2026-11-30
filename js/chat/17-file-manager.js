@@ -1036,30 +1036,52 @@ function applyChatEnabled(on, { silent = false } = {}) {
   renderStaticUi();
   return true;
 }
-/* First run on a native install: the messenger half starts OFF by design, so
- * the first visit to the chat asks once, in plain language, whether the user
- * wants a relay at all. "Later" means exactly that — the switch and this
- * question live in Settings and nothing dials until they are used. */
-function maybeAskRelayOnboarding() {
+/* The question a native install asks when it has no relay to talk to: on its
+ * first run (the messenger half starts OFF by design), once after the relay has
+ * been taken away, and, with `invalid`, when the address set was tried, never
+ * has answered as a relay and does not now. Opening the app is not a reason to
+ * ask: with a relay set it connects by itself. "Later" means exactly that — the
+ * switch and this question live in Settings. */
+const relayAskedAbout = new Set();
+function maybeAskRelayOnboarding({ invalid = false } = {}) {
   if (!window.PoorijaDesktop?.available) return;
-  if (isUsableRelayOrigin(chatState.profile.serverUrl)) return;
-  if (chatState.profile.chatEnabled) return;
-  if (chatState.prefs?.relayOnboardAsked) return;
+  /* Before the vault is open nothing of the profile has been read, and an empty
+     profile looks like one with no relay: the question came at every start. */
+  if (!isUnlocked()) return;
   chatState.prefs = chatState.prefs || {};
-  chatState.prefs.relayOnboardAsked = true;
-  saveChatPrefs();
+  const address = String(chatState.profile.serverUrl || '').trim();
+  const none = !isUsableRelayOrigin(address);
+  if (!none && !invalid) {
+    /* A relay is set: should it be taken away, the question is due again. */
+    if (chatState.prefs.relayOnboardAsked) {
+      chatState.prefs.relayOnboardAsked = false;
+      saveChatPrefs();
+    }
+    return;
+  }
+  if (none) {
+    if (chatState.prefs.relayOnboardAsked) return;
+    chatState.prefs.relayOnboardAsked = true;
+    saveChatPrefs();
+  } else {
+    /* Once for one address, not at every attempt to reach it. */
+    if (relayAskedAbout.has(address)) return;
+    relayAskedAbout.add(address);
+  }
   window.PoorijaDialogs?.choose(
-    t('به یک سرور رله وصل شوید؟', 'Connect to a relay server?'),
+    none ? t('به یک سرور رله وصل شوید؟', 'Connect to a relay server?')
+      : t('این آدرس به‌عنوان سرور رله پاسخ نمی‌دهد. تنظیم سرور را باز کنیم؟', 'This address does not answer as a relay. Open the server settings?'),
     [
       { value: 'yes', label: t('بله، اتصال به سرور', 'Yes, set up a server'), hint: t('آدرس را دستی وارد می‌کنید، فایل کانفیگ را ایمپورت می‌کنید یا QR می‌خوانید.', 'You will enter an address, import a config file, or scan a QR.') },
-      { value: 'no', label: t('فعال‌سازی بعداً', 'Maybe later'), hint: t('چت امن خاموش می‌ماند؛ هر زمان خواستید از تنظیمات چت روشنش کنید.', 'Secure chat stays off; turn it on any time from the chat settings.') },
+      { value: 'no', label: t('فعال‌سازی بعداً', 'Maybe later'), hint: none
+        ? t('چت امن خاموش می‌ماند؛ هر زمان خواستید از تنظیمات چت روشنش کنید.', 'Secure chat stays off; turn it on any time from the chat settings.')
+        : t('تا آدرس درست نشود، چت وصل نمی‌شود.', 'The chat does not connect until the address is right.') },
     ],
     { title: t('چت امن', 'Secure Chat') }
   ).then((choice) => {
-    if (choice === 'yes') {
-      document.getElementById('chatConnectionPanel')?.classList.remove('hidden');
-      document.getElementById('chatServerUrl')?.focus();
-    }
+    if (choice !== 'yes') return;
+    window.switchTab?.('settings');
+    window.setTimeout(() => window.PoorijaSettingsPages?.open('connection'), 400);
   }).catch(() => { /* dialog queue closed */ });
 }
 /* ===================== فایل کانفیگ اتصال (خروجی/ایمپورت) ===================== */
@@ -2702,6 +2724,7 @@ t('برای چت و تماس، آدرس رله/TURN معتبر وارد کنید
 'warning'
 );
 renderStaticUi();
+maybeAskRelayOnboarding({ invalid: true });
 return false;
 }
 function registerChatPush(promptForAccess = false) {
@@ -2982,6 +3005,22 @@ ringtoneId: document.getElementById('chatRingtoneSelect')?.value || chatState.pr
 messageToneId: document.getElementById('chatMessageToneSelect')?.value || chatState.profile.messageToneId || 'chime',
 };
 }
+/* The address field emptied by hand takes the relay away in an app of its own,
+   where having none is a state (it asks for one at the next start). A browser is
+   served by its relay, so there the saved address stays, as before. */
+function takeRelayAway() {
+if (!window.PoorijaDesktop?.available || !isUnlocked()) return false;
+const field = document.getElementById('chatServerUrl');
+if (!field || field.value.trim() || !chatState.profile.serverUrl) return false;
+disconnectChat();
+chatState.profile.serverUrl = '';
+chatState.profile.presenceUrl = '';
+chatState.profile.peerOrigin = '';
+saveEncrypted(CHAT_PROFILE_STORAGE_KEY, chatState.profile);
+setConnectionState(false, ['سرور رله تنظیم نشده', 'Relay server is not configured']);
+renderStaticUi();
+return true;
+}
 function syncProfileDraftFromInputs() {
 const draft = buildProfileDraft();
 const serverUrlChanged = draft.serverUrl !== chatState.profile.serverUrl;
@@ -3123,6 +3162,7 @@ Object.defineProperties(globalThis, {
   "defaultRelayOriginForShell": { get() { return defaultRelayOriginForShell; }, set(value) { defaultRelayOriginForShell = value; }, configurable: true },
   "chatEnabled": { get() { return chatEnabled; }, set(value) { chatEnabled = value; }, configurable: true },
   "applyChatEnabled": { get() { return applyChatEnabled; }, set(value) { applyChatEnabled = value; }, configurable: true },
+  "relayAskedAbout": { get() { return relayAskedAbout; }, set() { throw new TypeError('Assignment to constant variable relayAskedAbout.'); }, configurable: true },
   "maybeAskRelayOnboarding": { get() { return maybeAskRelayOnboarding; }, set(value) { maybeAskRelayOnboarding = value; }, configurable: true },
   "RELAY_CONFIG_TYPE": { get() { return RELAY_CONFIG_TYPE; }, set() { throw new TypeError('Assignment to constant variable RELAY_CONFIG_TYPE.'); }, configurable: true },
   "buildRelayConfigPayload": { get() { return buildRelayConfigPayload; }, set(value) { buildRelayConfigPayload = value; }, configurable: true },
@@ -3224,6 +3264,7 @@ Object.defineProperties(globalThis, {
   "getPeerHistoryKey": { get() { return getPeerHistoryKey; }, set(value) { getPeerHistoryKey = value; }, configurable: true },
   "findPeerByConversationKey": { get() { return findPeerByConversationKey; }, set(value) { findPeerByConversationKey = value; }, configurable: true },
   "buildProfileDraft": { get() { return buildProfileDraft; }, set(value) { buildProfileDraft = value; }, configurable: true },
+  "takeRelayAway": { get() { return takeRelayAway; }, set(value) { takeRelayAway = value; }, configurable: true },
   "syncProfileDraftFromInputs": { get() { return syncProfileDraftFromInputs; }, set(value) { syncProfileDraftFromInputs = value; }, configurable: true },
   "syncChatToggleStates": { get() { return syncChatToggleStates; }, set(value) { syncChatToggleStates = value; }, configurable: true },
   "handleConnectionToggleChange": { get() { return handleConnectionToggleChange; }, set(value) { handleConnectionToggleChange = value; }, configurable: true },

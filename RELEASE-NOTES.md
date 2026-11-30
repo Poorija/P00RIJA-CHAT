@@ -1,3 +1,40 @@
+# P00RIJA Chat 2.21.5
+
+Version 2.21.5 · build chat-v47
+
+**Fixed — the app asked for a relay at every start**
+
+- The installed app asked "Connect to a relay server?" each time it was opened,
+  before it was unlocked and had read anything. The question now comes on the first
+  run, after the relay has been taken away, or when the address set is not a relay.
+- Emptying the relay address now takes the relay away in the installed app; the old
+  address used to come back.
+- After a wrong address, going back to the right one left "not configured" on a
+  connection that was working.
+
+**Fixed — "Hide the screen when switching apps" covered nothing**
+
+- Since the new interface the cover was never drawn. It is drawn again, solid, over
+  the whole window.
+
+**Changed — wide windows**
+
+- The conversation and the calls page use the whole width. Settings, Appearance lets
+  each be automatic or a share of the window set by hand.
+- The desktop app no longer offers "Notify while the app is closed", which it cannot
+  do.
+
+**Fixed**
+
+- The cards of the About page are the same width, and a slider's figure is shown
+  whole.
+
+**For those who build it**
+
+- The source archive of a release is the public export, and the release files are
+  refused if anything private is found in them. The arm64 Android package no longer
+  takes the universal one's place, and container builds leave the tree as it was.
+
 # P00RIJA Chat 2.21.4
 
 Version 2.21.4 · build chat-v46

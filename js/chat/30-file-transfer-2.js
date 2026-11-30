@@ -550,7 +550,13 @@ return '';
 }
 function connectPresence() {
 if (chatState.ws && [WebSocket.OPEN, WebSocket.CONNECTING].includes(chatState.ws.readyState)) {
-if (relayAddressOf(chatState.ws.url) === relayAddressOf(wsUrl())) return;
+if (relayAddressOf(chatState.ws.url) === relayAddressOf(wsUrl())) {
+  /* Open to the right relay already: said so, whatever an attempt at another
+     address wrote meanwhile. A wrong address followed by the right one again
+     left "not configured" on a connection that was working. */
+  if (chatState.ws.readyState === WebSocket.OPEN && !chatState.connected) setConnectionState(true, ['متصل به سرور چت', 'Connected to chat server']);
+  return;
+}
 /* The address was changed: a socket to the relay that was left is not a
    connection. It used to be kept, so the app went on living on the old relay
    with the new one's name in the box — nobody saw them there, and nothing

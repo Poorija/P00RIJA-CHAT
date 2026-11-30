@@ -82,9 +82,19 @@ fi
 
 log_step "Preparing the builder image ($IMAGE_NAME) for $DOCKER_PLATFORM"
 if ! docker build --platform "$DOCKER_PLATFORM" -t "$IMAGE_NAME" -f "$DOCKERFILE" .; then
-    log_err "Building the builder image failed."
-    exit 1
+    # A package mirror that cannot be reached must not stop a build the image
+    # already here can do.
+    if ! made="$(docker image inspect "$IMAGE_NAME" --format '{{.Created}}' 2>/dev/null)" || [ -z "$made" ]; then
+        log_err "Building the builder image failed."
+        exit 1
+    fi
+    log_warn "The builder image could not be built again; using the one already here, made $made."
+    log_warn "If $DOCKERFILE has changed since then, build the image again when the mirror answers."
 fi
+
+# What the build in the container rewrites in this tree is put back at the end.
+# shellcheck source=scripts/keep-tree.sh
+source scripts/keep-tree.sh
 
 # node_modules gets a container-local volume. The project directory itself is
 # bind-mounted, so an `npm install` inside the container would otherwise write

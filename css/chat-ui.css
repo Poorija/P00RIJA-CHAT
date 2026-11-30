@@ -2152,9 +2152,9 @@ html.msgr[data-msgr="calls"] body #mainApp #content-chat .chat-thread > .chat-ca
   overflow-y: auto !important;
   box-sizing: border-box !important;
   width: 100% !important;
-  max-width: 560px !important;
+  max-width: var(--calls-col, 100%) !important;
   margin: 0 auto !important;
-  padding: 28px 24px !important;
+  padding: 22px 20px !important;
 }
 
 }
@@ -3017,7 +3017,9 @@ html.msgr .msgr-hc-pet .chat-pet .pet-frame:nth-of-type(1) {
 }
 
 }
-
+html.desktop-runtime #chatPushSettingsCard {
+  display: none !important;
+}
 
 
 /* ---- 55-pages.css ---- */
@@ -4590,6 +4592,9 @@ html.msgr .msgr-slider-row > .msgr-row-label {
 html.msgr .msgr-slider-row > .msgr-row-value {
   grid-area: out !important;
 }
+html.msgr .msgr-pages .msgr-slider-row > .msgr-row-value {
+  max-width: none !important;
+}
 html.msgr .msgr-slider-row > input[type="range"] {
   grid-area: slider !important;
 }
@@ -5265,6 +5270,9 @@ html.msgr #mainApp .tab-content#content-about #aboutCard > .flex-col > a > div >
   overflow-wrap: anywhere !important;
 }
 html.msgr #mainApp .tab-content#content-about .about-donate {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: none !important;
   margin: 22px 0 0 !important;
   padding: 14px 16px 16px !important;
   border: 0 !important;
@@ -5322,7 +5330,12 @@ html.msgr #mainApp .tab-content#content-about .about-donate-btn.is-primary {
   background: var(--tint-fill) !important;
   color: var(--on-tint, #fff) !important;
 }
+html.msgr #mainApp .tab-content#content-about #aboutCard > .flex-col > a {
+  box-shadow: none !important;
+}
 html.msgr #mainApp .tab-content#content-about #aboutCard > .mt-12 {
+  box-shadow: none !important;
+  box-sizing: border-box !important;
   width: 100% !important;
   max-width: none !important;
   margin: 22px 0 0 !important;
@@ -5866,12 +5879,12 @@ html.msgr body #mainApp #content-chat .chat-head-btn:hover {
   color: var(--tint) !important;
 }
 html.msgr body #mainApp #content-chat .chat-messages-panel {
-  padding: 22px max(20px, calc((100% - 820px) / 2)) 14px !important;
+  padding: 22px max(20px, calc((100% - var(--chat-col, 100%)) / 2)) 14px !important;
   scrollbar-gutter: stable !important;
   scroll-padding-block: 24px !important;
 }
 html.msgr body #mainApp #content-chat .chat-session-banner {
-  max-width: 820px !important;
+  max-width: var(--chat-col, 100%) !important;
   margin-inline: auto !important;
 }
 html.msgr .chat-jump-latest {
@@ -5886,7 +5899,7 @@ html.msgr body #mainApp #content-chat .chat-composer-bar {
   gap: 6px !important;
   box-sizing: border-box !important;
   width: calc(100% - 32px) !important;
-  max-width: 860px !important;
+  max-width: var(--chat-col, 100%) !important;
   margin: 0 auto 14px !important;
   padding: 7px 8px !important;
   background: color-mix(in srgb, var(--cell) 96%, transparent) !important;
@@ -9303,6 +9316,20 @@ html.msgr :is(#langScreen, #lockScreen, #mobileInstallGate) {
 }
 html.msgr, html.msgr body {
   overscroll-behavior: none !important;
+}
+
+
+/* ---- 98-screen-guard.css ---- */
+html.screen-shield::after {
+  content: "" !important;
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  z-index: 2147483647 !important;
+  background: rgb(2 6 23) !important;
+  pointer-events: none !important;
 }
 
 

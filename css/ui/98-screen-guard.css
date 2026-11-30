@@ -1,0 +1,18 @@
+/* Screen guard (js/screen-guard.js): the whole app covered while hidden or
+   unfocused, above everything, modals and the call screen included.
+
+   On html, not body: the messenger draws its own body::after (the fade under
+   the tab bar, none on a wide window), and in this layer that rule beat the
+   cover, so switching apps covered nothing anywhere. Solid: a blur over a
+   see-through cover is not drawn in every engine, and words read through it. */
+html.screen-shield::after {
+  content: "";
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  z-index: 2147483647;
+  background: rgb(2 6 23);
+  pointer-events: none;
+}

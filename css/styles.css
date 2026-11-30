@@ -26747,19 +26747,6 @@ html:not(.dark) .chat-request-btn { background: white; border-color: rgb(203 213
 .chat-live-location.is-ended .chat-location-map { filter: grayscale(1); opacity: 0.6; }
 .chat-location-btn.is-stop { color: rgb(252 165 165); border-color: rgb(248 113 113 / 0.5); }
 
-/* Screen guard (js/screen-guard.js): the whole app covered while hidden or
-   unfocused. Above everything, including modals and the call screen. */
-html.screen-shield body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 2147483647;
-  background: rgb(2 6 23 / 0.82);
-  -webkit-backdrop-filter: blur(28px);
-  backdrop-filter: blur(28px);
-  pointer-events: none;
-}
-
 /* The native proxy row (53-native-proxy.js). */
 .chat-proxy-row { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.6rem; }
 .chat-proxy-row.hidden { display: none; }

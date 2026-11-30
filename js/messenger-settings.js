@@ -440,6 +440,9 @@
   }
   const visible = (id) => { const node = el(id); return Boolean(node) && !node.closest('.hidden') && !node.hidden; };
 
+  /* The desktop app, not the phone shells and not a browser (js/desktop-bridge.js). */
+  const desktopShell = () => document.documentElement.classList.contains('desktop-runtime');
+
   definePage('notifications', {
     title: () => t('اعلان‌ها و صداها', 'Notifications and sounds'),
     blocks: [{
@@ -449,10 +452,12 @@
         return group(t('اعلان‌ها', 'Notifications'), [
           toggle({ icon: 'fa-bell', tile: '#ff3b30', label: t('نمایش اعلان‌ها', 'Show notifications'), source: 'notificationsToggle' }),
         ], permission)
-          + group(t('اعلان در پس‌زمینه', 'Background notifications'), [
+          /* A browser's push service reaches an app that is closed; the desktop
+             app has none, so it is not offered there. */
+          + (desktopShell() ? '' : group(t('اعلان در پس‌زمینه', 'Background notifications'), [
             toggle({ icon: 'fa-moon', tile: '#5e5ce6', label: t('اعلان وقتی برنامه بسته است', 'Notify while the app is closed'), source: 'pushBackgroundToggle' }),
             visible('pushTtlSelect') ? choice({ icon: 'fa-hourglass-half', tile: '#8e8e93', label: t('حذف خودکار اشتراک پس از', 'Remove the subscription after'), source: 'pushTtlSelect' }) : '',
-          ], pushHint)
+          ], pushHint))
           + group(t('محتوای اعلان', 'What a notification says'), [
             toggle({ icon: 'fa-user', tile: '#ff9f0a', label: t('نمایش نام فرستنده', 'Show the sender\'s name'), source: 'chatNoticeShowSender' }),
             toggle({ icon: 'fa-message', tile: '#30b0c7', label: t('نمایش متن پیام یا نوع رسانه', 'Show the message or the kind of media'), source: 'chatNoticeShowPreview' }),
@@ -701,6 +706,19 @@
     ],
   });
 
+  /* On a wide window: the whole room, or a share of it set by hand. */
+  function widthGroup(page, title) {
+    const width = global.PoorijaMessenger?.pageWidth?.(page);
+    if (!width) return '';
+    const pick = (label, manual) => `<button type="button" class="msgr-row no-tile" data-width-mode="${page}:${manual ? 'manual' : 'auto'}" aria-pressed="${width.manual === manual}" data-a="${act(() => { global.PoorijaMessenger.setPageWidth(page, { manual }); refresh(); })}"><span class="msgr-row-label">${esc(label)}</span>${width.manual === manual ? '<i class="fas fa-check msgr-check" aria-hidden="true"></i>' : ''}</button>`;
+    const slider = `<div class="msgr-row no-tile msgr-slider-row"><span class="msgr-row-label">${esc(t('عرض', 'Width'))}</span><span class="msgr-row-value" data-width-out dir="ltr">${width.percent}%</span><input type="range" min="40" max="95" step="5" value="${width.percent}" data-page-width="${page}" aria-label="${esc(title)}"></div>`;
+    return group(title, [
+      pick(t('تمام عرض (خودکار)', 'Full width (automatic)'), false),
+      pick(t('دستی', 'Set by hand'), true),
+      width.manual ? slider : '',
+    ]);
+  }
+
   /* -- appearance -- */
   definePage('appearance', {
     title: () => t('ظاهر', 'Appearance'),
@@ -736,6 +754,9 @@
             choice({ icon: 'fa-font', tile: '#32ade6', label: t('فونت فارسی', 'Persian font'), source: 'settingFontFa', fonts: true }),
             choice({ icon: 'fa-font', tile: '#5e5ce6', label: t('فونت انگلیسی', 'English font'), source: 'settingFontEn', fonts: true }),
           ], t('فونت و اندازه در همهٔ برنامه اعمال می‌شود.', 'The font and size apply across the app.'))
+          + (global.matchMedia?.('(min-width: 768px)').matches
+            ? widthGroup('chat', t('عرض صفحهٔ گفتگو', 'Conversation width')) + widthGroup('calls', t('عرض صفحهٔ تماس‌ها', 'Calls width'))
+            : '')
           + group(t('نوار پایین', 'Tab bar'), [
             switchRow({ icon: 'fa-tower-broadcast', tile: '#30b0c7', label: t('نمایش «محلی» در نوار', 'Show Local in the tab bar'), on: Boolean(global.PoorijaMessenger?.localInBar?.()), fn: (on) => { global.PoorijaMessenger?.setBarTab?.('local', on); } }),
           ], t('«محلی» همیشه در تنظیمات هست؛ اینجا می‌توانید آن را به نوار هم اضافه کنید.', 'Local is always in Settings; here you can add it to the bar as well.'));
@@ -1118,6 +1139,13 @@
     };
     host.addEventListener('input', (event) => {
       if (toSource(event, 'input')) return;
+      const wide = event.target.closest('input[data-page-width]');
+      if (wide) {
+        global.PoorijaMessenger?.setPageWidth?.(wide.dataset.pageWidth, { percent: Number(wide.value) });
+        const shown = wide.closest('.msgr-slider-row')?.querySelector('[data-width-out]');
+        if (shown) shown.textContent = `${wide.value}%`;
+        return;
+      }
       const range = event.target.closest('input[data-textsize]');
       if (!range) return;
       const px = Math.round(16 * (Number(range.value) / 100) * 10) / 10;

@@ -30,7 +30,9 @@
 #   shasum -a 256 -c SHA256SUMS.txt --ignore-missing
 #
 # The files are hard links to the ones in Export/ (a copy where a link cannot
-# be made), so the folder costs no space. It is rebuilt from scratch every run.
+# be made), so the folder costs no space. It is rebuilt from scratch every run,
+# and only if scripts/check-private-strings.sh finds nothing in it or in the web
+# payload the apps embed (exit 3 otherwise).
 
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -129,6 +131,18 @@ if ! ( cd "$STAGE" && shasum -a 256 -c SHA256SUMS.txt > /dev/null 2>&1 ); then
     rm -rf "$STAGE"
     exit 1
 fi
+# The notes of the release: which file for which machine, how to check it, and
+# everything every release changed from the first (scripts/github-release-notes.mjs).
+node "$ROOT/scripts/github-release-notes.mjs" "$STAGE" || printf "${WARN}The release notes could not be written.${NC}\n"
+# Nothing private leaves in them. On a finding no folder to upload is left, not
+# even one from an earlier run; the files themselves stay in Export/.
+inputs=("$STAGE")
+[ -d dist/tauri ] && inputs+=("dist/tauri")
+if ! bash "$ROOT/scripts/check-private-strings.sh" "${inputs[@]}"; then
+    printf "${ERROR}Private strings in the release files (named above): nothing to upload was made.${NC}\n" >&2
+    rm -rf "$STAGE" "$OUT"
+    exit 3
+fi
 rm -rf "$OUT"
 mv "$STAGE" "$OUT"
 
@@ -140,7 +154,4 @@ if [ "${#missing[@]}" -gt 0 ]; then
     for item in "${missing[@]}"; do printf "${DIM}  %s${NC}\n" "$item"; done
     [ "$ALLOW_MISSING" -eq 1 ] || exit 2
 fi
-# The notes of the release: which file for which machine, how to check it, and
-# everything every release changed from the first (scripts/github-release-notes.mjs).
-node "$ROOT/scripts/github-release-notes.mjs" "$OUT" || printf "${WARN}The release notes could not be written.${NC}\n"
 printf "${DIM}Upload everything in %s/ to the release, SHA256SUMS.txt and RELEASE-NOTES.md included (paste the notes as the release text).${NC}\n" "$OUT"

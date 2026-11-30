@@ -444,7 +444,9 @@ document.getElementById(id)?.addEventListener('input', syncProfileDraftFromInput
 /* The server address syncs on commit (blur/Enter), not on every keystroke:
  * each intermediate value used to fire a live probe of a half-typed URL —
  * dozens of dead DNS lookups per edit and visible stutter while typing. */
-document.getElementById('chatServerUrl')?.addEventListener('change', syncProfileDraftFromInputs);
+document.getElementById('chatServerUrl')?.addEventListener('change', () => {
+if (!takeRelayAway()) syncProfileDraftFromInputs();
+});
 ['chatAutoConnect', 'chatAllowVideo', 'chatAutoDiscovery', 'chatShowSuspensionCountdown', 'chatPublicStun', 'chatCrossRelayComm', 'chatUseGuestRelays'].forEach((id) => {
 document.getElementById(id)?.addEventListener('change', handleConnectionToggleChange);
 });

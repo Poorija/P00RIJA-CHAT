@@ -212,10 +212,8 @@ echo
 if [ "$SKIP_MOBILE" -eq 0 ]; then
     say "Mobile"
     step "android" bash scripts/build-android.sh
-    # The universal APK and the bundle are in; the arm64-only one is built after,
-    # because both come out of the same Gradle slot and the export names each by
-    # what is inside it.
-    bash scripts/export-artifacts.sh >/dev/null 2>&1 || true
+    # After the universal APK and the bundle: the arm64-only APK, which
+    # build-android.sh keeps in a slot of its own.
     step "android-arm64" bash scripts/build-android.sh arm64
 
     # iOS is not built: the project is packaged for the person to sign with their own
@@ -228,10 +226,9 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 4. The npm package, built from the same dist/tauri the natives embed.
+# 4. Collect.
 # ---------------------------------------------------------------------------
-say "Package and collect"
-step "npm-package" bash scripts/build-npm-package.sh
+say "Collect"
 step "export"      bash scripts/export-artifacts.sh
 # What is uploaded to the GitHub release: every installer under the name GitHub
 # gives it, and the SHA256SUMS.txt a download can be checked against. A
