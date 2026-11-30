@@ -738,7 +738,10 @@ function giveLazyMedia(node) {
     node.setAttribute('src', wanted);
     if (node instanceof HTMLImageElement && node.complete && node.naturalWidth) ready();
   }
-  if (node instanceof HTMLVideoElement) node.play?.().catch(() => {});
+  if (node instanceof HTMLVideoElement) {
+    node.play?.().catch(() => {});
+    restoreStickerAlpha(node);
+  }
 }
 function releaseLazyMedia(node) {
   if (!node.hasAttribute('src')) return;
@@ -1956,8 +1959,11 @@ function stickerMediaHtml(url, kind, className, { width = 0, height = 0, lazy = 
   /* The URL can originate off the wire (relay broadcasts, archive imports);
      anything that is not https/blob/data renders as nothing rather than as
      an attacker-chosen src. */
-  const safeUrl = safeMediaUrl(url);
+  let safeUrl = safeMediaUrl(url);
   if (!safeUrl) return '';
+  /* In Safari a video sticker is drawn as the picture made of it, once there is
+     one (76-sticker-alpha.js). */
+  if (kind === 'video' && alphaPictureUrl(safeUrl)) { safeUrl = alphaPictureUrl(safeUrl); kind = 'image'; }
   const src = app().escapeHTML(safeUrl);
   /* With its size known, the picture holds its shape before it has loaded.
      A thread redraw rebuilds every bubble, and WebKit decodes each picture

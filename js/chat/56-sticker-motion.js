@@ -284,6 +284,12 @@ async function rasterStill(blob) {
    moment (an iPhone does not load a video that is nowhere), nudged a little
    in so WebKit really decodes a frame, and drawn. */
 function videoStill(blob) {
+  /* Safari draws a frame of a sticker without its transparency
+     (76-sticker-alpha.js): the still is made from the file itself there. */
+  if (videoAlphaNeeded()) return alphaStill(blob).then((still) => still || videoFrameStill(blob));
+  return videoFrameStill(blob);
+}
+function videoFrameStill(blob) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
     const video = document.createElement('video');
@@ -396,9 +402,12 @@ async function lottieStill(blob) {
 /* Bumped when what a sticker record carries changes, so a record from before
    is brought up to date once, in the background. */
 const STICKER_UPKEEP_VERSION = 2;
+/* A still Safari made from the video's frames stands in a solid box; it is made
+   once more, from the file. */
+const stickerStillBoxed = (record) => record?.kind === 'video' && videoAlphaNeeded() && record.clearStill !== true;
 function stickerNeedsUpkeep(record) {
   return Boolean(record) && (record.upkeep !== STICKER_UPKEEP_VERSION
-    || !(record.thumb instanceof Blob || record.thumbChecked));
+    || !(record.thumb instanceof Blob || record.thumbChecked) || stickerStillBoxed(record));
 }
 function stickerIsAnimated(record) {
   return Boolean(record) && (record.kind === 'video' || record.kind === 'lottie' || record.animated === true);
@@ -415,6 +424,13 @@ async function upkeepStickerRecord(record) {
     if (!(blob instanceof Blob)) {
       still = null;
     } else if (record.kind === 'video') {
+      if (stickerStillBoxed(record)) {
+        still = await videoStill(blob) || still;
+        record.clearStill = true;
+        const key = stickerThumbKey(record);
+        const shown = chatState.stickerUrls.get(key);
+        if (shown) { revokeStickerUrlLater(shown); chatState.stickerUrls.delete(key); }
+      }
       still = still || await videoStill(blob);
     } else if (record.kind === 'lottie') {
       still = still || await lottieStill(blob);
@@ -507,6 +523,7 @@ function keepThreadStickersMoving(panel) {
   panel.querySelectorAll('.chat-sticker-bubble video.chat-sticker-media').forEach((video) => {
     video.__onScreen = true;
     keepVideoLooping(video);
+    restoreStickerAlpha(video);
   });
   panel.querySelectorAll('.chat-sticker-bubble img.chat-sticker-media').forEach(loopThreadPicture);
 }
@@ -545,7 +562,8 @@ function focusMediaHtml(entry, url) {
   const kind = entry.stickerKind || stickerKindForName(entry.name || '', entry.mime || '');
   const src = app().escapeHTML(url);
   if (kind === 'lottie') return `<div class="sticker-focus-media chat-lottie" data-lottie-src="${src}"></div>`;
-  if (kind === 'video') return `<video class="sticker-focus-media" src="${src}" autoplay loop muted playsinline disablepictureinpicture></video>`;
+  if (kind === 'video' && !alphaPictureUrl(url)) return `<video class="sticker-focus-media" src="${src}" autoplay loop muted playsinline disablepictureinpicture></video>`;
+  if (kind === 'video') return `<img class="sticker-focus-media" src="${app().escapeHTML(alphaPictureUrl(url))}" alt="" draggable="false">`;
   return `<img class="sticker-focus-media" src="${src}" alt="" draggable="false">`;
 }
 
@@ -597,7 +615,7 @@ function openStickerFocus(bubble, entryId) {
 
   const art = host.querySelector('.sticker-focus-art');
   const media = host.querySelector('.sticker-focus-media');
-  if (media instanceof HTMLVideoElement) { media.__onScreen = true; keepVideoLooping(media); }
+  if (media instanceof HTMLVideoElement) { media.__onScreen = true; keepVideoLooping(media); restoreStickerAlpha(media); }
   hydrateLottieNodes(host);
   const source = bubble.querySelector('.chat-sticker-body');
   stickerFocus = { host, entryId, actions, source };
@@ -747,8 +765,10 @@ Object.defineProperties(globalThis, {
   "stillLooksEmpty": { get() { return stillLooksEmpty; }, set(value) { stillLooksEmpty = value; }, configurable: true },
   "rasterStill": { get() { return rasterStill; }, set(value) { rasterStill = value; }, configurable: true },
   "videoStill": { get() { return videoStill; }, set(value) { videoStill = value; }, configurable: true },
+  "videoFrameStill": { get() { return videoFrameStill; }, set(value) { videoFrameStill = value; }, configurable: true },
   "lottieStill": { get() { return lottieStill; }, set(value) { lottieStill = value; }, configurable: true },
   "STICKER_UPKEEP_VERSION": { get() { return STICKER_UPKEEP_VERSION; }, set() { throw new TypeError('Assignment to constant variable STICKER_UPKEEP_VERSION.'); }, configurable: true },
+  "stickerStillBoxed": { get() { return stickerStillBoxed; }, set() { throw new TypeError('Assignment to constant variable stickerStillBoxed.'); }, configurable: true },
   "stickerNeedsUpkeep": { get() { return stickerNeedsUpkeep; }, set(value) { stickerNeedsUpkeep = value; }, configurable: true },
   "stickerIsAnimated": { get() { return stickerIsAnimated; }, set(value) { stickerIsAnimated = value; }, configurable: true },
   "upkeepStickerRecord": { get() { return upkeepStickerRecord; }, set(value) { upkeepStickerRecord = value; }, configurable: true },

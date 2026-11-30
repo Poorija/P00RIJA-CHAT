@@ -1,3 +1,18 @@
+# P00RIJA Chat 2.21.3
+
+Version 2.21.3 · build chat-v45
+
+**Fixed — video stickers in Safari, on an iPhone and on a Mac**
+
+- A video sticker with a clear background stood in a solid box: Safari plays a
+  WebM without its transparency. In Safari the app now reads the file itself and
+  draws an animated picture of it with the clear background, in the conversation,
+  held up, in the picker and in its still. The first frame appears at once and the
+  movement follows within a few seconds. Made on the device; nothing is sent
+  anywhere, and other browsers play the video as before.
+- In the picker these pictures are smaller and keep every second frame, to spare
+  memory and battery.
+
 # P00RIJA Chat 2.21.2
 
 Version 2.21.2 · build chat-v44
