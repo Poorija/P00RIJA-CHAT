@@ -129,8 +129,10 @@ await Promise.all(memberKeys.map(async (memberKey) => {
 try {
 const member = typeof findPeerByAnyKey === 'function' ? findPeerByAnyKey(memberKey) : null;
 if (!member) return;
-const memberSession = await ensureDirectSession(member);
-if (!memberSession) return;
+let memberSession = await ensureDirectSession(member);
+/* A channel still exchanging its key after the wait: by the relay. */
+if (!memberSession?.cryptoKey) memberSession = await relaySessionFor(member);
+if (!memberSession?.cryptoKey) return;
 const memberPayload = await encryptForSession(memberSession, new TextEncoder().encode(newText), 'edit');
 relaySessionEvent(member, {
 type: 'edit',
@@ -138,22 +140,23 @@ messageId,
 conversationId: key,
 payload: memberPayload,
 createdAt: new Date().toISOString()
-});
+}, memberSession);
 } catch (error) {
 console.warn('[Chat] group edit fanout failed for a member:', error);
 }
 }));
 return;
 }
-const session = await ensureDirectSession(peer);
-if (session) {
+let session = await ensureDirectSession(peer);
+if (!session?.cryptoKey) session = await relaySessionFor(peer);
+if (session?.cryptoKey) {
 const payload = await encryptForSession(session, new TextEncoder().encode(newText), 'edit');
 const delivered = relaySessionEvent(peer, {
 type: 'edit',
 messageId,
 payload,
 createdAt: new Date().toISOString()
-});
+}, session);
 // Only a message that had not landed yet gets its state advanced here.
 if (entry.status === 'queued') {
 markMessageStatus(key, messageId, delivered ? 'sent' : 'queued');

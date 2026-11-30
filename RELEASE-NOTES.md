@@ -1,3 +1,37 @@
+# P00RIJA Chat 2.21.4
+
+Version 2.21.4 · build chat-v46
+
+**Fixed — sending when no direct channel opens**
+
+- With both people online on a network that let no direct channel open between them,
+  neither a direct path nor a TURN one, a message to a group left that person out,
+  and so did a file or a place sent to the group; an edit was lost; a message with a
+  timer was not sent and a voice message could not be recorded. These now go by the
+  relay, sealed, as a text message to one person already did. As with such a text,
+  whoever blocks the direct channel makes them travel by the relay.
+- An edit said in the moment a direct channel was opening, while a key made for the
+  relay was still in use, was lost. That key is now dropped as the channel opens.
+
+**Fixed — QR codes with text that is not English**
+
+- In Safari, Firefox and other browsers without a QR reader of their own, such a code
+  read back with an invisible character in front of it.
+
+**Changed — relays**
+
+- Once a relay's store of "I am here" statements is half full, a network address that
+  already has 200 there gets no new one (`CHAT_HOME_CLAIM_PER_SOURCE`). This raises
+  what filling the store costs.
+
+**Known limits**
+
+- A store filled from many addresses still takes no new statement until older ones
+  expire.
+- Since 2.21.1, a picture whose temporary file disappears while it is on the screen
+  stays as it is, and is read back from the app's own copy when the conversation is
+  opened again rather than at the next redraw.
+
 # P00RIJA Chat 2.21.3
 
 Version 2.21.3 · build chat-v45

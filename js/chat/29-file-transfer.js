@@ -1924,9 +1924,12 @@ storeHistory();
 if (chatState.activeConversationId === conversationId) renderMessages();
 }
 }
-function relaySessionEvent(peerRecord, message) {
+/* `under` is the session whatever it carries was encrypted with, when that
+   matters: one made for the relay only (relaySessionFor) has no channel, so
+   what is under its key goes sealed, never down the live one. */
+function relaySessionEvent(peerRecord, message, under = null) {
 if (!peerRecord || !message) return false;
-const session = chatState.sessions.get(peerRecord.peerId);
+const session = under || chatState.sessions.get(peerRecord.peerId);
 if (session?.connection?.open) {
 return safeConnectionSend(session.connection, message, 'session-event');
 }
@@ -1996,7 +1999,7 @@ session.conversationId = getConversationKey(peerRecord) || session.conversationI
 await hydrateSessionKey(session);
 return session;
 }
-async function ensureDirectSession(peerRecord, { silent = false } = {}) {
+async function ensureDirectSession(peerRecord, { silent = false, dialOnly = false } = {}) {
 if (!peerRecord) return null;
 let session = await ensureStoredSession(peerRecord);
 if (session?.cryptoKey) return session;
@@ -2037,6 +2040,16 @@ session = await ensureStoredSession(peerRecord);
 if (session?.cryptoKey) return session;
 await startSecureSession(peerRecord, { silent });
 session = await waitForSessionReady(peerRecord);
+/* They look online and no channel came up in time: a network that lets no path
+   through. What is to be sent goes by the relay, under a key made here, as for
+   somebody away. Without it a group message left this member out, an edit was
+   lost and a recording refused. A channel that is open and still exchanging its
+   key is left alone: its frames go under the key that exchange gives. A caller
+   that only wants the channel dialled says dialOnly. */
+if (!dialOnly && !session?.cryptoKey && !session?.connection?.open) {
+  session = await ensureStoredSession(peerRecord);
+  await prepareOfflineSession(session, peerRecord);
+}
 return session;
 }
 /* How many times a piece of mail has failed to open, across deliveries and reloads
@@ -3656,6 +3669,15 @@ const session = sessionForPeer(peerRecord, connection);
 session.initiator = initiator;
 session.messageQueue = session.messageQueue || Promise.resolve();
 connection.on('open', async () => {
+/* A key made here for the relay never goes down a channel: the other end does
+   not hold it, so an edit said under it was lost, and the side that asks for a
+   key did not ask. Dropped as the channel opens; until the exchange gives one,
+   what is said goes by the relay under a session of its own (relaySessionFor). */
+if (session.keySource === 'offline') {
+  session.cryptoKey = null;
+  session.keyReady = false;
+  session.keySource = '';
+}
 safeConnectionSend(connection, {
 type: 'session-hello',
 clientId: chatState.clientId || chatState.peerId,

@@ -15,8 +15,12 @@
  *   from the page:
  *
  *   - a GIF kept in Saved Messages shows;
- *   - its object URL is revoked and the thread redrawn: the picture fails to
- *     load, is read back from the vault, and shows again under a new URL;
+ *   - its object URL is revoked and the thread redrawn: the picture on the
+ *     screen is kept as it is (a redraw leaves what has not changed), so it
+ *     still shows;
+ *   - the bubble drawn anew, as opening the conversation again draws it: the
+ *     picture fails to load, is read back from the vault, and shows again under
+ *     a new URL;
  *   - a file handed to the send path is copied into memory first, so the
  *     bubble never depended on the handle at all.
  */
@@ -48,11 +52,15 @@ try {
     URL.revokeObjectURL(entry.downloadUrl);
     renderMessages();
   }, first.id);
+  await PAGE.waitForTimeout(800);
+  const kept = await PAGE.evaluate((id) => document.querySelector(`#chatMessages [data-id="${id}"] img`)?.naturalWidth || 0, first.id);
+  check('with its URL dead, a redraw leaves the picture showing', kept > 0, String(kept));
+  await PAGE.evaluate(() => { document.getElementById('chatMessages').replaceChildren(); renderMessages(); });
   const healed = await waitFor(PAGE, ({ id, old }) => {
     const img = document.querySelector(`#chatMessages [data-id="${id}"] img`);
     return Boolean(img && img.naturalWidth > 0 && img.getAttribute('src') !== old);
   }, { timeoutMs: 10000, arg: { id: first.id, old: first.src } });
-  check('with its URL dead, it is read back from the vault and shows again', healed);
+  check('drawn anew, it is read back from the vault and shows again', healed);
 
   const copied = await PAGE.evaluate(async (b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

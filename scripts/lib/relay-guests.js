@@ -401,8 +401,53 @@ function claimToDrop(held, serves) {
   return null;
 }
 
+/* Who a claim handed in by an app is counted against: its network address, and
+   for IPv6 the /64 a line is given, since the rest is the sender's to choose.
+   Nobody ('') for an address that is not public: behind a proxy that names no
+   client, everybody would share it. */
+function claimSourceOf(address, isPublic) {
+  const text = String(address || '').trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
+  if (!text || text === 'unknown' || !isPublic(text)) return '';
+  if (!text.includes(':')) return text;
+  const [head, tail] = text.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
+/* How many claims each source has standing. Once the store holds `from` claims,
+   a source with `limit` of them (no limit when 0) takes no new one; before that
+   nobody is turned away, since many honest people can share one address. Refused,
+   not traded for its oldest: a claim taken is shown to the whole family at once,
+   and every other relay would keep the one let go here. */
+function createClaimSources(limit, from = 0) {
+  const sourceOf = new Map();
+  const counts = new Map();
+  const held = (source) => counts.get(source) || 0;
+  const allows = (source, stored = from) => !source || !(limit > 0) || stored < from || held(source) < limit;
+  const drop = (fp) => {
+    const source = sourceOf.get(fp);
+    if (source === undefined) return;
+    sourceOf.delete(fp);
+    if (held(source) > 1) counts.set(source, held(source) - 1);
+    else counts.delete(source);
+  };
+  /* Counted to the source that brought it, for as long as it is held: one
+     said again from elsewhere changes nothing, or two sources taking turns
+     would each have their places back. */
+  const hold = (fp, source) => {
+    if (!source || sourceOf.has(fp)) return;
+    sourceOf.set(fp, source);
+    counts.set(source, held(source) + 1);
+  };
+  return { allows, hold, drop, held };
+}
+
 module.exports = {
   claimToDrop,
+  claimSourceOf,
+  createClaimSources,
   statementText,
   verifyIdentityStatement,
   rosterCopyIndex,

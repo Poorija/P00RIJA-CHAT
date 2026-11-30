@@ -36,6 +36,13 @@ function homeClaimAllowed(link) {
   seen.count += 1;
   return seen.count <= HOME_CLAIM_PER_MINUTE;
 }
+/* How many people's claims one network address may have standing here through
+   its own apps, once the store is half full: keys are free to make, so without
+   this one address could fill it. Counted in memory only, so no address is
+   written down; after a restart the count starts again. */
+const claimSources = guestRules.createClaimSources(
+  Number(process.env.CHAT_HOME_CLAIM_PER_SOURCE ?? 200) || 0,
+  Number(process.env.CHAT_HOME_CLAIM_CAP_FROM ?? HOME_CLAIM_MAX / 2) || 0);
 const homeClaims = new Map();
 /* Which members have said they hold a claim of this relay's people:
    fingerprint -> Map(relay id -> the claim's `at` they hold). */
@@ -67,6 +74,7 @@ function dropExpiredHomeClaims() {
     if (homeClaimOf(key)) continue;
     homeClaims.delete(key);
     homeClaimHeld.delete(key);
+    claimSources.drop(key);
   }
 }
 /* Takes a signed statement: 'new', 'held' (this one, already), or why not. */
@@ -85,6 +93,7 @@ function takeHomeClaim(signed) {
       if (drop === null) return 'full';
       homeClaims.delete(drop);
       homeClaimHeld.delete(drop);
+      claimSources.drop(drop);
     }
   }
   homeClaims.delete(fp);
@@ -133,8 +142,13 @@ function spreadHomeClaim(fingerprint) {
 function acceptHomeHere(record, message) {
   const statement = message.statement;
   if (record.guest || !statement || statement.fp !== record.fingerprint || statement.to !== relayIdentity.id) return;
+  /* A new place only while the address has one left; somebody already held may
+     always say again where they are. */
+  const source = guestRules.claimSourceOf(record.securityAddress, isPublicIp);
+  if (!homeClaimOf(statement.fp) && !claimSources.allows(source, homeClaims.size)) return;
   const verdict = takeHomeClaim({ statement, sig: message.sig, publicKeyData: record.publicKeyData });
   if (verdict !== 'new' && verdict !== 'held') return;
+  claimSources.hold(statement.fp, source);
   /* Moved away from here once, and back: the old forwarding ends. */
   if (guestBook.movedTo(statement.fp)) guestBook.clearMoved(statement.fp);
   if (verdict === 'new') spreadHomeClaim(statement.fp);
@@ -161,6 +175,7 @@ function receiveHomeClaim(inner, answer) {
    handed on is tried again. */
 setInterval(() => {
   try {
+    dropExpiredHomeClaims();
     for (const [fp, claim] of homeClaims) {
       if (claim.statement.to === relayIdentity.id) {
         if (Date.now() - claim.receivedAt < MOVE_PENDING_MS) spreadHomeClaim(fp);

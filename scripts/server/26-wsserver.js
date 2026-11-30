@@ -9,6 +9,8 @@ wsServer.on('connection', (ws, req) => {
     clientId,
     ws,
     ip,
+    /* The address a limit may rest on: nothing a client can write. */
+    securityAddress: securityKey(req),
     username: upgradeIdentity.username || '',
     peerId: upgradeIdentity.peerId || '',
     publicKeyData: '',

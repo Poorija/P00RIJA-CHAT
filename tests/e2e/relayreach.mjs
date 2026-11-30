@@ -43,6 +43,7 @@ const fleet = await createFleet(['d1', 'd2', 'd3'], {
   env: Object.fromEntries(['d1', 'd2', 'd3'].map((name) => [name, () => ({
     CHAT_OPERATOR_KEY: operatorKey, CHAT_DIRECTORY_PULL_MS: '600000', CHAT_FAMILY_LINKS_MS: '2000',
     CHAT_HOME_CLAIM_SPREAD_MS: '3000', CHAT_STRANGER_ASK_MS: '3000', CHAT_ALERTS: '0',
+    CHAT_HOME_CLAIM_PER_SOURCE: '2', CHAT_HOME_CLAIM_CAP_FROM: '0',
   })])),
 });
 const { d1, d2, d3 } = fleet.relays;
@@ -52,7 +53,7 @@ const doc = dirlib.signDirectory({
   revoked: [],
 }, operator.privateKey);
 const clients = [];
-const join = async (name, label, identity, hello) => { const c = fleet.client(name, label, identity, hello); clients.push(c); await c.ready; await sleep(500); return c; };
+const join = async (name, label, identity, hello, headers) => { const c = fleet.client(name, label, identity, hello, headers); clients.push(c); await c.ready; await sleep(500); return c; };
 const leave = async (client) => { client.close(); await sleep(500); };
 
 try {
@@ -143,6 +144,28 @@ try {
     probe.close();
     return answer?.home === false;
   }, 45000, 3000));
+  section('one address cannot take every place');
+  /* The proxy in front of a relay names the address; these are two of them.
+     Clients above connect straight from this machine, which is not counted. */
+  const says = async (identity, address) => {
+    const c = await join('d2', `source-${short(identity.fingerprint)}`, identity, {}, { 'X-Forwarded-For': address });
+    c.send(here(identity, d2.id));
+    const taken = await c.waitFor((m) => m.type === 'home-here-ok', 4000).then(() => true, () => false);
+    await leave(c);
+    return taken;
+  };
+  const first = relayTestIdentity();
+  const crowd = [await says(first, '203.0.113.7'), await says(relayTestIdentity(), '203.0.113.7'), await says(relayTestIdentity(), '203.0.113.7')];
+  check('an address has its two, and no third', crowd.join() === 'true,true,false', crowd.join());
+  check('somebody it already holds may still say they are here', await says(first, '203.0.113.7'));
+  check('and another address is not touched', await says(relayTestIdentity(), '198.51.100.9'));
+  check('somebody it holds may say it again from another address', await says(first, '198.51.100.9'));
+  check('and that does not give the first address its place back', !(await says(relayTestIdentity(), '203.0.113.7')));
+  const elsewhere = await join('d3', 'writer-claim', relayTestIdentity());
+  elsewhere.send({ ...sealTransit(d2.id, d2.key, { type: 'home-claim', ...signed(first, { v: 1, type: 'home-here', fp: first.fingerprint, to: d3.id, at: Date.now() }), publicKeyData: first.publicKeyData }), tag: 'f3' });
+  const gone = await elsewhere.waitFor((m) => m.tag === 'f3', 10000).catch(() => null);
+  check('one of the two moves to another relay', gone?.type !== 'error' && Boolean(gone), JSON.stringify(gone));
+  check('while it is still held, its place stays taken', !(await says(relayTestIdentity(), '203.0.113.7')));
 } catch (error) {
   check('the suite ran to the end', false, error?.stack || String(error));
 } finally {

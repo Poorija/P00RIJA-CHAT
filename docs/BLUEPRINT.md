@@ -1549,6 +1549,7 @@ Shell scripts in `scripts/` (deploy, setup, update, backup, cert renewal, instal
 | `native-shell` | Does the payload that goes into the native bundle actually run? node tests/e2e/native-shell.mjs # chromium node tests/e2e/native-shell.mjs webkit # the engine macOS/Linux use It serves dist/tauri with |
 | `nativeproxy` | The proxy row against a stand-in for the native shell. |
 | `nativeui` | a key can be generated and kept in the native payload; one press runs once; one click opens one confirmation |
+| `nodirect` | Both here and no direct channel between them (every ICE candidate taken away): group and one-to-one messages, edits, files, places, timer messages and a recording go by the relay; a path that opens later gets a key of its own exchange, and what is said while it does so arrives. |
 | `notificationprivacy` | That what somebody wrote never reaches the system notification surface. |
 | `offline-file-size` | What the relay can actually carry for somebody who is offline. |
 | `offline` | Can the app send to somebody who is not there? npm run relay # terminal 1 PORT=8123 npm run dev # terminal 2 node tests/e2e/offline.mjs One profile, one invented contact who has never been online. |

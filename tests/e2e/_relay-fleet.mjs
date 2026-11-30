@@ -183,9 +183,10 @@ export async function createFleet(names, { env = {} } = {}) {
   fleet.linked = async (name) => new Set(((await fleet.transit(name)).peers || []).filter((peer) => peer.linked).map((peer) => peer.id));
 
   /* A client of one relay that has proved its key, as the app does. */
-  /* `hello` adds fields to the hello (guest mode's guestOf, say). */
-  fleet.client = (name, label, identity = relayTestIdentity(), hello = {}) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${relays[name].presence}/chat-signal`);
+  /* `hello` adds fields to the hello (guest mode's guestOf, say); `headers`
+     to the upgrade, as the proxy in front of a relay would. */
+  fleet.client = (name, label, identity = relayTestIdentity(), hello = {}, headers = {}) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${relays[name].presence}/chat-signal`, { headers });
     const inbox = [];
     const waiters = [];
     socket.on('message', (raw) => {

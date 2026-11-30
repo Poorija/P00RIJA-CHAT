@@ -1819,7 +1819,7 @@ try {
 const current = chatState.sessions.get(peerRecord.peerId);
 if (current?.connection?.open) return;
 if (current?.cryptoKey) await startSecureSession(peerRecord, { silent: true });
-else await ensureDirectSession(peerRecord, { silent: true });
+else await ensureDirectSession(peerRecord, { silent: true, dialOnly: true });
 } catch (error) {
 console.warn('Secure chat session warmup failed:', error);
 } finally {

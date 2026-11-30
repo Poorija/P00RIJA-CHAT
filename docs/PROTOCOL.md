@@ -289,7 +289,17 @@ from beside the statement; it refuses one older than thirty days, one for a rela
 does not know, and one the relay says came from somebody else. A full relay (20,000
 claims) lets go only of claims for people it holds no mail for and has not seen
 (and of expired ones), takes no new claim when there are none of those,
-and takes at most 600 a minute from one relay. No relay can write or alter one. What it
+and takes at most 600 a minute from one relay. Once half full
+(`CHAT_HOME_CLAIM_CAP_FROM`), it takes no further new claim from its own apps at a
+network address that already has 200 there (`CHAT_HOME_CLAIM_PER_SOURCE`, 0 for no
+limit; for IPv6 per /64); such a claim gets no answer, and somebody already held may
+always say again where they are. A claim counts for the address that first handed it
+in, for as long as the relay holds it, whatever is said later from elsewhere. The
+address is the one the relay's own proxy reports
+(`CHAT_TRUSTED_PROXIES`); one that is not public is not counted, and the count is kept
+in memory only, so it starts again with the relay. Claims from family relays are not
+counted this way. This raises what filling the store costs; it does not stop many
+addresses together from doing it. No relay can write or alter one. What it
 reveals to the relays of the family is which of them a fingerprint last used, which
 the family's presence answers already tell.
 
