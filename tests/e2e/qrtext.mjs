@@ -44,11 +44,20 @@ const BASE = process.env.PKG_URL || 'http://localhost:8123';
 const browser = await chromium.launch();
 
 try {
-  const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
-  await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
-  await settle(page, () => typeof window.QRCode === 'function'
-    && Boolean(window.PoorijaToolsExtra?.qrSplit)
-    && Boolean(window.PoorijaQR?.decode));
+  /* `withoutDetector` gives the page a browser with no QR reader of its own. */
+  const openPage = async ({ withoutDetector = false } = {}) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    if (withoutDetector) await context.addInitScript(() => { delete window.BarcodeDetector; });
+    const opened = await context.newPage();
+    await opened.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await settle(opened, () => typeof window.QRCode === 'function'
+      && Boolean(window.PoorijaToolsExtra?.qrSplit)
+      && Boolean(window.PoorijaQR?.decode)
+      && typeof window.decodeQrFromSource === 'function'
+      && typeof window.jsQR === 'function');
+    return opened;
+  };
+  const page = await openPage();
 
   /* ===== the encoder agrees with the version picker ===================== */
 
@@ -169,31 +178,43 @@ try {
 
   console.log('\n===== what a scanner gets back =====');
 
-  const roundTrip = await page.evaluate(async () => {
-    const stage = document.createElement('div');
-    stage.style.cssText = 'position:fixed;left:0;top:0;z-index:-1';
-    document.body.appendChild(stage);
-    const out = {};
-    /* Encoding correctly is only half of it: the bytes have to be the UTF-8 a
-       decoder expects, or Persian comes back as mojibake and emoji as two
-       broken halves. Reading it back is the only way to know. */
-    for (const [name, text] of Object.entries({
-      persian: 'سلام، این یک متن آزمایشی فارسی است.',
-      emoji: 'پیام 😀 رمز 🔐',
-    })) {
-      stage.innerHTML = '';
-      window.PoorijaQR.render(stage, text, { px: 512 });
-      const canvas = stage.querySelector('canvas');
-      const got = await window.PoorijaQR.decode(canvas, canvas.width, canvas.height);
-      out[name] = { got, same: got === text };
+  /* Two readers, asked on every machine. The platform's own (BarcodeDetector:
+     macOS, Android) drops the byte-order mark the encoder writes in front of
+     text that is not ASCII; jsQR (Safari, Firefox, the CI runner) hands it
+     back. Asking only the one this machine had is how this passed on a Mac and
+     failed on the runner. */
+  const without = await openPage({ withoutDetector: true });
+  for (const [reader, target] of [['this machine’s reader', page], ['jsQR alone', without]]) {
+    const roundTrip = await target.evaluate(async () => {
+      const stage = document.createElement('div');
+      stage.style.cssText = 'position:fixed;left:0;top:0;z-index:-1';
+      document.body.appendChild(stage);
+      const out = {};
+      /* Encoding correctly is only half of it: the bytes have to be the UTF-8 a
+         decoder expects, or Persian comes back as mojibake and emoji as two
+         broken halves. Reading it back is the only way to know. */
+      for (const [name, text] of Object.entries({
+        persian: 'سلام، این یک متن آزمایشی فارسی است.',
+        emoji: 'پیام 😀 رمز 🔐',
+      })) {
+        stage.innerHTML = '';
+        window.PoorijaQR.render(stage, text, { px: 512 });
+        const canvas = stage.querySelector('canvas');
+        const { width, height } = canvas;
+        /* The app has two ways in: the shared kit, and the chat's own scanner. */
+        const kit = await window.PoorijaQR.decode(canvas, width, height);
+        const chat = await window.decodeQrFromSource(canvas, width, height, [{ crop: 1, maxSide: 1024 }]);
+        out[`the kit, ${name}`] = { got: kit, same: kit === text };
+        out[`the chat scanner, ${name}`] = { got: chat, same: chat === text };
+      }
+      stage.remove();
+      return out;
+    });
+    console.log(`  ${reader}: ${JSON.stringify(roundTrip)}`);
+    for (const [name, row] of Object.entries(roundTrip)) {
+      check(`a rendered code decodes back to the same text (${reader}; ${name})`, row.same,
+        JSON.stringify(row.got));
     }
-    stage.remove();
-    return out;
-  });
-  console.log(`  ${JSON.stringify(roundTrip)}`);
-  for (const [name, row] of Object.entries(roundTrip)) {
-    check(`a rendered code decodes back to the same text (${name})`, row.same,
-      JSON.stringify(row.got));
   }
 } finally {
   await browser.close();

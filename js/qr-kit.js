@@ -378,13 +378,18 @@
     return ctx.getImageData(0, 0, dw, dh);
   }
 
+  /* The encoder writes a byte-order mark in front of text that is not ASCII.
+     The platform's reader drops it; jsQR hands it back, as a first character
+     nobody wrote: a frame's prefix no longer matches and JSON does not parse. */
+  const unmarked = (text) => text.replace(/^\uFEFF/, '');
+
   /* `source` is a video, canvas or ImageBitmap. Returns the decoded string. */
   async function decode(source, width, height) {
     const native = await nativeDetector();
     if (native) {
       try {
         const found = await native.detect(source);
-        if (found?.length && found[0].rawValue) return found[0].rawValue;
+        if (found?.length && found[0].rawValue) return unmarked(found[0].rawValue);
       } catch (error) { /* fall through to jsQR */ }
     }
     if (typeof global.jsQR !== 'function') return '';
@@ -394,7 +399,7 @@
       for (const inversionAttempts of ['dontInvert', 'onlyInvert']) {
         try {
           const code = global.jsQR(image.data, image.width, image.height, { inversionAttempts });
-          if (code?.data) return code.data;
+          if (code?.data) return unmarked(code.data);
         } catch (error) { /* jsQR throws on degenerate dimensions */ }
       }
     }

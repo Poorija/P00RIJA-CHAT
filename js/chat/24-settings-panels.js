@@ -1101,7 +1101,9 @@ if (!window.jsQR || !imageData) return '';
 for (const inversionAttempts of ['dontInvert', 'onlyInvert']) {
 try {
 const code = window.jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts });
-if (code?.data) return code.data;
+/* Without the byte-order mark the encoder writes before non-ASCII text:
+   the platform's reader drops it, jsQR hands it back. */
+if (code?.data) return code.data.replace(/^\uFEFF/, '');
 } catch (_error) { /* jsQR throws on degenerate dimensions */ }
 }
 return '';
@@ -1138,7 +1140,7 @@ if (!('BarcodeDetector' in window)) return '';
 try {
 if (!chatState.qrDetector) chatState.qrDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
 const codes = await chatState.qrDetector.detect(source);
-return codes?.[0]?.rawValue || '';
+return (codes?.[0]?.rawValue || '').replace(/^\uFEFF/, '');
 } catch (_error) {
 return '';
 }
