@@ -2,9 +2,10 @@
 
 # Running the server
 
-This is the server package of P00RIJA Chat v2.21.6, and a P00RIJA Chat server is four containers: the **app** (nginx, serving the web
+This is the server package of P00RIJA Chat v2.21.7, and a P00RIJA Chat server is five containers: the **app** (nginx, serving the web
 app over HTTPS), the **relay** (messages waiting for people who are away, call
-signalling, push, the monitor), **coturn** (the TURN server that carries a call
+signalling, push, the monitor), the **SFU** (which forwards the encrypted media of
+group calls of five or more), **coturn** (the TURN server that carries a call
 when two devices cannot reach each other), and a **certificate renewer**. It is
 independent of any other stack on the machine: its own project name
 (`p00rija-chat`), container names (`P00RIJA-Chat_*`), network and ports.
@@ -24,6 +25,7 @@ Chosen so that it can sit beside another stack on the same machine.
 | 11349 | TCP | TURN over TLS | yes, for calls |
 | 40000 to 40500 | UDP | TURN relay range | yes, for calls |
 | 11220, 11221, 11222 | TCP | The relay's own ports: signalling, presence, the installer | **no**: this machine and the proxy only |
+| 11223 | TCP | The SFU (nginx reaches it at `/sfu`) | **no**: this machine and the proxy only |
 | 80 | TCP | Let's Encrypt, only while a certificate is being issued | during issuing |
 
 If the machine has a firewall, open the rows marked yes. Without the TURN rows
@@ -82,8 +84,9 @@ told to trust it before it will register the service worker or start a call.
 
 ## From the machine you work on
 
-`scripts/deploy.sh` copies this tree to each server you list, rebuilds there and
-checks that what is served is what was sent. Nothing about a server is in the
+`scripts/deploy.sh` copies this tree to each server you list, builds every image
+once on your machine, has each server pull it through an SSH tunnel, and checks
+that what is served is what was sent. Nothing about a server is in the
 repository: the settings are in `~/.config/p00rija-chat/deploy.conf`, owner-only.
 
 ```bash
@@ -97,7 +100,9 @@ bash scripts/deploy.sh --dry-run       # what would be copied
 A server with no `.env` yet is installed first: the domain, the certificate (one
 that is already there, a new one from Let's Encrypt, or self-signed) and the
 e-mail are asked, or given with `--domain`, `--email`, `--cert` and `--yes`.
-A server that cannot reach Docker Hub is built here and sent: `--prebuilt`.
+Because the images are built here, a server needs neither npm nor Docker Hub;
+`--build-on-server` has each server build its own, which needs the npm registry
+there.
 
 ## Updating
 

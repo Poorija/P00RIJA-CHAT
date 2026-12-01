@@ -644,7 +644,7 @@
         { header: ['سؤال ۱', 'Question 1'], rows: [{ id: 'settingsSecQ1' }, { label: ['پاسخ', 'Answer'], id: 'settingsSecA1' }] },
         { header: ['سؤال ۲', 'Question 2'], rows: [{ id: 'settingsSecQ2' }, { label: ['پاسخ', 'Answer'], id: 'settingsSecA2' }] },
         { header: ['سؤال ۳', 'Question 3'], rows: [{ id: 'settingsSecQ3' }, { label: ['پاسخ', 'Answer'], id: 'settingsSecA3' }],
-          footer: ['اگر رمز اصلی فراموش شود، با این سه پاسخ می‌شود آن را عوض کرد. سه سؤال متفاوت انتخاب کنید.', 'If the master password is forgotten, these three answers can change it. Choose three different questions.'] },
+          footer: ['اگر رمز اصلی فراموش شود، با این سه پاسخ می‌شود رمز تازه گذاشت؛ ولی برنامه از نو و خالی شروع می‌شود. سه سؤال متفاوت انتخاب کنید.', 'If the master password is forgotten, these three answers can set a new one, and the app then starts empty. Choose three different questions.'] },
       ],
       action: '#changeSecurityQuestionsSection button[data-on-click="a58"]',
     }) }],

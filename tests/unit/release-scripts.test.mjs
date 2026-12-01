@@ -8,10 +8,10 @@
 
 /* The release scripts, each run for real in a throw-away repository with
  * stand-ins for the builders: what a release hands out carries nothing private,
- * the two Android packages both arrive, a container or Mac build leaves the tree
- * as it found it, a download that failed is asked for once more, a new version
- * number reaches the Android project, and a provenance written again is signed
- * again.
+ * the two Android packages both arrive, a container, Mac or Android build leaves
+ * the tree as it found it, a download that failed is asked for once more, a new
+ * version number reaches the Android project, and a provenance written again is
+ * signed again.
  *   node --test tests/unit/
  */
 import test from 'node:test';
@@ -249,6 +249,32 @@ test('the commit note speaks of uncommitted changes only when one could be in a 
   assert.equal(note(), true, 'a changed file');
   git('checkout', '--', 'js/app.js');
   assert.equal(note(), false);
+});
+
+test('an Android build leaves the tree alone, whatever is asked of it and however it ends', options, (t) => {
+  const { dir, git } = repository(t);
+  write(dir, 'bin/npx', `#!/bin/sh
+echo rewritten > src-tauri/gen/schemas/acl-manifests.json
+echo new > src-tauri/gen/schemas/android-new.json
+[ -f bin/fail ] && exit 3
+mkdir -p src-tauri/gen/android/app/build/outputs/apk/universal/release src-tauri/gen/android/app/build/outputs/apk/universal/debug
+for kind in release debug; do echo package > src-tauri/gen/android/app/build/outputs/apk/universal/$kind/app-universal-$kind.apk; done
+`, 0o755);
+  fs.mkdirSync(path.join(dir, 'src-tauri/gen/android'), { recursive: true });
+  const sdk = fs.mkdtempSync(path.join(os.tmpdir(), 'poorija-sdk-'));
+  t.after(() => fs.rmSync(sdk, { recursive: true, force: true }));
+  const env = { PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, ANDROID_HOME: sdk, NDK_HOME: sdk };
+  for (const args of [[], ['arm64'], ['debug']]) {
+    const done = run(dir, 'scripts/build-android.sh', args, env);
+    assert.equal(done.code, 0, `${args}: ${done.text}`);
+    assert.equal(git('status', '--porcelain').trim(), '', `${args}: ${done.text}`);
+  }
+  write(dir, 'bin/fail', '');
+  for (const args of [[], ['arm64'], ['debug']]) {
+    const failed = run(dir, 'scripts/build-android.sh', args, env);
+    assert.notEqual(failed.code, 0, `${args}: ${failed.text}`);
+    assert.equal(git('status', '--porcelain').trim(), '', `${args}: ${failed.text}`);
+  }
 });
 
 test('a Mac build leaves the tree alone, whether it succeeds or not', options, (t) => {

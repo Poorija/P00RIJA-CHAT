@@ -1,3 +1,28 @@
+# P00RIJA Chat 2.21.7
+
+Version 2.21.7 · build chat-v49
+
+**Fixed — the security questions could open the data of a locked app**
+
+- On an app that was locked and still running, answering the three security
+  questions set a new master password, kept everything stored and did not ask for
+  the two-step code. A password set that way now always starts an empty app, also
+  when the app was only locked; such an app then shows its lock screen, which asks
+  for the new password, and for the two-step code where one is set.
+- This also means that somebody who forgot the password while the app was only
+  locked no longer gets the old data back. Changing the password in the settings,
+  with the current one, keeps everything.
+
+**Changed**
+
+- The guide, the settings texts and the documentation were brought in line with the
+  program, and the old guide inside Help, which described tools this app does not
+  have, is gone.
+
+**For those who build it**
+
+- The Android build leaves the generated schemas as they were.
+
 # P00RIJA Chat 2.21.6
 
 Version 2.21.6 · build chat-v48

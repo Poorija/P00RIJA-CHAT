@@ -6,7 +6,27 @@ published sources; links are at the end of each item. Several of the drafts
 named here change from month to month, and one source is a vendor blog — where a
 claim was not confirmed against a primary source it says so.
 
-## What the app has, so the list can be read against it
+## Where each item stands (checked against the code, 2026-12-01)
+
+The sections below are kept as written, so their present tense is that of
+2026-11-15. The wire as it is now: [PROTOCOL.md](PROTOCOL.md).
+
+| Item | State |
+|---|---|
+| 1.1 A ratchet per message with a post-quantum rekey | built, 2.8 and 2.9 (Double Ratchet, an ML-KEM-768 step every 50 messages or 24 hours) |
+| 1.2 The call's code | built, 2.4.1 |
+| 1.3 Passkey PRF | in the code: where the credential manager gives PRF output, the master password is kept encrypted under it; other managers get a weaker kind of passkey unlock |
+| 1.4 OHTTP | not built |
+| 2.1 Key transparency | built, 2.10 (a log per relay, heads exchanged between relays) |
+| 2.2 Post-quantum signatures (ML-DSA) | not built; identity keys are Ed25519 and X25519 since 2.7 |
+| 2.3 Signal's SPQR / ML-KEM Braid | not built; the post-quantum step is the scheduled one of 1.1 |
+| 3.1 MLS | not built; group texts use Sender Keys since 2.11 |
+| 3.2 SFrame | built, 2.11, for group calls of five or more through the SFU |
+| 3.3 Mesh without internet | not built beyond Local Link |
+| 4 ECH | not configured |
+| 5 Features | a group can be joined with an invite code (no approval step); the photo editor has a pen and a blur brush, no text; no round video messages, no quick replies |
+
+## What the app had when this was written (2026-11-15)
 
 - Messages: AES-256-GCM, one key per session.
 - Live sessions: an ephemeral ECDH P-256 exchange plus an ML-KEM-768 hybrid
@@ -177,9 +197,9 @@ signature on the invite keeps the relay out of it); a **quick-reply** list.
 
 ## Suggested order
 
-1. Per-message hash ratchet with a periodic post-quantum rekey (1.1).
+1. (done) Per-message hash ratchet with a periodic post-quantum rekey (1.1).
 2. (done) The call code made from the call's own keys (1.2).
 3. (exists) A self-destruct timer per conversation; next step is making it a shared setting both sides see.
-4. Key transparency log on each relay, then the exchange of heads (2.1).
-5. ML-DSA beside RSA (2.2), then SPQR on the ratchet (2.3).
-6. Passkey PRF with a recovery key (1.3); OHTTP between relays (1.4).
+4. (done) Key transparency log on each relay, then the exchange of heads (2.1).
+5. ML-DSA beside the identity signature (2.2), then SPQR on the ratchet (2.3).
+6. A recovery key beside passkey PRF (1.3); OHTTP between relays (1.4).

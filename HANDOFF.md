@@ -2,7 +2,7 @@
 
 For the next person, or the next AI agent, to pick this up without asking.
 
-Package version: **2.21.6** (build chat-v48).
+Package version: **2.21.7** (build chat-v49).
 
 ## What this is
 
@@ -11,20 +11,22 @@ calls (one-to-one and group), files, and chat on the same Wi-Fi with no server.
 A web app that installs as an app, and a relay you run yourself. It was cut out
 of P00RIJA Cryptography and is independent of it: its own repository, port
 (1122), containers, settings directory (`~/.config/p00rija-chat/`) and releases.
-The two apps still talk to each other through one relay (`tests/e2e/interop.mjs`);
-between them the key exchange is the classical one, because P00RIJA Cryptography
-has no post-quantum half.
+No wire compatibility with it is kept since 2.7 (accounts here are identity v4,
+which that app cannot read), and `tests/e2e/interop.mjs` is declared not runnable
+in the gate.
 
 Read, in this order: [README.md](README.md), [docs/PROTOCOL.md](docs/PROTOCOL.md),
-[docs/DESIGN.md](docs/DESIGN.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+[docs/SPEC.md](docs/SPEC.md), [docs/DESIGN.md](docs/DESIGN.md),
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Things that cost a day each
 
-- **The scripts share one scope.** `js/chat/NN-*.js` are classic scripts loaded in
-  order. Top-level `const`/`let` is visible to later scripts and is *not* on
-  `window`; function declarations are on `window` and can be wrapped
-  (`window.name = function …`), which is how `js/messenger.js` follows the chat's
-  own functions. `js/messenger.js` must be the **last** script tag.
+- **The chat's parts behave as one scope.** `js/chat/NN-*.js` are ES modules
+  loaded in order, and each publishes its top-level names on `window` as live
+  accessors ([js/chat/README.md](js/chat/README.md)). So a name from another part
+  is simply in scope, and `window.name = function …` replaces what the part itself
+  calls, which is how `js/messenger.js` follows the chat's own functions;
+  assigning to a published `const` throws. `js/messenger.js` is loaded after them.
 - **The old stylesheet wins every ordinary argument.** Do not edit
   `css/styles.css` to change how something looks; add to `css/ui/` and rebuild
   (`node tools/build-ui-css.cjs`). The built file is one cascade layer of
@@ -62,19 +64,23 @@ Read, in this order: [README.md](README.md), [docs/PROTOCOL.md](docs/PROTOCOL.md
 ## Where it stands
 
 Done: the interface, the key exchange with ML-KEM-768, hybrid prekeys for offline
-messages, signed prekeys, no downgrade, the hold policy, the monitor, the
+messages, signed prekeys, no downgrade, the hold policy, identity v4 (Ed25519 and
+X25519), the Double Ratchet with its post-quantum step, key transparency, Sender
+Keys for group texts, group calls through an SFU, a relay in parts with SQLite
+storage, the native shells for desktop and Android (`src-tauri/`, built by
+`build-native.sh`; iOS as an Xcode project to sign yourself), the monitor, the
 installer, deployment on its own ports. Not done, and written down so nobody
 assumes otherwise:
 
-- The code of the tools that were cut out (secret sharing, Argon2, file encryption,
-  the password manager) is still in `js/app.js` and `js/advanced-crypto.js`, only
-  reached from controls that are gone. `tools/audit-dom.removed.txt` lists the ids it
-  still names; the DOM audit reports them as leftovers and fails on any new one.
-  Cutting the code and the list down together is a job of its own.
-- A key per message (double ratchet). One key per connection today.
-- MLS for large groups; a group message is sent to each member separately.
-- Native shells (Tauri for desktop, Android, iOS). They need their own bundle
-  identifier, icons and signing, or an install would replace the other app's.
+- Part of the code of the tools that were cut out is still in `js/app.js` and
+  `js/advanced-crypto.js`, only reached from controls that are gone.
+  `tools/audit-dom.removed.txt` lists the ids it still names; the DOM audit
+  accepts those and fails on any new one. Cutting the code and the list down
+  together is a job of its own.
+- A ratchet per pair of devices: an account's devices share one with each contact.
+- MLS for very large groups.
+- Signing the native packages for distribution (macOS notarisation, a Windows
+  certificate, a signed iOS build).
 - An independent security audit.
 - A first prekey from a relay that leaves out the second half is accepted until
   the contact has been seen with both ([docs/PROTOCOL.md](docs/PROTOCOL.md)).

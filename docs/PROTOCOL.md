@@ -79,14 +79,15 @@ carries its own counter — but the payloads inside it are.
 (`aadPinned`, only ever raised by what this device saw) and an unbound payload
 or transfer from them is refused.
 
-Not covered yet: two devices of one account share a fingerprint, so a frame
-reflected between them is not stopped by the names in the binding; that is
-fixed by one ratchet per device pair (`docs/ROADMAP-3.0.md` 1.3).
+Not covered: two devices of one account share a fingerprint, and the ratchet
+chains are kept per contact, not per pair of devices (`docs/ROADMAP-3.0.md` 1.3
+planned one ratchet per device pair; it was not built), so a frame reflected
+between them is not stopped by the names in the binding.
 
 **No downgrade.** A contact seen to do the hybrid exchange is never again
 offered the older one (`kexPinned`, which only goes up). The older exchange
 (ECDH only, `poorija-session-v2`) is used only with contacts that cannot do the
-new one, such as P00RIJA Cryptography; the key wrapped under RSA that the very
+new one, such as an old build; the key wrapped under RSA that the very
 first versions used was removed outright, because a relay that suppressed the
 exchange could otherwise make the app fall back to it.
 
@@ -235,12 +236,16 @@ and the identity moves it accepted (RFC 9162 tree hash, SHA-256). A leaf is
 
 (`lp` is a u32 big-endian length then the bytes). A key goes in once, the first
 time its holder answers the identity challenge with it; the same keys proven
-again are not a new leaf. The relay signs its head with its own P-256 key (the
-key its id is the SHA-256 of), ECDSA over
+again are not a new leaf. A head is signed, ECDSA P-256, over
 
     lp("poorija-kt-head/1") ‖ lp(relayId) ‖ u64 size ‖ root ‖ u64 at
 
-and serves `GET /kt/head`, `GET /kt/proof?fp=` (the entries of a fingerprint
+Since 2.15 the signer is a second key of the relay, kept only for this
+(`keys.ktSign` in its identity file): a head is `v: 2` and carries `ktKey` and
+`ktKeySig`, the relay identity key's (the key its id is the SHA-256 of) one
+signature over `poorija-kt-key/1`, the relay id and `ktKey`. Whoever has seen a
+`v: 2` head of a relay does not accept an older-style head of it again. The relay
+serves `GET /kt/head`, `GET /kt/proof?fp=` (the entries of a fingerprint
 with an inclusion proof each, against the newest head), `GET
 /kt/consistency?from=&to=` and `GET /kt/heads` (its own head and the newest
 head it holds of each linked relay). Over the transit link it sends `kt-head`
@@ -324,34 +329,59 @@ can:
   signed prekey with both halves arrives. The cost is that somebody away longer
   than the prekey lasts cannot be left a message until they are back.
 
+Since 2.21.4 the same road is taken when both people are online but no channel
+opens between them, directly or through TURN: the app makes a key for the relay
+and what would have gone live (group messages, files and places, edits, messages
+with a timer, voice messages) travels sealed through the relay, as a one-to-one
+text already did. That key is dropped as soon as a channel opens. Whoever blocks
+the direct channel therefore makes these travel by the relay.
+
 ## The relay cannot be used as an oracle
 
 A relay may ask a device to prove its identity (to hand over a mailbox, to
 register for push). The device **signs** a nonce with its identity key
 (`relay-proof/1`); it never decrypts what the relay sends, because anything a
 device opens on request could be a message key in disguise (`30-file-transfer-2.js`).
+To an account that is still on RSA the relay offers the older sealed challenge
+beside the one to be signed, for apps that only know that one; this app answers
+only by signing.
 
 ## Calls
 
 - Voice and video are WebRTC: DTLS-SRTP between the two devices, with the
   signalling (offer, answer, candidates) carried inside the encrypted
-  conversation. A TURN server (coturn, `docs/DOCKER.md`) relays media only when
+  conversation. A TURN server (coturn, `config/docker-compose.yaml`) relays media only when
   a direct path is not possible; it sees encrypted packets.
 - TURN credentials are short-lived (HMAC secret shared by the relay and coturn),
   not a password that anyone who can fetch a page could read.
 - During a call the emoji key shows the same pictures on both screens when the
   two ends hold the keys they think they do.
-- Group calls are a mesh of 1:1 connections between the members, with the same
-  protection on each (`12-group-call-mesh.js`, `13-group-call-stage.js`).
+- A group call of up to four people is a mesh of 1:1 connections between the
+  members, with the same protection on each (`12-group-call-mesh.js`,
+  `13-group-call-stage.js`). A call of five or more goes through the relay's
+  media forwarder (SFU, `scripts/sfu.js`) when every member can (cap `sfu1`),
+  all are served by relays of one family and the relay says its SFU answers;
+  otherwise it stays a mesh. Through the SFU every frame is encrypted between the
+  members with SFrame (`js/crypto/sframe.js`, `68-sfu-call.js`); the SFU holds no
+  key, and keys are renewed when a member leaves. With cap `sfu2` on every member
+  the frame also authenticates its kind, key-frame flag and sender slot
+  (`docs/SPEC.md` §3.9 and §7 F4).
 
 ## Groups
 
 A group is a roster with roles and permissions (`06-groups.js`,
-`11-group-permissions.js`). A message to a group is sent to **each member
-separately**, sealed to that member exactly like a one-to-one message: there is
-no shared group key to leak, and a removed member holds nothing of what comes
-after. A member who is away gets theirs sealed to their prekey. A group put on
-someone by a stranger waits under **Requests** until they accept it.
+`11-group-permissions.js`). Whatever is said in a group is delivered to **each
+member separately**, inside the pairwise session or sealed to that member, as a
+one-to-one message is. Since 2.11 a group **text** is also sealed only once,
+under the sender's own Sender Keys chain (`js/crypto/sender-keys.js`, cap `sk1`,
+`docs/SPEC.md` §3.11), and signed with the sender's group key; the chain travels
+to each member inside that pairwise delivery. Everyone in the group therefore
+holds the sender's current chain, and the sender starts a new one as soon as
+somebody it was handed to is no longer a member, so what a removed member kept
+opens nothing sent afterwards. Files and other kinds of content, and members on an
+older build, are sealed per member without a shared chain. A member who is away
+gets theirs sealed to their prekey. A group put on someone by a stranger waits
+under **Requests** until they accept it.
 
 ## What the relay can see
 
@@ -363,8 +393,10 @@ to weaker encryption without it being refused or held.
 
 ## What is not done
 
-- There is one key per connection, not one per message (no double ratchet), so
+- A contact on a build older than 2.8 is still on one key per connection, so
   within a connection a stolen session key opens that connection's messages.
+- There is no ratchet per pair of devices (see above), and no MLS (RFC 9420) for
+  very large groups.
 - The first time two people meet, nothing stops a relay leaving the second half
   out of a contact's *first* prekey: the weaker seal is used until they have been
   seen with both. Compare safety numbers for anyone who matters.

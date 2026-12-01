@@ -8,6 +8,8 @@ modern browser: Safari 16.4 or later, Chrome or Edge 105 or later, Firefox 115 o
 later.
 
 Running the server is in [INSTALL-LINUX-SERVER.md](INSTALL-LINUX-SERVER.md).
+Desktop (macOS, Windows, Linux) and Android apps can be built from this
+repository: [README, Native apps](README.md#native-apps).
 
 ## Open it
 
@@ -32,10 +34,14 @@ receives notifications, and works from the home screen without the browser's bar
 
 1. **Choose a language.** Persian and English are both complete; you can switch in
    Settings at any time.
-2. **Make a master password.** It encrypts everything stored on this device. There
-   is no way to recover it: forget it and the stored conversations are gone. A
-   second, different password opens a decoy profile, for the day you are made to
-   unlock the phone.
+2. **Make a master password** and answer three security questions. The password
+   encrypts what the app stores about your conversations on this device. Keep it:
+   the questions let you set a new password, but the app then starts empty, and
+   what was stored under the old one cannot be recovered. Three wrong sets of
+   answers erase the app's data.
+   Later, in **Settings, then Privacy and security**, a second, different password
+   can be set that opens a decoy profile, for the day you are made to unlock the
+   phone.
 3. **Your identity is made for you.** It is a key pair; the part you share with
    others is a short card or a QR code, in **Settings, then your name at the top**.
 
@@ -49,7 +55,6 @@ each side needs the other's card to be sure who it is):
 - **Send a card** through anything (another messenger, e-mail) and open it. Then
   compare the *safety number* (the emoji key in the conversation's menu) over a
   call, to be sure the card was not changed on the way.
-- **A link** with the card inside, from the same menu.
 
 ## Writing
 
@@ -77,15 +82,18 @@ them, and lets you call back from there.
 
 ## Without a server
 
-**Local** (the tab beside Settings) chats and calls with people on the same Wi-Fi
-with no server at all: one device shows a code, the other scans it.
+**Local** (a row in Settings; **Settings, then Appearance** can put it in the tab
+bar) chats and calls with people on the same Wi-Fi with no server at all: one
+device shows a code, the other scans it.
 
 ## Notifications
 
-On **Settings, then Connection and chat settings**, allow notifications. Where the
-browser supports it you are notified of a message while the app is closed; the
-notification says only that something arrived, not from whom or what. On Android
-without Google services, UnifiedPush works with a distributor such as ntfy.
+On **Settings, then Notifications and sounds**, allow notifications. Where the
+browser supports it you are notified of a message while the app is closed (the
+desktop app cannot be). By default the notification says only that an encrypted
+message arrived; two switches on the same page, both off, add the sender's name
+and the message or the kind of media. On Android without Google services,
+UnifiedPush works with a distributor such as ntfy.
 
 ## Locking
 

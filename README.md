@@ -7,11 +7,11 @@
 **End-to-end encrypted chat, voice & video calls and groups — through a server you run yourself.**<br>
 **چت رمزنگاری‌شدهٔ سرتاسری، تماس صوتی و تصویری و گروه — از راه سروری که خودتان اجرا می‌کنید.**
 
-![version](https://img.shields.io/badge/version-2.21.6-0a84ff?style=for-the-badge) ![license](https://img.shields.io/badge/license-AGPL--3.0-34c759?style=for-the-badge) ![post-quantum](https://img.shields.io/badge/key%20exchange-ECDH%20%2B%20ML--KEM--768-af52de?style=for-the-badge) ![platforms](https://img.shields.io/badge/PWA%20·%20macOS%20·%20Windows%20·%20Linux%20·%20Android-ff9500?style=for-the-badge)
+![version](https://img.shields.io/badge/version-2.21.7-0a84ff?style=for-the-badge) ![license](https://img.shields.io/badge/license-AGPL--3.0-34c759?style=for-the-badge) ![post-quantum](https://img.shields.io/badge/key%20exchange-ECDH%20%2B%20ML--KEM--768-af52de?style=for-the-badge) ![platforms](https://img.shields.io/badge/PWA%20·%20macOS%20·%20Windows%20·%20Linux%20·%20Android-ff9500?style=for-the-badge)
 
 [**English**](#-english) · [**فارسی**](#-فارسی) · [Install](#install-the-server) · [Native apps](#native-apps) · [Release notes](RELEASE-NOTES.md) · [Support](#support-the-project--حمایت-از-پروژه)
 
-Version 2.21.6 · build chat-v48 · AGPL-3.0-only
+Version 2.21.7 · build chat-v49 · AGPL-3.0-only
 
 <img src="docs/screenshots/chats-light.png" alt="Chats" width="19%"> <img src="docs/screenshots/thread-light.png" alt="A conversation" width="19%"> <img src="docs/screenshots/thread-dark.png" alt="A conversation, dark" width="19%"> <img src="docs/screenshots/calls-dark.png" alt="Calls" width="19%"> <img src="docs/screenshots/settings-dark.png" alt="Settings" width="19%">
 
@@ -53,7 +53,7 @@ repository as well.
 | ⚙️ **Settings** | Telegram / iOS-style pages. Status lines are live; each page opens at its top and remembers where you were when you come back. |
 | ◀️ **Back / forward** | The system back gesture and button (Android, browser, iOS edge swipe) walk back through the app’s screens — a conversation, a Settings page, the list — instead of leaving the app; forward goes the other way. A call in full screen is minimised, never hung up. |
 | 🎨 **Interface** | The tabs and list of Telegram and WhatsApp, drawn with the glass and motion of iOS 26. Light and dark, **Persian (RTL) and English**, phone and desktop. |
-| 🛡️ **Server** | Four containers (app, relay, TURN, certificate renewer), a monitoring dashboard, several servers and clusters, background push (Web Push, UnifiedPush). |
+| 🛡️ **Server** | Five containers (app, relay, group-call forwarder (SFU), TURN, certificate renewer), a monitoring dashboard, several servers and clusters, background push (Web Push, UnifiedPush). |
 
 ## Security
 
@@ -64,12 +64,13 @@ repository as well.
 - **Forward secrecy, no downgrade** (a contact that can do the better exchange is
   never offered the worse), signed prekeys, a relay that cannot be used to open
   anything, and key-transparency heads signed by a key kept only for that.
-- **A vault.** Everything on the device is encrypted under your master password
-  (Argon2id + AES-256-GCM), with a **decoy profile** for a password you are made
-  to give.
+- **A vault.** Your messages, contacts, keys and files on the device are encrypted
+  under your master password (Argon2id + AES-256-GCM), with a **decoy profile**
+  for a password you are made to give.
 - **Keys you can check.** Safety numbers as emoji or a QR code; a key that
   changes is said so and, for someone you have verified, blocks sending.
-- **A server that holds sealed envelopes**, who is connected, and nothing else.
+- **A server that cannot read what it carries**: it holds sealed envelopes and the
+  records it needs to deliver them ([what it can see](SECURITY.md)).
 
 [docs/PROTOCOL.md](docs/PROTOCOL.md) and [docs/SPEC.md](docs/SPEC.md) say exactly
 what is done and what is not. **The app has not had an independent security audit.**
@@ -146,7 +147,7 @@ password is kept (`.env`, mode 600).
 | `--password TEXT` | the dashboard password, 12+ characters (generated otherwise) |
 | `--peers "<id>@<origin>,…"` | relays this one carries for ([docs/RELAY-NETWORK.md](docs/RELAY-NETWORK.md)) |
 | `--dir DIR` | install folder (`/opt/p00rija-chat` as root) |
-| `--version v2.21.6` · `--branch NAME` | a release or a branch instead of `main` |
+| `--version v2.21.7` · `--branch NAME` | a release or a branch instead of `main` |
 | `--lang fa\|en` · `--no-start` · `--yes` | language · configure only · never ask |
 
 Other ways to install: the Docker images ([docker/README.dockerhub.md](docker/README.dockerhub.md),
@@ -243,9 +244,9 @@ node tests/regression.mjs --workers 3                   # the full gate: every s
 node tests/regression.mjs --only calls,settings         # some
 ```
 
-- Code: classic scripts in `js/` (`js/chat/` is the messenger in 68 ordered parts),
+- Code: plain scripts in `js/`, no framework (`js/chat/` is the messenger in 76 ordered ES modules),
   styles from `css/ui/*.css` (`node tools/build-ui-css.cjs`), relay in `scripts/`.
-- 245 end-to-end suites drive real browsers against an isolated relay each
+- 270 end-to-end suites drive real browsers, each on an isolated stack in the full gate
   ([docs/SUITES.md](docs/SUITES.md), [docs/REGRESSION.md](docs/REGRESSION.md)).
 - A release is a change commit and a `release:` commit that only moves the version
   (`npm run check:versions`), a signed tag, and provenance for the server images
@@ -291,15 +292,15 @@ node tests/regression.mjs --only calls,settings         # some
 | ⚙️ **تنظیمات** | صفحه‌ها به سبک تلگرام/iOS. وضعیت‌ها زنده‌اند؛ هر صفحه از بالا باز می‌شود و موقع برگشت به همان جایی می‌رود که بودید. |
 | ◀️ **عقب / جلو** | ژست و دکمهٔ برگشت سیستم (Android، مرورگر، لبه‌کشی iOS) به‌جای خروج از برنامه، یک صفحه به عقب می‌رود — گفتگو، صفحهٔ تنظیمات، فهرست — و جلو برعکس. تماسِ تمام‌صفحه کوچک می‌شود و هرگز قطع نمی‌شود. |
 | 🎨 **ظاهر** | تب‌ها و فهرست تلگرام و واتس‌اپ، با شیشه و حرکت iOS 26. روشن و تیره، **فارسی (راست‌به‌چپ) و انگلیسی**، موبایل و دسکتاپ. |
-| 🛡️ **سرور** | چهار کانتینر (برنامه، رله، TURN، تمدیدکنندهٔ گواهی)، داشبورد مانیتورینگ، چند سرور و خوشه، اعلان پس‌زمینه (Web Push، UnifiedPush). |
+| 🛡️ **سرور** | پنج کانتینر (برنامه، رله، رسانه‌رسان تماس گروهی (SFU)، TURN، تمدیدکنندهٔ گواهی)، داشبورد مانیتورینگ، چند سرور و خوشه، اعلان پس‌زمینه (Web Push، UnifiedPush). |
 
 ## امنیت
 
 - **تبادل کلید پساکوانتومی.** کلید هر گفتگوی زنده از دو راز با هم ساخته می‌شود، ECDH P‑256 و **ML‑KEM‑768**، و هر دو طرف آن را امضا می‌کنند؛ پس فقط وقتی می‌شکند که هر دو بشکنند. مهر پیامی که برای کسی که آنلاین نیست می‌ماند هم همین‌طور. **Double Ratchet** برای هر پیام کلیدی جدا می‌دهد.
 - **محرمانگی رو به جلو و بدون «پایین‌کشیدن» نسخه** (مخاطبی که تبادل بهتر را بلد است هرگز به بدتر برنمی‌گردد)، prekey امضاشده، رله‌ای که نمی‌شود با آن چیزی را باز کرد، و سرهای شفافیت کلید که با کلیدی مخصوص امضا می‌شوند.
-- **گاوصندوق.** همهٔ داده‌های روی دستگاه زیر رمز اصلی شما رمز می‌شود (Argon2id و AES‑256‑GCM)، با **پروفایل فریب** برای رمزی که مجبور به گفتنش شوید.
+- **گاوصندوق.** پیام‌ها، مخاطبان، کلیدها و فایل‌های روی دستگاه زیر رمز اصلی شما رمز می‌شوند (Argon2id و AES‑256‑GCM)، با **پروفایل فریب** برای رمزی که مجبور به گفتنش شوید.
 - **کلیدهایی که می‌شود وارسی کرد.** شمارهٔ امنیتی به شکل ایموجی یا QR؛ کلیدی که عوض شود اعلام می‌شود و برای کسی که تأییدش کرده‌اید جلوی ارسال را می‌گیرد.
-- **سروری که فقط پاکت‌های مهرشده، فهرست متصل‌ها و هیچ چیز دیگری دارد.**
+- **سروری که آنچه را می‌رساند نمی‌خواند**: پاکت‌های مهرشده و سوابق لازم برای رساندنشان را نگه می‌دارد ([آنچه می‌بیند](SECURITY.md)).
 
 جزئیات دقیق و آنچه هنوز انجام نشده: [docs/PROTOCOL.md](docs/PROTOCOL.md) و [docs/SPEC.md](docs/SPEC.md). **برنامه هنوز ممیزی امنیتی مستقل ندیده است.** گزارش ضعف امنیتی را خصوصی بفرستید: [SECURITY.md](SECURITY.md).
 
@@ -353,7 +354,7 @@ sudo bash install.sh
 | `--password TEXT` | رمز داشبورد، حداقل ۱۲ نویسه (وگرنه ساخته می‌شود) |
 | `--peers "<id>@<origin>,…"` | رله‌هایی که این یکی برایشان پیام می‌رساند ([docs/RELAY-NETWORK.md](docs/RELAY-NETWORK.md)) |
 | `--dir DIR` | پوشهٔ نصب (برای root: `/opt/p00rija-chat`) |
-| `--version v2.21.6` · `--branch NAME` | یک انتشار یا شاخه به‌جای `main` |
+| `--version v2.21.7` · `--branch NAME` | یک انتشار یا شاخه به‌جای `main` |
 | `--lang fa\|en` · `--no-start` · `--yes` | زبان · فقط تنظیم، بدون راه‌اندازی · هیچ‌چیز نپرس |
 
 راه‌های دیگر: ایمیج‌های Docker ([docker/README.dockerhub.md](docker/README.dockerhub.md)، `scripts/docker-install.sh`)، یا دستی ([INSTALL-LINUX-SERVER.md](INSTALL-LINUX-SERVER.md)).
@@ -432,8 +433,8 @@ npm run test:all
 node tests/regression.mjs --workers 3        # دروازهٔ کامل: هر سوییت روی استک جداگانه
 ```
 
-- کد: اسکریپت‌های کلاسیک در `js/` (`js/chat/` پیام‌رسان در ۶۸ بخش مرتب است)، استایل از `css/ui/*.css` (`node tools/build-ui-css.cjs`)، رله در `scripts/`.
-- ۲۴۵ سوییت end‑to‑end با مرورگر واقعی و رلهٔ جدا برای هر سوییت ([docs/SUITES.md](docs/SUITES.md)، [docs/REGRESSION.md](docs/REGRESSION.md)).
+- کد: اسکریپت‌های ساده در `js/`، بدون فریم‌ورک (`js/chat/` پیام‌رسان در ۷۶ ماژول ES مرتب است)، استایل از `css/ui/*.css` (`node tools/build-ui-css.cjs`)، رله در `scripts/`.
+- ۲۷۰ سوییت end‑to‑end با مرورگر واقعی، که در دروازهٔ کامل هر کدام روی استک جداگانه اجرا می‌شود ([docs/SUITES.md](docs/SUITES.md)، [docs/REGRESSION.md](docs/REGRESSION.md)).
 - انتشار یعنی یک کامیت تغییر، یک کامیت `release:` که فقط نسخه را عوض می‌کند، تگ امضاشده، و گواهی منشأ ایمیج‌های سرور (`npm run release:verify -- <version>`).
 - نسخهٔ امن برای انتشار از درخت: `bash scripts/build-github-folder.sh` و `bash scripts/sync-github-desktop.sh`.
 

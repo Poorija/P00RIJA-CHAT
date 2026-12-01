@@ -9,6 +9,10 @@ the source and is cited as `file:line`. Where the prose documents
 and the difference is listed in §6. Where a detail could not be settled from
 the code that was read, the text says so ("not verified").
 
+§1–§6 were written from the tree before 2.14.0 (2026-11-22). Their `file:line`
+citations point into that tree and have moved since. What changed afterwards is
+in §7–§9, which take precedence where they differ.
+
 Paths are relative to the repository root. `js/chat/NN-*.js` are classic
 scripts sharing one global scope; `js/crypto/*.js` are pure ES modules reached
 through `js/crypto/*-bridge.js`; `scripts/` is the relay (Node).
@@ -1112,6 +1116,12 @@ indexed here.)
 
 ## 6. Discrepancies found (prose vs code; the code is what §3 describes)
 
+*State, 2026-12-01:* this is the list as found on 2026-11-22, with the line
+numbers of then. Items 1–3 and 5 are corrected in `docs/PROTOCOL.md`; items 6–23
+are recorded in an "As built" section at the end of each design document. Of the
+code-level observations, 24–28 are closed (§7; 26 in 2.14.0, the rest in 2.15.0)
+and item 4 is closed by §7 F3.
+
 **docs/PROTOCOL.md**
 
 1. "What is not done": "There is one key per connection, not one per message
@@ -1301,4 +1311,25 @@ needs. Tests are named beside each.
   A relay's identity key (the one that proves it and agrees transit seals) is the
   same until the operator replaces it; key transparency (§7 F2) makes a swap
   visible, it does not prevent one.
+
+## 9. Changes after §8 (2.20.23 – 2.21.6, 2026-11-26 – 2026-12-01)
+
+* **Earlier handshakes and candidates (2.20.23).** Ratchet state carries a local
+  generation id; the receiving chains of the last eight generations are kept 14
+  days and tried on a payload the current chains cannot place; the answering side
+  of an exchange keeps up to six candidates until the confirmation arrives.
+  Described in `docs/PROTOCOL.md`, "Earlier handshakes". Tests: `simulsend`,
+  `resendsent`.
+* **`home-here` — where somebody lives now (2.21.0; claim limits 2.21.1–2.21.4).**
+  A new statement signed by the identity key,
+  `{ v: 1, type: 'home-here', fp, to, at }`, accepted by a relay from the socket
+  that proved `fp`, carried across the family, and used to send on mail parked
+  there (`scripts/server/28-where-someone-lives-now.js`). The app tells contacts
+  with `route-update`, which carries the signed statement
+  (`js/chat/40-route-finder.js`). Rules, ages and limits: `docs/PROTOCOL.md`,
+  "Saying where one lives now". Tests: `relayreach`, `relaymoveapp`.
+* **A relay key when no channel opens (2.21.4).** With both people online and no
+  direct channel, the app makes a session key for the relay route, as for an
+  absent contact, and drops it when a channel opens (`ensureDirectSession`,
+  `js/chat/29-file-transfer.js`). Test: `nodirect`.
 

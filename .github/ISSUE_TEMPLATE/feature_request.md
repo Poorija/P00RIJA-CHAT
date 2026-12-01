@@ -8,4 +8,4 @@ labels: enhancement
 
 **What you do today instead**
 
-**Where it would live** (which of the twenty tools, or Secure Chat)
+**Where it would live** (which tab or Settings page, the relay, the dashboard or the panel)

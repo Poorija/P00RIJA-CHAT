@@ -1,52 +1,35 @@
 # Secure Chat, in parts
 
-This directory is `js/chat.js` — 22,096 lines in a single IIFE — cut into 36
-ordered files. The cut was made by `tools/split-chat.cjs`, which parses the
-original with Babel and asserts that concatenating its output reproduces the
-input exactly before it writes anything.
+The messenger: 76 ordered files, `01-constants.js` to `76-sticker-alpha.js`, and
+`sfu-worklet.js` (a worklet of the group-call media path, loaded by the code that
+uses it). The first parts were cut out of one `js/chat.js` of 22,096 lines by
+`tools/split-chat.cjs`; later features were added as parts of their own.
 
-## Why these are classic scripts and not ES modules
+## ES modules that behave as one scope
 
-The obvious modernisation is `import`/`export`. It was measured and rejected.
+Since 2.12 each numbered part is an ES module. A module has a scope of its own,
+so every part ends with a block, marked `published to globalThis`, that publishes
+its top-level names on `globalThis` as live accessors:
 
-The original file declared **973 top-level names** across **1,037 statements**.
-Turning that into ES modules means deriving the full reference graph between
-those names, and it introduces two hazards the original does not have:
+- `get` reads the module's own binding, so a value it changes later is seen;
+- `set` writes it, so `window.name = …` (or a bare assignment from another part)
+  changes what the part itself calls. Assigning to a published `const` throws.
 
-- **Temporal dead zone.** 124 top-level `const` declarations, some with
-  initialisers that call functions. Circular imports between modules turn a
-  working program into a run-time `ReferenceError` that only fires on some
-  paths.
-- **Live bindings are read-only for importers.** 18 top-level `let` bindings are
-  reassigned. Every one would have to move into a shared mutable object.
+A name from another part therefore resolves through the global object, and no
+part imports another. What is different from classic scripts: the code is
+strict. The reasons and the conversion are in the header of `tools/esm-chat.cjs`:
 
-So the deciding measurement was a different one: how many of those 973 names
-collide with anything else the page loads?
-
-**One.** `downloadBlob`, which also exists in `js/app.js`. It is renamed here to
-`chatDownloadBlob`.
-
-With that single conflict resolved, dropping the IIFE and letting the parts
-share the global scope preserves the original semantics almost exactly —
-`function` declarations and top-level `const`/`let` behave the same way across
-ordered classic scripts as they did inside one function body — while giving the
-whole benefit of the split: files you can hold in your head.
+    node tools/esm-chat.cjs            # report what strict mode would break
+    node tools/esm-chat.cjs --write    # rewrite the parts and index.html
 
 ## Order matters
 
-`defer` executes scripts in document order, and the numeric prefixes *are* that
-order. Renaming a file, or adding one out of sequence, will break the load.
-`index.html` and `sw.js` both list them; keep the three in step.
+Module scripts run in document order, and the numeric prefixes *are* that order.
+`index.html` and `sw.js` both list the parts; keep the three in step
+(`npm run check:assets`). Two parts must not declare the same top-level name
+(`npm run check:collisions`).
 
-## Re-running the split
+## Finding a feature
 
-    node tools/split-chat.cjs
-
-The pre-split original is kept at `tools/chat.js.pre-split`, outside the served
-tree, so the split can be regenerated or audited. It is not loaded by anything.
-
-## The parts
-
-Boundaries follow the section banners the original already carried — the
-author's own decomposition — with a second cut wherever a section ran past
-about 1,500 lines.
+The file names say what each part holds. The numbers are the load order, not a
+ranking: a later part may wrap a function of an earlier one.

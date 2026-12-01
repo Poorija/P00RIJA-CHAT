@@ -25,6 +25,31 @@ monitor, or `scripts/link-relays.sh`) carry each other's traffic:
 - Several addresses can name the same relay (**mirrors**), so that a device can
   open a socket to another when the main name is blocked; the page's
   content-security policy lists them (`CHAT_MIRROR_ORIGINS`).
+- Somebody who changes their relay says where they are now, signed with their
+  own key (`home-here`, since 2.21). Mail still parked on the old relay is sent on
+  to the new one, and contacts learn the new address
+  ([PROTOCOL.md](PROTOCOL.md)).
+
+## A family of relays
+
+The relays of one operator can be listed in a **family directory** signed with the
+operator's key (`tools/relay-directory.mjs`, or the central panel), which the apps
+read (`61-relay-directory.js`). With it:
+
+- **Guest mode.** When home has been unreachable for a while, the app stays for
+  the time being on another relay of the family that the list marks `guests`
+  and that proves its key. The configured home address is not changed, and the
+  app goes back by itself once home answers again.
+- **Choosing the home relay.** The app measures the relays from the person's own
+  device and, as they choose in Settings (automatically, by suggestion, or not at
+  all), moves home to a clearly better one.
+
+## Linking with other operators
+
+Two families can be linked as **partners** from the monitor's **Relays** surface.
+A join request has to come from a relay of the family it names, and only after
+the admin of the family that was asked approves it do the two meet, and only at
+the gateway relays each family names (`scripts/lib/relay-partners.js`).
 
 ## Roles
 

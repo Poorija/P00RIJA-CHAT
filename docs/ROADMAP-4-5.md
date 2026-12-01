@@ -6,6 +6,13 @@
 > Same rules as `docs/ROADMAP-3.0.md` §2: one item per release unless tiny, a
 > test that fails on the old code, the full gate before a release, a canary
 > server first.
+>
+> **State, 2026-12-01:** 5.1, 5.2a–c and F1–F6 are done and released. The native
+> shells are built and packaged by `build-native.sh` for macOS, Windows, Linux
+> and Android, and for iOS as an Xcode project to sign yourself. Still open: code
+> signing and notarisation for distribution, a published GitHub release (the
+> apps' update check needs one), and the external audit. §0 and §3 are dated
+> records.
 
 ---
 

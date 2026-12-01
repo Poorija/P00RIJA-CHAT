@@ -1,6 +1,6 @@
 # Road to 3.0 — the plan for phases 1 to 3
 
-> **Status:** adopted 2026-11-19. Supersedes the order in `next_step.md` (kept as the source review) for phases 1–3; phases 4–5 of that file are unchanged and come after.
+> **Status:** adopted 2026-11-19; every step in the Progress table below was released by 2.12.0 (2026-11-21). Section 0 describes the tree the plan started from. Supersedes the order in `next_step.md` (kept as the source review) for phases 1–3; phases 4–5 of that file are unchanged and come after.
 > **Owner's decisions recorded here:** (1) no wire compatibility with P00RIJA Cryptography is kept; (2) the old RSA identity key verifies for **90 days** after the migration, then is dropped; (3) the group-call media service (SFU) runs on the **same eight servers**, beside the stack that is already there, and must not collide with the P00RIJA Cryptography stack that also runs on them.
 > **Companion documents:** `docs/PROTOCOL-ROADMAP.md` (why each protocol), `docs/PROTOCOL.md` (wire as it is), `docs/REGRESSION.md` (the gate).
 
@@ -130,6 +130,6 @@ server:  2.3 (split) → 2.4 (SQLite) → 3.3
 | 3.3 censorship resistance | done 2026-11-21 (`8b37c22`): every known address of the relay (configured, mirrors, front doors) raced at once, first good answer within 800 ms, proved before use; `relaymirrors` 14/14 (blocked address to mirror in ~8 s instead of 25+) | live in 2.11.0 on all 8 (2026-11-21) |
 | 3.1 Sender Keys | done 2026-11-21 (`8aca581`): a group text sealed once under the sender's chain, signed, the chain renewed when anyone leaves; `senderkeys` 15/15, unit 9 | live in 2.11.0 on all 8 (2026-11-21) |
 | 3.2 SFU + SFrame | done 2026-11-21 (`8aca581`): `scripts/sfu.js` in container `P00RIJA-Chat_Sfu` (port 11223, loopback/bridge only, nginx `/sfu`), WebCodecs + SFrame (RFC 9605 vectors), capability-gated rooms, keys renewed when a member leaves; calls of 5+ on one relay; `sfucall` 16/16 | live in 2.11.0 on all 8 (2026-11-21) |
-| 2.2 types | done 2026-11-21 (`ac9e77c`): `tsconfig.json` checkJs strict over `js/crypto` and the relay's key/state/SFU modules, 0 errors; guard `check:types` | in the tree |
+| 2.2 types | done 2026-11-21 (`ac9e77c`): `tsconfig.json` checkJs strict over `js/crypto` and the relay's key/state/SFU modules, 0 errors; guard `check:types` | live in 2.11.0 on all 8 (2026-11-21) |
 | 2.1 Vite and ES modules | done (`f293e8a`, `8beefb7`, `36f9ffc`): the 68 chat scripts are ES modules publishing their names as live accessors (`tools/esm-chat.cjs`); `npm run build:web` → `dist/web`, 105 scripts in 3 files; guards `check:web-build` | live in 2.12.0 on all 8 (2026-11-21) |
 | 2.5 legacy CSS/HTML | done as far as it is dead (`f293e8a`, `8beefb7`): 214 CSS rules and the two pieces of markup nothing used; the other old sections are live features | live in 2.12.0 on all 8 (2026-11-21) |

@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.21.6';
+const APP_VERSION_SEMVER = '2.21.7';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v48';
+  return 'chat-v49';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -238,7 +238,7 @@ enable2FA: 'فعالسازی تایید دو مرحله‌ای',
 scanQR: 'کد QR را با اپلیکیشن Authenticator اسکن کنید',
 twoFA_prompt: 'برای امنیت بیشتر و جلوگیری از سؤ استفاده احتمالی از برنامه، لطفاً نسبت به فعال سازی ورود دو مرحله‌ای (2FA)، از بخش تنظیمات، تایید دو مرحله‌ای اقدام نمایید.',
 securityQuestions: 'سوالات امنیتی (برای بازیابی)',
-securityQuestionsDesc: 'لطفاً ۳ سوال را انتخاب و پاسخ دهید. این تنها راه برای بازیابی رمز عبور در صورت فراموشی خواهد بود.',
+securityQuestionsDesc: 'لطفاً ۳ سوال را انتخاب و پاسخ دهید. اگر رمز را فراموش کنید، این پاسخ‌ها امکان گذاشتن رمز تازه می‌دهند و برنامه از نو و خالی شروع می‌شود: آنچه زیر رمز قبلی ذخیره شده برنمی‌گردد.',
 changeSecurityQuestions: 'تغییر سوالات امنیتی',
 changeSecurityQuestionsDesc: 'برای جایگزینی سوالات بازیابی، رمز فعلی را وارد کنید و سه سوال و پاسخ جدید بسازید.',
 saveSecurityQuestions: 'ذخیره سوالات امنیتی',
@@ -262,7 +262,7 @@ enterMasterPassword: 'رمز عبور مستر را وارد کنید',
 wrongPassword: 'رمز عبور اشتباه است!',
 appLocked: 'برنامه قفل شده است',
 forgotPassword: 'رمز عبور را فراموش کردید؟',
-answerSecQuestions: 'پاسخ سوالات امنیتی خود را برای بازیابی رمز عبور وارد کنید',
+answerSecQuestions: 'برای گذاشتن رمز تازه به سوالات امنیتی پاسخ دهید. برنامه از نو و خالی شروع می‌شود: آنچه زیر رمز قبلی ذخیره شده برنمی‌گردد.',
 verifyQuestions: 'بررسی پاسخ‌ها',
 saveNewPassword: 'ذخیره رمز جدید',
 advancedEncryption: 'پیام‌رسان امن سرتاسری',
@@ -340,7 +340,7 @@ fsTitle: 'محرمانگی پیشرو',
 fsBody: 'هر پیامی که به دست گیرنده نرسد، حداکثر ۱۵ روز در صف می‌ماند و پس از آن کلیدش روی دستگاه گیرنده پاک می‌شود؛ از آن لحظه دیگر برای هیچ‌کس — حتی خودِ گیرنده — قابل باز کردن نیست. گفتگوهای زنده کلیدشان را با تبادل موقت می‌سازند و کلید موقت با پایان نشست دور ریخته می‌شود، پس ضبطِ امروز با کلیدِ فردا باز نمی‌شود.',
 fsHistoryNote: 'این از نسخه‌های ضبط‌شده در مسیر محافظت می‌کند، نه از تاریخچه‌ای که روی همین دستگاه ذخیره شده — آن را رمز مستر، قفل چت و پیام‌های خودتخریب نگه می‌دارند.',
 offByDefault: 'پیش‌فرض خاموش',
-pushBackgroundDesc: 'برای رسیدن اعلان وقتی برنامه بسته است، سرویس پوشِ مرورگر شما وارد مسیر می‌شود و رله یک نشانی برای دستگاهتان نگه می‌دارد. متن پیام، نام فرستنده و هیچ محتوایی فرستاده نمی‌شود و رمزنگاری سرتاسری دست‌نخورده می‌ماند.',
+pushBackgroundDesc: 'برای رسیدن اعلان وقتی برنامه بسته است، سرویس پوشِ مرورگر شما وارد مسیر می‌شود و رله یک نشانی برای دستگاهتان نگه می‌دارد. متن پیام و نام فرستنده فرستاده نمی‌شود، مگر سوییچ‌های «محتوای اعلان» را روشن کنید که آن‌ها را رمزشده می‌فرستند؛ رمزنگاری سرتاسری دست‌نخورده می‌ماند.',
 pushTtl: 'پاک‌سازی خودکار اشتراک پس از',
 pushHintOff: 'خاموش است. هیچ نشانی‌ای از این دستگاه روی رله نگه داشته نمی‌شود.',
 pushHintLost: 'اشتراک این دستگاه دیگر معتبر نیست، پس پیامی اعلان نمی‌شود. یک بار کلید را روشن کنید تا دوباره ثبت شود — این کار به لمس خودتان نیاز دارد.',
@@ -386,28 +386,6 @@ webPushNotificationsDenied: 'دسترسی اعلان رد شده است. برا�
 dangerZone: 'منطقه خطر',
 resetToDefault: 'بازگشت به حالت پیش‌فرض',
 helpIntro: 'راهنمای کامل استفاده از P00RIJA Chat',
-howToEncrypt: 'نحوه رمزنگاری فایل',
-encStep1: 'به تب "رمزنگاری" بروید',
-encStep2: 'فایل مورد نظر را انتخاب کنید (بدون محدودیت حجم)',
-encStep3: 'الگوریتم رمزنگاری را انتخاب کنید (AES-256-GCM توصیه می‌شود)',
-encStep4: 'روش کلید را مشخص کنید (رمز عبور یا کلید عمومی)',
-encStep5: 'دکمه شروع را بزنید و منتظر تکمیل عملیات بمانید',
-encStep6: 'فایل .poorija را دانلود کنید',
-howToDecrypt: 'نحوه رمزگشایی',
-decStep1: 'به تب "رمزگشایی" بروید',
-decStep2: 'فایل .poorija را انتخاب کنید',
-decStep3: 'رمز عبور یا کلید خصوصی مربوطه را وارد کنید',
-decStep4: 'فایل اصلی بازیابی می‌شود',
-algorithmsTitle: 'الگوریتم‌های رمزنگاری',
-aesDesc: 'انتخاب اصلی برای رمزنگاری authenticated در وب کلاینت‌ساید.',
-chachaDesc: 'حالت استریم استاندارد Web Crypto برای سناریوهای خاص و داده‌های پیوسته.',
-rsaDesc: 'رمزنگاری هیبریدی سازگار: RSA برای wrap کردن کلید نشست AES.',
-eccDesc: 'نسخه ۴۰۹۶ بیتی برای زمانی که امنیت بالاتر از هزینه‌ی پردازش مهم‌تر است.',
-securityTips: 'نکات امنیتی',
-tip1: 'پروتکل امنیتی: در صورت 3 بار وارد کردن اشتباه پاسخ سوالات امنیتی، تمامی داده‌های شما پاک خواهد شد.',
-tip2: 'از رمز عبور قوی با حداقل ۱۲ کاراکتر استفاده کنید',
-tip3: 'کلیدهای خصوصی را در جای امن نگهداری کنید',
-tip4: 'تایید دو مرحله‌ای را برای امنیت بیشتر فعال کنید',
 success: 'موفق',
 download: 'دانلود',
 close: 'بستن',
@@ -500,7 +478,6 @@ vaultLockNote: 'فایل‌ها با رمز اصلی برنامه رمزنگار
 mtabSettingsTitle: 'شخصی‌سازی نوار دسترسی سریع (موبایل)',
 mtabSettingsDesc: 'تب‌هایی را که در نوار پایین گوشی می‌خواهید انتخاب کنید (حداکثر ۵ مورد) و ترتیب‌شان را تغییر دهید.',
 mtabDiagTitle: 'اطلاعات نمایش صفحه',
-helpOlderNotes: 'یادداشت‌های قدیمی‌تر و جزئیات نسخه',
 helpSearchPlaceholder: 'در راهنما بگردید…',
 callQualityHeading: 'کیفیت اتصال',
 localLinkTitle: 'پیوند محلی — بدون هیچ سروری',
@@ -654,24 +631,6 @@ sdBindToDevice: 'فقط روی همین نصب قابل باز شدن باشد',
 sdUseServerSync: 'همگام‌سازی محدودیت‌ها با سرور',
 sdServerUrl: 'آدرس سرور کنترل پیام',
 sdReadServerUrl: 'سرور کنترل پیام',
-recentUpdatesTitle: 'قابلیت‌های جدید نسخه 2.99',
-updatePasskeyHtml: '<b>Passkey / Biometric Unlock:</b> باز کردن سریع برنامه با WebAuthn و passkey روی دستگاه‌های پشتیبانی‌شده.',
-updateSecureShareHtml: '<b>Secure Share:</b> ساخت لینک یا باندل امن برای متن، یادداشت، فایل کوچک و کلید عمومی با انقضا و محدودیت مشاهده.',
-updateSignaturesHtml: '<b>Digital Signatures:</b> امضا و راستی‌آزمایی متن و فایل با ECDSA و RSA-PSS.',
-updateSecurityCenterHtml: '<b>Security Center:</b> پایش سلامت امنیتی برای passkey، 2FA، بکاپ، رمزهای ضعیف و کلیدهای legacy.',
-updateWizardHtml: '<b>Smart Wizard & Secure Notes:</b> سناریوهای آماده برای کارهای رایج به‌همراه یادداشت‌های امن قابل اشتراک.',
-updateSecureChatHtml: '<b>Secure Chat:</b> چت امن با طراحی موبایل‌محور، رله رمزنگاری‌شده، TURN، Web Push، پیام صوتی، پیام زمان‌دار، تیک‌ها و تماس صوتی/تصویری.',
-updateDesktopHtml: '<b>PWA:</b> نصب‌پذیری وب، service worker و داشبورد واکنش‌گرا.',
-secureChatGuideTitle: 'راهنمای چت امن',
-chatGuideConnectHtml: '<b>اتصال:</b> Server URL همان دامنه HTTPS برنامه است. اگر Docker با profile TURN اجرا شده باشد، برنامه TURN URL/User/Password را از /turn-config همان رله می‌گیرد — و با عوض شدن رله دوباره می‌گیرد، تا تماس از TURN نزدیکِ همان رله برود. اگر این سه را خودتان کامل پر کنید، دیگر جایگزین نمی‌شود.',
-chatGuideSessionHtml: '<b>ارسال پیام:</b> هنگام اولین ارسال، برنامه سشن RSA -> AES-GCM را خودکار می‌سازد؛ دیگر لازم نیست کاربر جداگانه دکمه کلید را بزند.',
-chatGuideOfflineHtml: '<b>آفلاین:</b> رله فقط payload رمزنگاری‌شده و اعلان عمومی Push را نگه می‌دارد؛ متن پیام روی سرور قابل خواندن نیست.',
-chatGuideCallsHtml: '<b>تماس‌ها:</b> برای اینترنت واقعی TURN را با دامنه/IP عمومی تنظیم کنید. قطع لحظه‌ای ICE فوراً تماس را نمی‌بندد و فقط در حالت failed/closed پایان می‌دهد.',
-recommendedWorkflowsTitle: 'گردش‌کارهای پیشنهادی',
-workflowEncryptSelfHtml: '<b>برای خودم رمزنگاری می‌کنم:</b> از Wizard گزینه Encrypt for Myself را بزنید تا AES-256-GCM و password mode آماده شود.',
-workflowShareHtml: '<b>برای شخص دیگر می‌فرستم:</b> از Secure Share یا File Encrypt با RSA-OAEP-3072/4096 و کلید عمومی گیرنده استفاده کنید.',
-workflowSignHtml: '<b>اصالت محتوا مهم است:</b> در تب Digital Signatures امضای متن/فایل بسازید و سمت گیرنده verify کنید.',
-workflowHealthHtml: '<b>می‌خواهم ریسک‌ها را ببینم:</b> تب Security Center را باز کنید تا وضعیت passkey، 2FA، بکاپ و legacy records را یک‌جا ببینید.',
 fontFaDefaultOption: 'Vazirmatn (پیش‌فرض)',
 fontEnDefaultOption: 'Inter (پیش‌فرض)',
 unlockWithPasskey: 'ورود با Passkey / Biometric',
@@ -807,7 +766,7 @@ noticeShowSenderHint: 'خاموش (پیش‌فرض): اعلان فقط می‌گ
 noticeShowPreview: 'نمایش متن پیام یا نوع رسانه در اعلان',
 noticeShowPreviewHint: 'خاموش (پیش‌فرض): اعلان هیچ محتوایی ندارد. روشن: آغاز متن پیام را نشان می‌دهد و برای رسانه می‌گوید چیست (استیکر، عکس، ویدیو، پیام صوتی، فایل…). نام و متن با کلیدی رمز می‌شوند که فقط دستگاه شما و مخاطبان‌تان دارند؛ رله و سرویس اعلان گوگل/اپل آن‌ها را نمی‌خوانند، اما هر که صفحهٔ قفل شما را ببیند می‌خواند.',
 turnCredential: 'رمز TURN',
-turnHelpNote: 'نام کاربری و رمز TURN همان `TURN_USER` و `TURN_PASSWORD` داخل فایل `.env` یا `docker-compose.env.example` هستند. برای کاربران بیرون از شبکه، Server URL و TURN باید دامنه/IP قابل دسترس عمومی باشند.',
+turnHelpNote: 'نام کاربری و رمز TURN همان `TURN_USER` و `TURN_PASSWORD` در فایل `.env` سرور است؛ رله‌ای که `TURN_SECRET` دارد خودش اعتبارنامهٔ منقضی‌شونده به برنامه می‌دهد. برای کاربران بیرون از شبکه، Server URL و TURN باید دامنه/IP قابل دسترس عمومی باشند.',
 connect: 'اتصال',
 reconnect: 'اتصال مجدد',
 discoverLocal: 'کشف محلی',
@@ -1008,7 +967,7 @@ enable2FA: 'Enable Two-Factor Auth',
 scanQR: 'Scan QR with Authenticator app',
 twoFA_prompt: 'For added security and to prevent unauthorized access, please enable Two-Factor Authentication (2FA) from Settings -> Two-Factor Authentication.',
 securityQuestions: 'Security Questions (For Recovery)',
-securityQuestionsDesc: 'Please select and answer 3 questions. These will be the only way to recover your password if forgotten.',
+securityQuestionsDesc: 'Please select and answer 3 questions. If you forget your password, these answers let you set a new one, and the app then starts empty: what was stored under the old password is not recovered.',
 changeSecurityQuestions: 'Change Security Questions',
 changeSecurityQuestionsDesc: 'Enter your current password, then choose three new recovery questions and answers.',
 saveSecurityQuestions: 'Save Security Questions',
@@ -1033,7 +992,7 @@ unlock: 'Unlock',
 wrongPassword: 'Wrong password!',
 appLocked: 'Application is locked',
 forgotPassword: 'Forgot your password?',
-answerSecQuestions: 'Answer your security questions to recover your password',
+answerSecQuestions: 'Answer your security questions to set a new password. The app then starts empty: what was stored under the old password cannot be recovered.',
 verifyQuestions: 'Verify Answers',
 saveNewPassword: 'Save New Password',
 advancedEncryption: 'End-to-end encrypted messenger',
@@ -1111,7 +1070,7 @@ fsTitle: 'Forward secrecy',
 fsBody: 'A message that never reaches its recipient waits at most 15 days. After that its key is deleted from the recipient\'s device and it can no longer be opened by anyone — including them. Live conversations derive their key from an exchange whose ephemeral halves are thrown away when the session ends, so today\'s recording cannot be opened with tomorrow\'s key.',
 fsHistoryNote: 'This protects copies recorded in transit, not the history stored on this device — that is what the master password, the chat lock and disappearing messages are for.',
 offByDefault: 'off by default',
-pushBackgroundDesc: "To reach you while the app is closed, your browser's push service enters the path and the relay keeps one address for your device. No message text, no sender name and no content is sent, and end-to-end encryption is untouched.",
+pushBackgroundDesc: "To reach you while the app is closed, your browser's push service enters the path and the relay keeps one address for your device. No message text and no sender name is sent unless you turn on the switches under 'What a notification says', which send them encrypted; end-to-end encryption is untouched.",
 pushTtl: 'Delete the subscription after',
 pushHintOff: 'Off. The relay keeps no address for this device.',
 pushHintLost: 'This device\u2019s subscription is no longer valid, so nothing will be announced. Switch it on once to register again \u2014 that needs a tap of yours.',
@@ -1157,28 +1116,6 @@ webPushNotificationsDenied: 'Notification permission was denied. Re-enable it fr
 dangerZone: 'Danger Zone',
 resetToDefault: 'Reset to Default',
 helpIntro: 'A complete guide to using P00RIJA Chat',
-howToEncrypt: 'How to Encrypt Files',
-encStep1: 'Go to "Encrypt" tab',
-encStep2: 'Select your file (no size limit)',
-encStep3: 'Choose encryption algorithm (AES-256-GCM recommended)',
-encStep4: 'Specify key method (password or public key)',
-encStep5: 'Click start and wait for completion',
-encStep6: 'Download the .poorija file',
-howToDecrypt: 'How to Decrypt',
-decStep1: 'Go to "Decrypt" tab',
-decStep2: 'Select the .poorija file',
-decStep3: 'Enter the password or private key',
-decStep4: 'Original file will be restored',
-algorithmsTitle: 'Encryption Algorithms',
-aesDesc: 'The primary authenticated-encryption choice for client-side web use.',
-chachaDesc: 'The standard Web Crypto streaming mode for niche and sequential-data cases.',
-rsaDesc: 'Hybrid encryption: RSA wraps an AES session key for broad browser compatibility.',
-eccDesc: 'The 4096-bit option for cases where stronger margins outweigh extra CPU cost.',
-securityTips: 'Security Tips',
-tip1: 'Security Protocol: If you enter incorrect security question answers 3 times, ALL your data will be wiped.',
-tip2: 'Use a strong password with at least 12 characters',
-tip3: 'Store private keys in a secure location',
-tip4: 'Enable two-factor authentication for extra security',
 success: 'Success',
 download: 'Download',
 close: 'Close',
@@ -1267,7 +1204,6 @@ vaultLockNote: 'Files are encrypted with your master password and stay on this d
 mtabSettingsTitle: 'Customise the quick access bar (mobile)',
 mtabSettingsDesc: 'Choose which tabs appear in the bar at the bottom of the phone (up to 5) and reorder them.',
 mtabDiagTitle: 'Display information',
-helpOlderNotes: 'Older notes and release detail',
 helpSearchPlaceholder: 'Search the help\u2026',
 callQualityHeading: 'Connection quality',
 localLinkTitle: 'Local Link — with no server at all',
@@ -1417,24 +1353,6 @@ sdBindToDevice: 'Open only on this installation',
 sdUseServerSync: 'Sync limits with server',
 sdServerUrl: 'Message control server',
 sdReadServerUrl: 'Message control server',
-recentUpdatesTitle: 'What is New in Version 2.99',
-updatePasskeyHtml: '<b>Passkey / Biometric Unlock:</b> Faster app unlock with WebAuthn passkeys on supported devices and browsers.',
-updateSecureShareHtml: '<b>Secure Share:</b> Create encrypted links or bundles for text, secure notes, small files, and public keys with expiry and view limits.',
-updateSignaturesHtml: '<b>Digital Signatures:</b> Sign and verify text or files with ECDSA and RSA-PSS.',
-updateSecurityCenterHtml: '<b>Security Center:</b> Review passkey, 2FA, backups, weak passwords, and legacy-key hygiene in one place.',
-updateWizardHtml: '<b>Smart Wizard & Secure Notes:</b> Guided scenarios for common tasks plus secure notes that can be shared as encrypted bundles.',
-updateSecureChatHtml: '<b>Secure Chat:</b> Mobile-first encrypted chat with relay queues, TURN, Web Push, voice messages, timed messages, ticks, and voice/video calls.',
-updateDesktopHtml: '<b>PWA:</b> Installable web app support, service worker caching, and responsive dashboard navigation.',
-secureChatGuideTitle: 'Secure Chat Guide',
-chatGuideConnectHtml: '<b>Connection:</b> Server URL is the same HTTPS origin that serves the app. When Docker runs with the TURN profile, the app reads TURN URL/User/Password from that relay\'s /turn-config — and reads them again when the relay changes, so a call uses the TURN beside the relay in use. Fill all three in yourself and nothing replaces them.',
-chatGuideSessionHtml: '<b>Sending:</b> The first message automatically creates the RSA -> AES-GCM secure session; users do not need to press the key button first.',
-chatGuideOfflineHtml: '<b>Offline:</b> The relay stores only encrypted payloads and generic Push alerts; message text is not readable by the server.',
-chatGuideCallsHtml: '<b>Calls:</b> For real internet use, configure TURN with a public domain/IP. Temporary ICE disconnects no longer end calls immediately; only failed/closed states do.',
-recommendedWorkflowsTitle: 'Recommended Workflows',
-workflowEncryptSelfHtml: '<b>Encrypting for yourself:</b> Use the Wizard card for Encrypt for Myself to preconfigure AES-256-GCM with password mode.',
-workflowShareHtml: '<b>Sending to someone else:</b> Use Secure Share or File Encrypt with RSA-OAEP-3072/4096 and the recipient public key.',
-workflowSignHtml: '<b>Need authenticity:</b> Create a text/file signature in Digital Signatures, then verify it on the receiving side.',
-workflowHealthHtml: '<b>Need a quick risk review:</b> Open Security Center to inspect passkey, 2FA, backups, and legacy records at a glance.',
 fontFaDefaultOption: 'Vazirmatn (Default)',
 fontEnDefaultOption: 'Inter (Default)',
 unlockWithPasskey: 'Unlock with Passkey / Biometric',
@@ -1570,7 +1488,7 @@ noticeShowSenderHint: 'Off (default): a notification says only that an encrypted
 noticeShowPreview: 'Show the message or the kind of media in notifications',
 noticeShowPreviewHint: 'Off (default): a notification carries no content. On: it shows the start of a text, and for media says what it is (sticker, photo, video, voice message, file…). The name and the text are encrypted with a key only this device and your contacts hold; the relay and Google/Apple\'s notification service cannot read them — but anyone who sees your locked screen can.',
 turnCredential: 'TURN Password',
-turnHelpNote: 'TURN username and password are the same as `TURN_USER` and `TURN_PASSWORD` in your `.env` or `docker-compose.env.example`. For users outside the network, Server URL and TURN must be public accessible domains/IPs.',
+turnHelpNote: 'TURN username and password are the `TURN_USER` and `TURN_PASSWORD` in the server\'s `.env`; a relay with `TURN_SECRET` hands the app credentials that expire by itself. For users outside the network, Server URL and TURN must be public accessible domains/IPs.',
 connect: 'Connect',
 reconnect: 'Reconnect',
 discoverLocal: 'Discover Local',
@@ -5149,7 +5067,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.21.6-chat-v48';
+const reloadKey = 'poorija-sw-reload-2.21.7-chat-v49';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5162,7 +5080,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.21.6-chat-v48', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.21.7-chat-v49', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -9293,6 +9211,22 @@ return;
 if (newPass !== confirmPass) {
 showNotification(state.language === 'fa' ? 'رمز عبور و تکرار آن یکسان نیستند' : 'Passwords do not match', 'error');
 return;
+}
+/* Three answers are not the old password, so nothing stored under it may be
+   opened: this way always ends in a new, empty vault. A page that is only locked
+   still holds the old vault's key (see lockApp), and writeMasterPasswordRecord
+   would take that for a change of password and keep everything. So the key is
+   dropped first, and the page started again: what it holds in memory must be
+   neither shown nor written into the new vault. The ordinary lock screen then
+   asks for the new password, and for the second step where one is set. */
+if (state.activeProfile) {
+  abandonOpenedProfile();
+  await window.PoorijaVault.createVault(newPass);
+  state.masterPassword = newPass;
+  try { await refreshStoredPasskeyUnlockSecret(); } catch (error) { console.warn('[Vault] quick unlock was not renewed:', error); }
+  state.masterPassword = null;
+  window.location.reload();
+  return;
 }
 await writeMasterPasswordRecord(newPass);
 state.masterPassword = newPass;

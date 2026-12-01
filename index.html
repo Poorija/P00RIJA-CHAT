@@ -20,7 +20,7 @@
 <meta name="color-scheme" content="dark">
 <style>html,body{background:#0f172a}</style>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<script src="js/boot-shell.js?v=2.21.6-chat-v48"></script>
+<script src="js/boot-shell.js?v=2.21.7-chat-v49"></script>
 <title>P00RIJÃ Chat | End-to-End Encrypted Messenger</title>
 <meta name="description" content="P00RIJÃ Chat - end-to-end encrypted messaging, calls and file transfer, on your own relay">
 <meta name="theme-color" content="#0f172a">
@@ -83,11 +83,11 @@ font-display: swap;
 <script defer src="vendor/otpauth/otpauth.umd.min.js"></script>
 <script defer src="vendor/hash-wasm/argon2.umd.min.js"></script>
 <script defer src="vendor/jszip/jszip.min.js"></script>
-<link rel="stylesheet" href="vendor/tailwind/tailwind.generated.css?v=2.21.6-chat-v48">
-<link rel="stylesheet" href="css/styles.css?v=2.21.6-chat-v48">
-<link rel="stylesheet" href="css/messenger.css?v=2.21.6-chat-v48">
-<link rel="stylesheet" href="css/chat-ui.css?v=2.21.6-chat-v48">
-<script src="js/boot-fonts.js?v=2.21.6-chat-v48"></script>
+<link rel="stylesheet" href="vendor/tailwind/tailwind.generated.css?v=2.21.7-chat-v49">
+<link rel="stylesheet" href="css/styles.css?v=2.21.7-chat-v49">
+<link rel="stylesheet" href="css/messenger.css?v=2.21.7-chat-v49">
+<link rel="stylesheet" href="css/chat-ui.css?v=2.21.7-chat-v49">
+<script src="js/boot-fonts.js?v=2.21.7-chat-v49"></script>
 </head>
 <body class="bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-gray-100 transition-colors duration-300  overflow-hidden">
 <nav id="mobileTabBar" class="mobile-tab-bar" aria-label="Mobile quick tabs"></nav>
@@ -258,7 +258,7 @@ class="input-with-leading-tools w-full px-4 py-3 pr-12 rounded-xl bg-slate-900 b
 </div>
 <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-5">
 <p class="text-sm text-gray-300 mb-2 font-bold" data-i18n="securityQuestions">Security Questions (For Recovery)</p>
-<p class="text-xs text-gray-400 mb-4" data-i18n="securityQuestionsDesc">Please select and answer 3 questions. These will be the only way to recover your password if forgotten.</p>
+<p class="text-xs text-gray-400 mb-4" data-i18n="securityQuestionsDesc">Please select and answer 3 questions. If you forget your password, these answers let you set a new one, and the app then starts empty: what was stored under the old password is not recovered.</p>
 <div class="space-y-3">
 <div>
 <select id="secQ1" data-on-change="a10" class="w-full px-3 py-2 text-sm rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none mb-1"></select>
@@ -357,7 +357,7 @@ class="hidden w-full py-3 mt-3 bg-slate-800 border border-slate-700 hover:border
 </div>
 <!-- Password Reset Section -->
 <div id="resetSection" class="hidden">
-<p class="text-gray-300 mb-4 text-sm font-bold" data-i18n="answerSecQuestions">پاسخ سوالات امنیتی خود را برای بازیابی رمز عبور وارد کنید</p>
+<p class="text-gray-300 mb-4 text-sm font-bold" data-i18n="answerSecQuestions">برای گذاشتن رمز تازه به سوالات امنیتی پاسخ دهید. برنامه از نو و خالی شروع می‌شود: آنچه زیر رمز قبلی ذخیره شده برنمی‌گردد.</p>
 <div class="space-y-3 mb-4 text-right">
 <div>
 <p id="resetQ1Text" class="text-xs text-gray-400 mb-1"></p>
@@ -1071,7 +1071,7 @@ FA / EN
 <input id="chatTurnUsername" type="text" data-i18n-placeholder="turnUsername" placeholder="نام کاربری TURN">
 <input id="chatTurnCredential" type="password" data-i18n-placeholder="turnCredential" placeholder="رمز TURN">
 </div>
-<p class="chat-help-note" data-i18n="turnHelpNote">نام کاربری و رمز TURN همان `TURN_USER` و `TURN_PASSWORD` داخل فایل `.env` یا `docker-compose.env.example` هستند. برای کاربران بیرون از شبکه، Server URL و TURN باید دامنه/IP قابل دسترس عمومی باشند.</p>
+<p class="chat-help-note" data-i18n="turnHelpNote">نام کاربری و رمز TURN همان `TURN_USER` و `TURN_PASSWORD` در فایل `.env` سرور است؛ رله‌ای که `TURN_SECRET` دارد خودش اعتبارنامهٔ منقضی‌شونده به برنامه می‌دهد. برای کاربران بیرون از شبکه، Server URL و TURN باید دامنه/IP قابل دسترس عمومی باشند.</p>
 <div class="chat-settings-action-grid">
 <button id="chatConnectBtn" type="button" class="chat-soft-btn" data-i18n="connect">اتصال</button>
 <button id="chatReconnectBtn" type="button" class="chat-soft-btn" data-i18n="reconnect">اتصال مجدد</button>
@@ -2438,7 +2438,7 @@ FA / EN
 <label class="toggle-label block overflow-hidden h-6 rounded-full bg-slate-700 cursor-pointer transition-colors duration-300"></label>
 </div>
 </div>
-<p class="mt-2 text-xs text-gray-500 dark:text-gray-400 leading-relaxed" data-i18n="pushBackgroundDesc">برای رسیدن اعلان وقتی برنامه بسته است، سرویس پوشِ مرورگر شما وارد مسیر می‌شود و رله یک نشانی برای دستگاهتان نگه می‌دارد. متن پیام، نام فرستنده و هیچ محتوایی فرستاده نمی‌شود و رمزنگاری سرتاسری دست‌نخورده می‌ماند.</p>
+<p class="mt-2 text-xs text-gray-500 dark:text-gray-400 leading-relaxed" data-i18n="pushBackgroundDesc">برای رسیدن اعلان وقتی برنامه بسته است، سرویس پوشِ مرورگر شما وارد مسیر می‌شود و رله یک نشانی برای دستگاهتان نگه می‌دارد. متن پیام و نام فرستنده فرستاده نمی‌شود، مگر سوییچ‌های «محتوای اعلان» را روشن کنید که آن‌ها را رمزشده می‌فرستند؛ رمزنگاری سرتاسری دست‌نخورده می‌ماند.</p>
 <div id="pushTtlRow" class="mt-4 flex items-center justify-between gap-4 transition-opacity">
 <span class="text-sm min-w-0" data-i18n="pushTtl">پاک‌سازی خودکار اشتراک پس از</span>
 <select id="pushTtlSelect" data-on-change="a82" class="bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 text-sm shrink-0">
@@ -2618,102 +2618,10 @@ FA / EN
 <div id="helpCategories" class="poorija-help-cats"></div>
 <div id="helpResults" class="poorija-help-list"></div>
 </div>
-<details class="poorija-help-legacy mt-8">
-<summary data-i18n="helpOlderNotes">یادداشت‌های قدیمی‌تر و جزئیات نسخه</summary>
-<div class="space-y-6">
-<!-- Encryption Guide -->
-<div class="border-r-4 border-brand-500 pr-4">
-<h3 class="text-xl font-bold mb-2" data-i18n="howToEncrypt">نحوه رمزنگاری فایل</h3>
-<ol class="list-decimal list-inside space-y-2 text-gray-600 dark:text-gray-400">
-<li data-i18n="encStep1">به تب "رمزنگاری" بروید</li>
-<li data-i18n="encStep2">فایل مورد نظر را انتخاب کنید (بدون محدودیت حجم)</li>
-<li data-i18n="encStep3">الگوریتم رمزنگاری را انتخاب کنید (AES-256-GCM توصیه می‌شود)</li>
-<li data-i18n="encStep4">روش کلید را مشخص کنید (رمز عبور یا کلید عمومی)</li>
-<li data-i18n="encStep5">دکمه شروع را بزنید و منتظر تکمیل عملیات بمانید</li>
-<li data-i18n="encStep6">فایل .poorija را دانلود کنید</li>
-</ol>
-</div>
-<!-- Decryption Guide -->
-<div class="border-r-4 border-green-500 pr-4">
-<h3 class="text-xl font-bold mb-2" data-i18n="howToDecrypt">نحوه رمزگشایی</h3>
-<ol class="list-decimal list-inside space-y-2 text-gray-600 dark:text-gray-400">
-<li data-i18n="decStep1">به تب "رمزگشایی" بروید</li>
-<li data-i18n="decStep2">فایل .poorija را انتخاب کنید</li>
-<li data-i18n="decStep3">رمز عبور یا کلید خصوصی مربوطه را وارد کنید</li>
-<li data-i18n="decStep4">فایل اصلی بازیابی می‌شود</li>
-</ol>
-</div>
-<!-- Version 2.99 Highlights -->
-<div class="border-r-4 border-purple-500 pr-4 mt-6">
-<h3 class="text-xl font-bold mb-2" data-i18n="recentUpdatesTitle">قابلیت‌های جدید نسخه 2.99</h3>
-<ul class="list-disc list-inside space-y-2 text-gray-600 dark:text-gray-400">
-<li data-i18n-html="updatePasskeyHtml"><b>Passkey / Biometric Unlock:</b> باز کردن سریع برنامه با WebAuthn و passkey روی دستگاه‌های پشتیبانی‌شده.</li>
-<li data-i18n-html="updateSecureShareHtml"><b>Secure Share:</b> ساخت لینک یا باندل امن برای متن، یادداشت، فایل کوچک و کلید عمومی با انقضا و محدودیت مشاهده.</li>
-<li data-i18n-html="updateSignaturesHtml"><b>Digital Signatures:</b> امضا و راستی‌آزمایی متن و فایل با ECDSA و RSA-PSS.</li>
-<li data-i18n-html="updateSecurityCenterHtml"><b>Security Center:</b> پایش سلامت امنیتی برای passkey، 2FA، بکاپ، رمزهای ضعیف و کلیدهای legacy.</li>
-<li data-i18n-html="updateWizardHtml"><b>Smart Wizard & Secure Notes:</b> سناریوهای آماده برای کارهای رایج به‌همراه یادداشت‌های امن قابل اشتراک.</li>
-<li data-i18n-html="updateSecureChatHtml"><b>Secure Chat:</b> چت امن با طراحی موبایل‌محور، رله رمزنگاری‌شده، TURN، Web Push، پیام صوتی، پیام زمان‌دار، تیک‌ها و تماس صوتی/تصویری.</li>
-<li data-i18n-html="updateDesktopHtml"><b>PWA:</b> نصب‌پذیری وب، service worker و داشبورد واکنش‌گرا.</li>
-</ul>
-</div>
-<!-- Secure Chat Guide -->
-<div class="border-r-4 border-cyan-500 pr-4">
-<h3 class="text-xl font-bold mb-2" data-i18n="secureChatGuideTitle">راهنمای چت امن</h3>
-<ul class="list-disc list-inside space-y-2 text-gray-600 dark:text-gray-400">
-<li data-i18n-html="chatGuideConnectHtml"><b>اتصال:</b> Server URL همان دامنه HTTPS برنامه است. اگر Docker با profile TURN اجرا شده باشد، برنامه TURN URL/User/Password را از `/turn-config` می‌گیرد.</li>
-<li data-i18n-html="chatGuideSessionHtml"><b>ارسال پیام:</b> هنگام اولین ارسال، برنامه سشن RSA -> AES-GCM را خودکار می‌سازد؛ دیگر لازم نیست کاربر جداگانه دکمه کلید را بزند.</li>
-<li data-i18n-html="chatGuideOfflineHtml"><b>آفلاین:</b> رله فقط payload رمزنگاری‌شده و اعلان عمومی Push را نگه می‌دارد؛ متن پیام روی سرور قابل خواندن نیست.</li>
-<li data-i18n-html="chatGuideCallsHtml"><b>تماس‌ها:</b> برای اینترنت واقعی TURN را با دامنه/IP عمومی تنظیم کنید. قطع لحظه‌ای ICE فوراً تماس را نمی‌بندد و فقط در حالت failed/closed پایان می‌دهد.</li>
-</ul>
-</div>
-<!-- Recommended Workflows -->
-<div class="border-r-4 border-amber-500 pr-4">
-<h3 class="text-xl font-bold mb-2" data-i18n="recommendedWorkflowsTitle">گردش‌کارهای پیشنهادی</h3>
-<ul class="list-disc list-inside space-y-2 text-gray-600 dark:text-gray-400">
-<li data-i18n-html="workflowEncryptSelfHtml"><b>برای خودم رمزنگاری می‌کنم:</b> از Wizard گزینه Encrypt for Myself را بزنید تا AES-256-GCM و password mode آماده شود.</li>
-<li data-i18n-html="workflowShareHtml"><b>برای شخص دیگر می‌فرستم:</b> از Secure Share یا File Encrypt با RSA-OAEP-3072/4096 و کلید عمومی گیرنده استفاده کنید.</li>
-<li data-i18n-html="workflowSignHtml"><b>اصالت محتوا مهم است:</b> در تب Digital Signatures امضای متن/فایل بسازید و سمت گیرنده verify کنید.</li>
-<li data-i18n-html="workflowHealthHtml"><b>می‌خواهم ریسک‌ها را ببینم:</b> تب Security Center را باز کنید تا وضعیت passkey، 2FA، بکاپ و legacy records را یک‌جا ببینید.</li>
-</ul>
-</div>
-<!-- Algorithms -->
-<div class="border-r-4 border-blue-500 pr-4">
-<h3 class="text-xl font-bold mb-2" data-i18n="algorithmsTitle">الگوریتم‌های رمزنگاری</h3>
-<div class="grid md:grid-cols-2 gap-4 mt-4">
-<div class="p-4 bg-gray-50 dark:bg-slate-800 rounded-lg">
-<h4 class="font-bold text-brand-600">AES-256-GCM</h4>
-<p class="text-sm text-gray-600 dark:text-gray-400" data-i18n="aesDesc">انتخاب اصلی برای رمزنگاری authenticated در وب کلاینت‌ساید.</p>
-</div>
-<div class="p-4 bg-gray-50 dark:bg-slate-800 rounded-lg">
-<h4 class="font-bold text-brand-600">AES-256-CTR</h4>
-<p class="text-sm text-gray-600 dark:text-gray-400" data-i18n="chachaDesc">حالت استریم استاندارد Web Crypto برای سناریوهای خاص و داده‌های پیوسته.</p>
-</div>
-<div class="p-4 bg-gray-50 dark:bg-slate-800 rounded-lg">
-<h4 class="font-bold text-brand-600">RSA-OAEP-3072 + AES-256-GCM</h4>
-<p class="text-sm text-gray-600 dark:text-gray-400" data-i18n="rsaDesc">رمزنگاری نامتقارن با سازگاری بالا</p>
-</div>
-<div class="p-4 bg-gray-50 dark:bg-slate-800 rounded-lg">
-<h4 class="font-bold text-brand-600">RSA-OAEP-4096 + AES-256-GCM</h4>
-<p class="text-sm text-gray-600 dark:text-gray-400" data-i18n="eccDesc">نسخه ۴۰۹۶ بیتی برای زمانی که امنیت بالاتر از هزینه‌ی پردازش مهم‌تر است.</p>
-</div>
-</div>
-</div>
-<!-- Security Tips -->
-<div class="border-r-4 border-purple-500 pr-4">
-<h3 class="text-xl font-bold mb-2" data-i18n="securityTips">نکات امنیتی</h3>
-<ul class="list-disc list-inside space-y-2 text-gray-600 dark:text-gray-400">
-<li class="text-red-500 font-bold" data-i18n="tip1">پروتکل امنیتی: در صورت 3 بار وارد کردن اشتباه پاسخ سوالات امنیتی، تمامی داده‌های شما پاک خواهد شد.</li>
-<li data-i18n="tip2">از رمز عبور قوی با حداقل ۱۲ کاراکتر استفاده کنید</li>
-<li data-i18n="tip3">کلیدهای خصوصی را در جای امن نگهداری کنید</li>
-<li data-i18n="tip4">تایید دو مرحله‌ای را برای امنیت بیشتر فعال کنید</li>
-</ul>
-</div>
-</div>
 </div>
 </div>
 </div>
 <!-- About Me Tab -->
-</details>
 <div id="content-about" class="tab-content hidden animate-fade-in">
 <div class="max-w-4xl mx-auto space-y-6">
 <div class="glass rounded-2xl p-8 text-center about-card" id="aboutCard">
@@ -2936,75 +2844,75 @@ class="input-with-leading-icon w-full px-4 py-2 rounded-lg bg-slate-700 border b
 </div>
 </div>
 </div>
-<script defer src="vendor/peerjs/peerjs.min.js?v=2.21.6-chat-v48"></script>
+<script defer src="vendor/peerjs/peerjs.min.js?v=2.21.7-chat-v49"></script>
 <!-- ML-KEM-768 (FIPS 203), for the second secret of the key exchange. Checked
      against OpenSSL by tools/check-mlkem.cjs. -->
-<script defer src="vendor/mlkem/mlkem.bundle.min.js?v=2.21.6-chat-v48"></script>
-<script defer src="vendor/sileo/sileo.bundle.min.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/crypto-core.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/vault-profiles.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/screen-guard.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/stego.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/qr-kit.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/tools-extra.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/local-link.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/local-mesh.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/local-room.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/crypto-config.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/dialogs.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/desktop-bridge.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/metadata.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/voice-changer.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/help-content.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/relay-hints.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/image-formats.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/update-check.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/app.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/inline-actions.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/advanced-crypto.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/backup.js?v=2.21.6-chat-v48"></script>
+<script defer src="vendor/mlkem/mlkem.bundle.min.js?v=2.21.7-chat-v49"></script>
+<script defer src="vendor/sileo/sileo.bundle.min.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/crypto-core.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/vault-profiles.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/screen-guard.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/stego.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/qr-kit.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/tools-extra.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/local-link.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/local-mesh.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/local-room.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/crypto-config.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/dialogs.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/desktop-bridge.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/metadata.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/voice-changer.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/help-content.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/relay-hints.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/image-formats.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/update-check.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/app.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/inline-actions.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/advanced-crypto.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/backup.js?v=2.21.7-chat-v49"></script>
 <!-- Secure Chat: one file split into ordered parts. `defer` keeps them in
      document order, which is the order they depend on. See js/chat/README.md. -->
 <!-- Binding of session payloads (roadmap 1.1): an ES module, run before the chat's deferred scripts because module and defer scripts execute in document order. -->
-<script type="module" src="js/crypto/aad-bridge.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/crypto/identity-bridge.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/crypto/ratchet-bridge.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/crypto/kt-bridge.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/crypto/sender-keys-bridge.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/crypto/sframe-bridge.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/01-constants.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/02-media-vault.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/03-call-screen.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/04-call-layout.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/05-structured-messages.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/06-groups.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/07-conversation-lock.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/08-global-search.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/09-the-emoji-key.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/10-selection.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/11-group-permissions.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/12-group-call-mesh.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/13-group-call-stage.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/14-group-call-roster.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/15-group-call-render.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/16-group-call-signalling.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/17-file-manager.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/18-file-manager-2.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/19-forward-secrecy.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/20-call-rows.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/21-chat-list-filters.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/22-drafts.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/23-export-import.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/24-settings-panels.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/25-call-log.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/26-contacts.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/27-message-render.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/28-offline-envelopes.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/29-file-transfer.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/30-file-transfer-2.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/31-file-transfer-3.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/32-file-transfer-4.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/33-rail-header.js?v=2.21.6-chat-v48"></script>
+<script type="module" src="js/crypto/aad-bridge.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/crypto/identity-bridge.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/crypto/ratchet-bridge.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/crypto/kt-bridge.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/crypto/sender-keys-bridge.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/crypto/sframe-bridge.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/01-constants.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/02-media-vault.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/03-call-screen.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/04-call-layout.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/05-structured-messages.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/06-groups.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/07-conversation-lock.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/08-global-search.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/09-the-emoji-key.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/10-selection.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/11-group-permissions.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/12-group-call-mesh.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/13-group-call-stage.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/14-group-call-roster.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/15-group-call-render.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/16-group-call-signalling.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/17-file-manager.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/18-file-manager-2.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/19-forward-secrecy.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/20-call-rows.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/21-chat-list-filters.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/22-drafts.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/23-export-import.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/24-settings-panels.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/25-call-log.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/26-contacts.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/27-message-render.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/28-offline-envelopes.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/29-file-transfer.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/30-file-transfer-2.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/31-file-transfer-3.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/32-file-transfer-4.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/33-rail-header.js?v=2.21.7-chat-v49"></script>
 <!-- Carrying a message through a messenger that works but is watched. The
      pieces were always here; what was missing was a way to use them without
      knowing they were here. See js/chat/38-carrier.js. -->
@@ -3049,53 +2957,53 @@ class="input-with-leading-icon w-full px-4 py-2 rounded-lg bg-slate-700 border b
 </section>
 </div>
 </div>
-<script type="module" src="js/chat/34-sheets-profile-clocks.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/35-sheets-profile-clocks-2.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/36-sheets-profile-clocks-3.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/37-chat-tools.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/38-carrier.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/39-relay-call.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/40-route-finder.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/41-member-cards.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/42-path-manager.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/43-relay-link.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/44-device-beacon.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/45-text-format.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/46-saved-messages.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/47-scheduled-send.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/48-key-verify.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/49-message-requests.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/50-live-location.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/51-envelope-privacy.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/52-relay-mirrors.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/53-native-proxy.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/54-link-preview.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/55-gifs-and-keyboard-stickers.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/56-sticker-motion.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/57-sibling-files.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/58-device-roster.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/59-device-link.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/60-call-audio.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/61-relay-directory.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/62-guest-mode.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/63-relay-choice.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/64-photos.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/65-identity-move.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/66-key-transparency.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/67-path-race.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/68-sfu-call.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/69-notice-hints.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/70-thread-view.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/71-history-store.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/72-file-manager.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/73-message-menu.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/74-pack-manager.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/75-conversation-info.js?v=2.21.6-chat-v48"></script>
-<script type="module" src="js/chat/76-sticker-alpha.js?v=2.21.6-chat-v48"></script>
+<script type="module" src="js/chat/34-sheets-profile-clocks.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/35-sheets-profile-clocks-2.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/36-sheets-profile-clocks-3.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/37-chat-tools.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/38-carrier.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/39-relay-call.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/40-route-finder.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/41-member-cards.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/42-path-manager.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/43-relay-link.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/44-device-beacon.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/45-text-format.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/46-saved-messages.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/47-scheduled-send.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/48-key-verify.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/49-message-requests.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/50-live-location.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/51-envelope-privacy.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/52-relay-mirrors.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/53-native-proxy.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/54-link-preview.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/55-gifs-and-keyboard-stickers.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/56-sticker-motion.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/57-sibling-files.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/58-device-roster.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/59-device-link.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/60-call-audio.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/61-relay-directory.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/62-guest-mode.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/63-relay-choice.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/64-photos.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/65-identity-move.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/66-key-transparency.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/67-path-race.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/68-sfu-call.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/69-notice-hints.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/70-thread-view.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/71-history-store.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/72-file-manager.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/73-message-menu.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/74-pack-manager.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/75-conversation-info.js?v=2.21.7-chat-v49"></script>
+<script type="module" src="js/chat/76-sticker-alpha.js?v=2.21.7-chat-v49"></script>
 <!-- Last, and it has to be: it follows two of the chat's functions by replacing
      them on window, and a chat script loaded after it would declare them again. -->
-<script defer src="js/messenger.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/messenger-settings.js?v=2.21.6-chat-v48"></script>
-<script defer src="js/nav-history.js?v=2.21.6-chat-v48"></script>
+<script defer src="js/messenger.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/messenger-settings.js?v=2.21.7-chat-v49"></script>
+<script defer src="js/nav-history.js?v=2.21.7-chat-v49"></script>
 </body>
 </html>

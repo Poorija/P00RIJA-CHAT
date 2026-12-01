@@ -13,9 +13,13 @@ https://YOUR-SERVER:1122/Monitor_Server
 ```
 
 - User name: `admin`, or what `MONITOR_USER` is set to in `.env`.
-- Password: `MONITOR_PASSWORD` from `.env`, at least twelve characters. The relay
-  **refuses to start** without one; there is no built-in default and no recovery.
-  Change it from the dashboard (System) or in `.env` and restart the relay.
+- Password: `MONITOR_PASSWORD` from `.env`, at least twelve characters. The
+  server stack (`config/docker-compose.yaml`) will not start without it, and the
+  relay refuses a shorter one. The ready-made Docker install
+  (`docker/compose.yaml`) leaves it unset: the relay then makes a random one on
+  its first start and shows it once (`docker logs`, and a file only the relay can
+  read). There is no built-in default and no recovery. Change it from the
+  dashboard (System) or in `.env` and restart the relay.
 - Three wrong guesses lock the login for ten minutes. A session lasts while it is
   used.
 
@@ -30,7 +34,7 @@ internet.
 | **Overview** | Connected devices, CPU, memory (of the container, against its limit), disk, queue, transit; live charts for devices, CPU, memory, messages per second, network and disk; why anything was dropped. |
 | **Queues** | The offline mailboxes: one line per recipient (how many, how big, oldest, newest). Open one to see metadata only, delete one item or the whole mailbox, or deliver at once to whoever is connected. The expiry ledger says what was removed, when and why. |
 | **Users** | Connected devices with search by name, id or address; suspend or kick for a time or for good; an allowlist; a broadcast to everyone (online, offline and by push). |
-| **Relays** | Links to other relays: status, role, traffic per link; add or remove one without a restart (kept across restarts in `data/transit-peers.json`). |
+| **Relays** | Links to other relays: status, role, traffic per link; add or remove one without a restart (kept across restarts in `data/transit-peers.json`); partners, the families of other operators ([RELAY-NETWORK.md](RELAY-NETWORK.md#linking-with-other-operators)). |
 | **Traffic** | Totals, the busiest devices, traffic per relay link. |
 | **Machine** | Backups (create, list, download, restore with an automatic safety backup, delete); memory and CPU limits per container, applied live; disk use and cleaning of old images; Docker image updates; a check for a new release and applying it with a safety backup and a one-click rollback. |
 | **Reports** | Live calls (one-to-one and group, with start times); activity across relays; hourly traffic for 48 hours; an event stream; CSV and JSON export. |

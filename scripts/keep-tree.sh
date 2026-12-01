@@ -6,7 +6,7 @@
 # See LICENSE for the full text. Section 13 matters here: run a modified
 # version as a network service and its users are entitled to your source.
 
-# Sourced by the container builds and the Mac build, from the project's root. A
+# Sourced by the container, Mac and Android builds, from the project's root. A
 # build in a container rewrites package-lock.json (its npm is another version),
 # and every build the generated schemas under src-tauri/gen/ (one set per
 # platform); both are put back as they were when the script ends, so the tree

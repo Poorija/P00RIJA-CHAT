@@ -13,7 +13,7 @@ send, receive, encrypt and call. Only what is drawn, and where, is new.
 
 | Part | Takes from | Where |
 |---|---|---|
-| Bottom tab bar: Chats, Calls, Groups, Local, Settings | WhatsApp (five tabs) and Telegram (floating bar) | `js/messenger.js` |
+| Bottom tab bar: Chats, Calls, Groups, Settings; Local joins it if chosen in Appearance | WhatsApp (its tabs) and Telegram (floating bar) | `js/messenger.js` |
 | Large title, search field, filter chips above the list | WhatsApp (chat filters: All, Unread, Favourites, Groups) | `uiHead` in `js/messenger.js`, `css/ui/20-list.css` |
 | A row: avatar, name, last message, time, unread count, pin | Telegram and WhatsApp | `js/chat/24-settings-panels.js`, `css/ui/20-list.css` |
 | Long press or right click on a row for pin, mute, archive, lock, block | Both | `openRowMenu` in `js/messenger.js` |
@@ -21,9 +21,9 @@ send, receive, encrypt and call. Only what is drawn, and where, is new.
 | One tick sent, two delivered, two blue read; a clock while waiting | WhatsApp (their help page describes exactly this) | `css/ui/30-thread.css` |
 | Composer: a plus for attachments, the field, then a microphone that becomes send once there is text | Both | `wireComposer` in `js/messenger.js` |
 | Calls: history and contacts switch, filter chips, group call buttons | WhatsApp | `css/ui/40-calls.css` |
-| Settings: the profile card first (P00RIJA Cryptography's own), then Devices; Notifications, Privacy and Security, Data and Storage, Appearance, Language, Server; Help, About; each row a page with a way back | Telegram's Settings | `js/messenger-settings.js`, `css/ui/50-settings.css`, `css/ui/55-pages.css` |
+| Settings: the profile card first (P00RIJA Cryptography's own), then My devices and Local; Notifications and sounds, Privacy and security, Data and storage, Appearance, Language, Server and connection; Help, About me; Lock the app; a way back from each page | Telegram's Settings | `js/messenger-settings.js`, `css/ui/50-settings.css`, `css/ui/55-pages.css` |
 | Your profile on one page: picture, name, status, your identity, nothing that opens another page to edit | Telegram's profile | the `me` page in `js/messenger-settings.js` |
-| Passcode, auto-lock, biometrics, two-step verification, the password and the emergency erase on one page; the old "shared lock" card is gone | Telegram's Privacy and Security | the `privacy` page |
+| Auto-lock, biometrics, two-step verification, the master password, the recovery questions, the decoy profile password and, set apart, erasing everything on one page; the old "shared lock" card is gone | Telegram's Privacy and Security | the `privacy` page |
 | The bar's selection is a glass lens that slides, stretches and settles with a spring, and can be dragged | iOS 26/27 tab bar | `renderBar`, `placeLens`, `wireLens` in `js/messenger.js`, `css/ui/15-glass.css` |
 | Text size and font reach the messages, the composer and the list | Telegram's Appearance (text size) | `followTextSize` in `js/messenger.js` (the `--ui-text` variable) |
 | From 768px: tabs as a branded rail, the list and the conversation side by side | WhatsApp Desktop, Telegram Desktop | `css/ui/10-shell.css`, `css/ui/59-desktop.css` |

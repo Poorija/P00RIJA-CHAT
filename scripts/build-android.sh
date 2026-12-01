@@ -39,6 +39,13 @@ if [ -z "${NDK_HOME:-}" ] || [ ! -d "$NDK_HOME" ]; then
     exit 1
 fi
 
+# Tauri rewrites the generated schemas under src-tauri/gen/ here too; they are
+# put back, so the tree still matches the commit the packages are named after.
+# After a change of capabilities, the new schemas come from `npx tauri android
+# build` run directly.
+# shellcheck source=scripts/keep-tree.sh
+source scripts/keep-tree.sh
+
 if [ ! -d src-tauri/gen/android ]; then
     log "Generating the Android project"
     npx tauri android init || exit 1

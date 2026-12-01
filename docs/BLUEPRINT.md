@@ -1,10 +1,31 @@
 # P00RIJA Chat — Project Blueprint
 
 > **Document type:** complete project reference (product requirements, architecture, protocol, data model, interface, operations, history, open work) — written to be read cold by a human or by any AI model that has never seen the repository.
-> **Describes:** P00RIJA Chat **2.3.0**, build tag **`chat-v6`** (git `b0e118d`, 2026-11-14).
-> **Repository:** `P00RIJA-CHAT/` (its own git repository, branch `main`, 20 commits, not pushed to any remote).
+> **Describes:** a snapshot of P00RIJA Chat **2.3.0**, build tag `chat-v6` (git `b0e118d`, 2026-11-14), **partly brought up to 2.21.6** (build `chat-v48`) on 2026-12-01. Read [what changed since 2.3.0](#0-what-changed-since-230) first; where a section and that table or the code disagree, the code wins.
+> **Repository:** `P00RIJA-CHAT/` (its own git repository, branch `main`; a public copy is exported to GitHub).
 > **License:** GNU AGPL-3.0-only.
 > **Language of this file:** English. User-visible strings quoted from the interface are shown in Persian (fa) where that is the original, with the English counterpart.
+
+---
+
+## 0. What changed since 2.3.0
+
+The sections below were written for 2.3.0. Line counts, commit counts, suite counts and much of the interface detail in §13–§18 are of then. The main differences, checked against the code on 2026-12-01 (release by release: `RELEASE-NOTES.md`):
+
+| Area | Now | Since | Where to read |
+|---|---|---|---|
+| Identity | Ed25519 signs and X25519 agrees (identity v4); an RSA account moves by a continuation and the old key is believed for 90 days | 2.7 | `docs/PROTOCOL.md` |
+| Message keys | a key per message (Double Ratchet, X25519, with an ML-KEM-768 step); payloads bound to session, sender, recipient, kind and number | 2.6–2.9 | `docs/PROTOCOL.md` |
+| Key transparency | an append-only log of keys on every relay, checked by the app | 2.10 | `docs/PROTOCOL.md` |
+| Groups | a group text is sealed once under the sender's chain (Sender Keys), delivered inside each pairwise session | 2.11 | `docs/PROTOCOL.md` |
+| Group calls | mesh up to four people; five or more through the relay's SFU with SFrame | 2.11 | `docs/PROTOCOL.md` |
+| Interop with P00RIJA Cryptography | no longer kept; `interop` is declared not runnable | 2.7 | `tests/regression.mjs` |
+| Relay code | ordered parts in `scripts/server/`, joined by `scripts/server-main.js`; state in SQLite (`state.db`) | 2.10–2.11 | `INSTALL-LINUX-SERVER.md` |
+| Web app | the 76 chat parts are ES modules; the server image serves a built, minified web root; no inline script or handler | 2.12–2.20 | `js/chat/README.md` |
+| Native apps | `src-tauri/`: macOS, Windows, Linux and Android packages, and the iOS Xcode project; not signed for distribution | 2.14 on | `README.md` |
+| Moving relay | somebody who changes relay says so, signed; mail parked on the old one is sent on | 2.21 | `docs/PROTOCOL.md` |
+| Interface | long histories, one file manager page, a conversation page, message and sticker management, page widths on wide windows | 2.21 | `RELEASE-NOTES.md` |
+| Notifications | optional sender name and message text on the notification, off by default | 2.17 | `INSTALL.md` |
 
 ---
 
@@ -26,6 +47,7 @@ Conventions used below: `code` is a file, identifier, command, header or storage
 
 ## Table of contents
 
+0. [What changed since 2.3.0](#0-what-changed-since-230)
 1. [What it is](#1-what-it-is)
 2. [Rules of the house](#2-rules-of-the-house)
 3. [History](#3-history)
@@ -69,11 +91,11 @@ Conventions used below: `code` is a file, identifier, command, header or storage
 
 **P00RIJA Chat is an end-to-end encrypted messenger** — one-to-one chat, groups, voice and video calls (one-to-one and group), file and media transfer, stickers, and chat on the same Wi-Fi with no server at all — delivered as a **web app that installs to the home screen** (PWA), plus a **relay server the operator runs**. There is no phone number, no account with any company, no cloud. The relay moves sealed envelopes and holds the ones for people who are away; it cannot read any of them.
 
-It is **independent** of its parent project, *P00RIJA Cryptography* (an encryption-tool suite of which this was the “Secure Chat” tab). It has its own repository, port (**1122**), containers (`P00RIJA-Chat_*`), compose project (`p00rija-chat`), settings directory (`~/.config/p00rija-chat/`), release numbering and icon. The two apps can still talk to each other through one relay (`tests/e2e/interop.mjs`); between them the key exchange falls back to the classical one, because the parent has no post-quantum half.
+It is **independent** of its parent project, *P00RIJA Cryptography* (an encryption-tool suite of which this was the “Secure Chat” tab). It has its own repository, port (**1122**), containers (`P00RIJA-Chat_*`), compose project (`p00rija-chat`), settings directory (`~/.config/p00rija-chat/`), release numbering and icon. Since 2.7 no wire compatibility with the parent is kept.
 
 **Audience.** People who want a messenger whose server operator (a friend, themselves) cannot read anything and cannot be forced to; Persian speakers first (right-to-left is first-class), English second.
 
-**Platforms.** Any current browser; installed as a PWA on iOS (Safari, “Add to Home Screen”), Android (Chrome/Edge/Samsung), macOS/Windows/Linux (Chrome/Edge install). **Native shells (Tauri desktop, Android, iOS) are not built** — the repository contains scripts for them inherited from the parent, but no shell project; see §28.
+**Platforms.** Any current browser; installed as a PWA on iOS (Safari, “Add to Home Screen”), Android (Chrome/Edge/Samsung), macOS/Windows/Linux (Chrome/Edge install). Native desktop (macOS, Windows, Linux) and Android apps are built from `src-tauri/` by `build-native.sh`; for iOS it produces the Xcode project to sign yourself. They are not signed for distribution (§28).
 
 **Interface language.** Persian and English, switchable at runtime; the page `dir` follows the language. Light and dark themes (plus automatic), Persian-first typography (Vazirmatn) with a font picker.
 
@@ -82,11 +104,11 @@ It is **independent** of its parent project, *P00RIJA Cryptography* (an encrypti
 | Area | Capabilities |
 |---|---|
 | **Chats** | Text with replies, edits, reactions, forwarding, pins, in-conversation search and global search, inline formatting (`*bold*`, `_italic_`, `~strike~`, `` `code` ``, `\|\|spoiler\|\|`), link previews (opt-in, relay-fetched), drafts per conversation, scheduled messages, self-destructing messages (timers 10 s … 10 h), hidden messages, view-once media, polls, stickers (Telegram import, local packs, animated) and GIFs, voice messages (waveform, preview, optional voice effect), photos/videos/files of any size, location once or live, contact cards, **Saved messages** (notes to yourself), per-conversation lock (PIN), mute/pin/archive/block, message requests from strangers. |
-| **Calls** | One-to-one voice and video, group voice/video (mesh), screen sharing, reactions and raised hands in group calls, noise suppression, camera flip, speaker, call log with sections (all/incoming/outgoing/missed), verification emoji shown on both screens, adaptive path (direct → TURN). |
-| **Groups** | Roster with roles (owner/admin/member) and per-member permissions, mentions, invite codes, avatar/description, group calls, “Requests” inbox for groups put on you by strangers. Messages are sent to each member separately (no shared group key). |
+| **Calls** | One-to-one voice and video, group voice/video (mesh, or the SFU for five or more), screen sharing, reactions and raised hands in group calls, noise suppression, camera flip, speaker, call log with sections (all/incoming/outgoing/missed), verification emoji shown on both screens, adaptive path (direct → TURN). |
+| **Groups** | Roster with roles (owner/admin/member) and per-member permissions, mentions, invite codes, avatar/description, group calls, “Requests” inbox for groups put on you by strangers. Messages are delivered to each member separately; a text is sealed once under the sender’s group chain (Sender Keys). |
 | **Local** | Chat and calls with people on the same Wi-Fi, no server: pairing by QR or clipboard, rooms up to 16 people. |
 | **Multi-device** | A primary device and linked devices on one identity: signed device roster, link by QR, sibling sync of history and files, revocation. |
-| **Privacy** | Master-password vault, decoy (duress) profile, emergency erase password, auto-lock, screen guard, biometric/passkey unlock, TOTP two-step, safety numbers (emoji + QR), key-change blocking for verified contacts, metadata stripping on files, sealed-sender envelopes, envelope padding. |
+| **Privacy** | Master-password vault, decoy (duress) profile, erase-everything, auto-lock, screen guard, biometric/passkey unlock, TOTP two-step, safety numbers (emoji + QR), key-change blocking for verified contacts, metadata stripping on files, sealed-sender envelopes, envelope padding. |
 | **Operator** | Dashboard (`/Monitor_Server`), Telegram bot (status, alerts, commands), central panel for a fleet, installer endpoint, backups, updates, TURN, transit links between relays, mirrors and front doors for blocked networks, guest relays. |
 
 ### 1.2 What it is not
@@ -186,7 +208,8 @@ P00RIJA-CHAT/
 │   ├── BLUEPRINT.md            This document
 │   └── screenshots/            9 PNGs used by the README (phone/desktop, light/dark, fa/en)
 ├── js/
-│   ├── chat/NN-*.js            The messenger: 63 ordered classic scripts (Appendix A)
+│   ├── chat/NN-*.js            The messenger: 76 ordered ES modules (Appendix A)
+│   ├── crypto/                 Protocol modules (identity, binding, ratchet, key log, Sender Keys, SFrame)
 │   ├── messenger.js            The shell (tabs, heads, menus, composer, appearance mirror, text-size follow); loaded after the chat
 │   ├── messenger-settings.js   Settings as pages that are views over existing controls
 │   ├── app.js                  Vault, lock, settings, i18n, theme, PWA, push, version (10,029 lines)
@@ -216,12 +239,14 @@ P00RIJA-CHAT/
 │   ├── messenger.css           Hides the old controls the chat still holds by id
 │   └── monitor-client.css
 ├── scripts/
-│   ├── server.js               THE RELAY (13,533 lines): signalling, mailboxes, push, monitor, transit, Telegram
+│   ├── server.js, server/      THE RELAY: ordered parts joined by server-main.js (signalling, mailboxes, push, monitor, transit, Telegram)
+│   ├── sfu.js                  Media forwarder of larger group calls
 │   ├── lib/*.js                19 relay modules (identity, peers, transit, guests, partners, alerts, Telegram, updates…)
 │   ├── deploy.sh               Deploy to one/all servers, `--check`, `--prebuilt`, `--dry-run`
 │   ├── setup*.sh, docker-install.sh, quick-install.sh, update-server.sh, apply-update.sh, sync-to-server.sh, server-backup.sh, cert-renewer.sh, link-relays.sh, panel.sh, prepare-relay-host.sh
-│   ├── build-*.sh, native-build-wizard.sh, release-all.sh, …   Inherited native/packaging scripts (no native shell project present)
+│   ├── build-*.sh, native-build-wizard.sh, release-all.sh, …   Native builds and packaging (with ../build-native.sh)
 │   └── dev-static.js           Static dev server
+├── src-tauri/                  The native shells (Tauri 2)
 ├── standalone-relay/           A relay with no app (role `relay`): server.js (34 lines), Dockerfile, compose, setup.sh
 ├── config/                     nginx.conf, docker-compose.yaml, Dockerfiles, coturn/cert settings, relay-defaults.json, relay-overrides.json
 ├── docker/                     compose.yaml + Docker Hub README
@@ -257,6 +282,7 @@ P00RIJA-CHAT/
         │                │     ports 11220 signalling+HTTP · 11221 presence · 11222 bootstrap        │
         │                │     state in data/ (mailboxes, push, identity, transit peers, …)          │
         │  UDP/TCP       │  coturn container: TURN 11478 (udp/tcp), 11349 (tls), relay range 40000-40500 │
+                         │  sfu container: media of group calls of five or more (nginx /sfu)         │
         └───────────────►│  cert-renewer container: Let's Encrypt / self-signed / existing           │
    WebRTC media/data     └────────────────────────────────────────────────────────────────────────────┘
    (direct when possible,                        ▲ transit links (sealed to the other relay's key)
@@ -264,8 +290,8 @@ P00RIJA-CHAT/
                                          other relays (role `app` or `relay`)
 ```
 
-* **Client** — a static web app. All cryptography is in the browser (WebCrypto, plus vendored ML-KEM-768, Argon2id WASM, noble-style XChaCha20-Poly1305 in `crypto-core.js`). The page is a single HTML document with one global script scope (§29).
-* **Relay** — one Node process (`scripts/server.js`) that is at once: WebSocket signalling and presence, offline mailbox store, push (Web Push/VAPID and UnifiedPush), TURN credential issuer, link-preview fetcher, Telegram sticker proxy, operator dashboard (`/Monitor_Server`), transit link to other relays, directory/identity authority checker, Telegram alert bot, bootstrap installer, update stager.
+* **Client** — a static web app. All cryptography is in the browser (WebCrypto, plus vendored ML-KEM-768, Argon2id WASM, noble-style XChaCha20-Poly1305 in `crypto-core.js`). The page is a single HTML document whose scripts behave as one global scope (§29).
+* **Relay** — one Node process (`scripts/server.js`, the parts in `scripts/server/`) that is at once: WebSocket signalling and presence, offline mailbox store, push (Web Push/VAPID and UnifiedPush), TURN credential issuer, link-preview fetcher, Telegram sticker proxy, operator dashboard (`/Monitor_Server`), transit link to other relays, directory/identity authority checker, Telegram alert bot, bootstrap installer, update stager.
 * **nginx** — TLS terminator and static server in front of the relay; its CSP is generated and includes the mirror origins (`CHAT_MIRROR_ORIGINS`).
 * **coturn** — TURN server so a call can cross a network that blocks direct paths. Credentials are short-lived (HMAC with `TURN_SECRET`).
 * **cert-renewer** — keeps `certs/` (one folder read in place by nginx, coturn and the relay).
@@ -284,7 +310,7 @@ P00RIJA-CHAT/
 ### 5.3 Frontend layering (why the code is shaped this way)
 
 1. **Legacy frame** — `index.html` still contains the markup of the app the chat was cut from (hidden tabs, settings panes, ~700 ids). Code in `js/chat/` finds many controls **by id**, so hidden controls **stay in the page**; the interface layer hides them with CSS and, in Settings, *moves* the live nodes into new pages (never copies, never deletes).
-2. **Chat engine** — `js/chat/01…63` plus `js/app.js`: state (`chatState`), crypto, transport, rendering, features.
+2. **Chat engine** — `js/chat/01…76` and `js/crypto/` plus `js/app.js`: state (`chatState`), crypto, transport, rendering, features.
 3. **Interface layer** — `css/ui/*.css` → `css/chat-ui.css` (one cascade layer, every declaration `!important`, beating the 28,000-line legacy stylesheet whatever the specificity) and `js/messenger.js` + `js/messenger-settings.js` (the shell: tab bar, list heads, menus, composer behaviour, Settings pages).
 4. **Mirrors of state** — small observers translate engine state into CSS-readable form: `followTextSize` (`--ui-text`, `--fs`), `followRanges` (`--fill-pct`), `followAppearance` (`--ap-*`), keyboard measurement from `js/app.js` (`--app-keyboard-inset`, `keyboard-open`).
 
@@ -294,10 +320,10 @@ P00RIJA-CHAT/
 
 | Layer | What | Notes |
 |---|---|---|
-| Language | JavaScript (classic scripts, no bundler for the app), Node 20+ for the relay and tools | The app loads ~100 `<script defer>` tags in order (`index.html`) |
-| Crypto in browser | WebCrypto: AES-256-GCM, RSA-OAEP and RSASSA-PKCS1-v1_5 / SHA-256 (both from the one identity RSA-3072 key pair), ECDH P-256, HKDF, SHA-256; `vendor/mlkem/` ML-KEM-768 (`@noble/post-quantum` 0.7.1, checked against OpenSSL by `tools/check-mlkem.cjs`); `js/crypto-core.js` XChaCha20-Poly1305 (vault, vectors from RFC 8439 / draft-irtf-cfrg-xchacha-03); `vendor/hash-wasm/` Argon2id | |
+| Language | JavaScript (plain scripts and ES modules, no framework), Node 20+ for the relay and tools | `index.html` loads its scripts in order; a server serves the built web root (§23.1) |
+| Crypto in browser | WebCrypto: AES-256-GCM, Ed25519 and X25519 (identity v4 and the ratchet), ECDH P-256, HKDF, SHA-256, and RSA-OAEP / RSASSA-PKCS1-v1_5 for accounts not yet moved from RSA-3072; `vendor/mlkem/` ML-KEM-768 (`@noble/post-quantum` 0.7.1, checked against OpenSSL by `tools/check-mlkem.cjs`); `js/crypto-core.js` XChaCha20-Poly1305 (vault, vectors from RFC 8439 / draft-irtf-cfrg-xchacha-03); `vendor/hash-wasm/` Argon2id | |
 | Realtime | PeerJS (`vendor/peerjs/`, server `peer` npm package), WebSocket (`ws`) | `maxPayload` 12 MB on the peer server |
-| Relay | Express, `ws`, `peer`, `web-push` | One file, `scripts/server.js` (13,533 lines) + `scripts/lib/` |
+| Relay | Express, `ws`, `peer`, `web-push` | Ordered parts in `scripts/server/` joined by `scripts/server-main.js`, + `scripts/lib/` |
 | Styling | Tailwind output (`vendor/tailwind/tailwind.generated.css`) for the legacy frame; **hand-written CSS** for the interface layer; Font Awesome icons (`vendor/fontawesome/`) | Icons are Font Awesome classes (`fas fa-…`) |
 | Toasts | **sileo** (React-based, bundled to `vendor/sileo/sileo.bundle.min.js` by `tools/vendor-sileo`) | Reached only through `window.PoorijaSileo`; plain fallback if the bundle fails |
 | QR | `vendor/qrcodejs/`, `vendor/jsqr/` and `js/qr-kit.js` | |
@@ -315,10 +341,10 @@ P00RIJA-CHAT/
 
 ### 7.1 Identities and keys held
 
-* **Identity key** — RSA-3072 pair that never changes. It is generated once as an **RSA-OAEP / SHA-256** key (`initializeChatIdentity`, `19-forward-secrecy.js`: `encrypt`/`decrypt`, used to open what is sealed to the identity) and the same PKCS#8 bytes are imported again as **RSASSA-PKCS1-v1_5 / SHA-256** (`importIdentitySigningKey`, `28-offline-envelopes.js`) for every signature: key-exchange offers and answers, prekeys, relay proofs, device-sync rows. The **fingerprint** is its hash; it is the name of the person. A contact’s key is **pinned** the first time it is seen. A later change is announced in the conversation and, for a **verified** contact, **blocks sending** until re-verified (`48-key-verify.js`: `verifiedKeyChangeBlocksSend`, `refuseIfVerifiedKeyChanged`).
+* **Identity keys** — since 2.7 (identity v4) an **Ed25519** key that signs and an **X25519** key that agrees, signed by the first; the **fingerprint** is the hash of the signing key and is the name of the person. An older account on one **RSA-3072** pair moves by a continuation signed with both, and the RSA key is believed for 90 days after (`docs/PROTOCOL.md`). A contact’s key is **pinned** the first time it is seen. A later change is announced in the conversation and, for a **verified** contact, **blocks sending** until re-verified (`48-key-verify.js`: `verifiedKeyChangeBlocksSend`, `refuseIfVerifiedKeyChanged`).
 * **Device key** (`58-device-roster.js`) — per-device signing key; a **device roster** signed by the primary device lists the devices of one identity (§19.7).
 * **Prekeys** (`19-forward-secrecy.js`, storage key `poorija_chat_prekeys`) — ECDH P-256 + ML-KEM-768, signed by the identity key, lifetime **15 days** (`PREKEY_LIFETIME_MS`), rotated at one third of it.
-* **Session keys** — ephemeral, per connection, re-negotiated at least every **7 days** (`SESSION_KEY_LIFETIME_MS`).
+* **Session and message keys** — each connection runs the key exchange; its output seeds the ratchet, which gives every message its own key (2.8/2.9). Only toward builds older than 2.8 does one session key, kept at most **7 days** (`SESSION_KEY_LIFETIME_MS`), seal the messages.
 * **Storage key** — derives from the master password through Argon2id (see 7.2); salt in `poorija_storage_key_salt_v3`.
 
 ### 7.2 The vault: two indistinguishable slots (`js/vault-profiles.js`)
@@ -339,7 +365,7 @@ P00RIJA-CHAT/
 
 ## 8. Live conversations: the key exchange and message protection
 
-(This section extends `docs/PROTOCOL.md`; function names are real anchors in `js/chat/19-forward-secrecy.js` unless stated.)
+(This section extends `docs/PROTOCOL.md`; function names are real anchors in `js/chat/19-forward-secrecy.js` unless stated. It describes the 2.3.0 exchange: since then identity keys are Ed25519/X25519, the offer and answer can sign under binding 4, and each message has its own ratchet key. `docs/PROTOCOL.md` is current.)
 
 ### 8.1 The hybrid exchange (per connection)
 
@@ -398,15 +424,15 @@ For a contact once seen with both halves, the app seals **with both or not at al
 
 ### 9.5 Honest limits (also in `SECURITY.md`)
 
-* One key per connection, **not per message** (no double ratchet): a stolen live session key opens that connection until it rotates.
 * A contact’s **first** prekey is trusted on first sight: a relay that leaves out the second half is not noticed until the contact has been seen with both. Compare safety numbers for anyone who matters.
+* One ratchet per contact, not per pair of devices; toward builds older than 2.8, one key per connection.
 * Metadata is not hidden. No independent audit.
 
 ---
 
 ## 10. The relay (`scripts/server.js`)
 
-One Node process, one file (13,533 lines) plus 19 modules in `scripts/lib/`. It listens on **11220** (HTTP + WebSocket signalling + PeerJS), **11221** (presence), **11222** (bootstrap installer; `CHAT_BOOTSTRAP_PORT=0` switches it off). These ports answer only loopback and the Docker bridge (`CHAT_LISTEN_HOSTS=127.0.0.1,docker0`); the internet reaches the relay through nginx on **1122**.
+One Node process: the parts in `scripts/server/` joined as one module (`scripts/server-main.js`; `node scripts/server.js` starts it), plus the modules in `scripts/lib/`. It listens on **11220** (HTTP + WebSocket signalling + PeerJS), **11221** (presence), **11222** (bootstrap installer; `CHAT_BOOTSTRAP_PORT=0` switches it off). These ports answer only loopback and the Docker bridge (`CHAT_LISTEN_HOSTS=127.0.0.1,docker0`); the internet reaches the relay through nginx on **1122**.
 
 **The relay refuses to start without `MONITOR_PASSWORD`** (≥ 12 characters; there is no built-in default and no recovery) unless `ALLOW_INSECURE_DEFAULTS=1`.
 
@@ -513,7 +539,7 @@ When WebRTC cannot form at all, a call can be carried through the relay socket (
 
 ### 12.4 Group calls (`12…16`)
 
-* **Mesh** of 1:1 legs, **maximum 8 participants** (`GROUP_CALL_MAX = 8`; the constant used to be declared and never enforced — N² legs), same protection per leg.
+* **Mesh** of 1:1 legs, same protection per leg; **five or more people go through the relay’s SFU** (`68-sfu-call.js`, `scripts/sfu.js`) with SFrame end to end when every member can (`docs/PROTOCOL.md`, Calls).
 * **Stage** (`13-group-call-stage.js`): screen/picture presentation (`startGroupPresentation`, `pictureTrackFromFile`), pin, reactions (`sendCallReaction`), raised hands (`toggleGroupCallHand`), layout choice (`setGroupCallLayout`), masonry grid (`fitGroupCallGrid`), speaking indicators (`startGroupLevelMeters`).
 * **Roster/invite**: add people to a live call (`addPeopleToLiveCall`), invite card (`showGroupCallInvite`).
 * **Suites**: `gcall` (mesh), `gcallui` (stage), `callmirror`, `callreal`, `calllog`.
@@ -549,7 +575,7 @@ One call is exactly one row on each side in the right section; sections: All / I
 
 | Part | Takes from | Where |
 |---|---|---|
-| Bottom tab bar: Chats, Calls, Groups, Local, Settings | WhatsApp (five tabs), Telegram (floating bar), iOS 26 floating tab bar | `js/messenger.js` (`TABS`, `renderBar`), `css/ui/10-shell.css`, `15-glass.css` |
+| Bottom tab bar: Chats, Calls, Groups, Settings (Local if chosen in Appearance) | WhatsApp (five tabs), Telegram (floating bar), iOS 26 floating tab bar | `js/messenger.js` (`TABS`, `renderBar`), `css/ui/10-shell.css`, `15-glass.css` |
 | Large title, search field, filter chips above the list | WhatsApp chat filters | `buildHead`/`renderHead` in `js/messenger.js`, `css/ui/20-list.css` |
 | A row: avatar, name, last message, time, unread count, pin | Telegram/WhatsApp | `js/chat/24-settings-panels.js` (`renderPeers`), `css/ui/20-list.css` |
 | Long press / right click on a row: pin, mute, archive, lock, block | Both | `openRowMenu` |
@@ -640,7 +666,7 @@ Three kinds of control had two looks each (the new interface and the old screens
 ### 14.2 The shell (`js/messenger.js`, 634 lines)
 
 * **`TABS`**: `chats` (`fa-comment`), `calls` (`fa-phone`), `groups` (`fa-user-group`) are *views of the chat* (`chatState.activeView`); `local` (`fa-tower-broadcast`, tab `locallink`) and `settings` (`fa-gear`) are app tabs. The bar hides that difference: `go(id)` switches the tab then the view.
-* **`ROWS`** (what Settings can open that is not a page): `vault` (File manager), `migration` (Migration and backup), `help`, `about`.
+* **`ROWS`** (what Settings can open that is not a page): `local`, `vault` (File manager), `migration` (Migration and backup), `help`, `about`. The bar shows Local only if the person puts it there (`poorija_msgr_bar`).
 * API: `window.PoorijaMessenger = { TABS, ROWS, go, openRow, openProfile, activeId, title, renderBar, sync, openMenu, closeMenu }`.
 * Functions: `renderBar`, `placeLens`, `wireLens` (pointer drag of the lens), `renderTop` (top bar for non-chat screens: title, back, search), `renderHead`/`buildHead` (list head), `sync` (everything follows the app’s own state), `openMenu`/`openRowMenu` (solid menu), `wireRows`, `wireComposer`, `followTextSize`, `followRanges`, `followAppearance`, `init`.
 * It **does not own chat state**: it calls the same `switchTab()` and `setChatView()` the old buttons called, and reads the same two values to know what is lit. It is the **last script**.
@@ -744,7 +770,7 @@ Light, Dark, **Automatic** (follows `prefers-color-scheme`; key `poorija_theme_a
 * **Columns**: `grid-template-columns: var(--list-w) minmax(0,1fr)` — list (380 px) and conversation side by side; thread padding `8 %` for readable line length.
 * **Empty thread**: no composer while nothing is open (`.chat-thread-empty > .chat-composer-bar { display: none }`), and in the Calls tab the call tools take the column.
 * **Settings on a wide window**: pages are centred (`max-width: 640px`) with the profile card at the top.
-* A Tauri desktop shell would set `desktop-runtime` and show window controls; **no shell project exists in the repository** (§28).
+* The Tauri desktop shell (`src-tauri/`) sets `desktop-runtime` and shows window controls.
 
 ---
 
@@ -784,7 +810,7 @@ All page titles are shown by the shell’s top bar (`PoorijaMessenger.title()`);
    * Side: **avatar** (64 px, photo or initial → `me`) and the **pixel pet** (`#chatPet`, moved in).
    * The clocks and pet nodes are *parked* in `#msgrParked` before each redraw so their timers/listeners survive.
    * Size was cut in 2.3.0 (padding, avatar, name, quick buttons; pet 72→44 px).
-2. **Group:** *My devices* (`fa-mobile-screen-button`, orange) → `devices`.
+2. **Group:** *My devices* (`fa-mobile-screen-button`, orange) → `devices`; *Local* (opens Local).
 3. **Group:** *Notifications and sounds* (red bell) → `notifications`; *Privacy and security* (grey lock) → `privacy`; *Data and storage* (green) → `data`; *Appearance* (cyan palette) → `appearance`; *Language* (purple; value Persian/English) → `language`; *Server and connection* (indigo) → `connection`.
 4. **Group:** *Help* (opens the app’s Help view via `PoorijaMessenger.openRow('help')`); *About me* (`openRow('about')`).
 5. **Group:** *Lock the app* (danger row) → `lockApp()`.
@@ -818,6 +844,7 @@ All page titles are shown by the shell’s top bar (`PoorijaMessenger.title()`);
 | Background notifications | **Notify while the app is closed** (`pushBackgroundToggle`); *Remove the subscription after* (`pushTtlSelect`: 30/60/90/120/180 days — only when visible); footer = `pushStatusHint` |
 | Call ringtone | *Sound* choice (`chatRingtoneSelect`: classic / pulse / signal / soft); a **side-by-side buttons row**: Test (`chatTestRingtoneBtn`), Custom sound (`chatImportRingtoneBtn`), Remove (`chatDeleteRingtoneBtn`, only when a custom sound exists) |
 | Message sound | *Sound* choice (`chatMessageToneSelect`: chime / pop / ping / bell / silent); Test, Custom sound, Remove (same pattern) |
+| What a notification says | *Show the sender’s name* (`chatNoticeShowSender`) and *Show the message or the kind of media* (`chatNoticeShowPreview`), both off by default (since 2.17) |
 | UnifiedPush | the legacy card `upState` moved in only when `unifiedPushCard` is visible (Android without Google Play) |
 
 #### `privacy` — Privacy and security
@@ -828,7 +855,7 @@ All page titles are shown by the shell’s top bar (`PoorijaMessenger.title()`);
 * **Decoy profile**: row *Decoy profile password* → `panic` (opens the decoy profile, erases nothing, §7.2). **Danger zone**: row *Erase everything on this device* → `resetAppSettings()` (confirmation, then a typed word).
 * **Messages**: *Send read receipts* (`chatSendReceipts`), *Link previews* (`chatLinkPreviews`, only when offered) with hints as footer.
 * **Files**: *Strip metadata when sending a file* (`chatStripMetadataToggle`), *Offer to convert HEIC photos to JPEG* (`chatConvertHeicToggle`).
-* Sub-pages `password` (`changePasswordSection`), `recovery` (`changeSecurityQuestionsSection`), `panic` (card of `panicPasswordInput_dz`) are **legacy forms moved in** — functional, still the old card look (open work, §28).
+* Sub-pages `password`, `recovery` and `panic` are native rows since 2.14: the app’s own fields are moved into them (`realForm`).
 
 #### `data` — Data and storage (native since 2.3.0)
 
@@ -911,8 +938,8 @@ One wire type, `rich` (an ordinary encrypted message whose plaintext is JSON wit
 
 ### 19.6 Groups (06, 11, 41)
 * Group = owner + admins + members with **per-member permissions** (11: write, send media, add members, change info, start calls, pin, …; the first four are the group’s own defaults), invite codes, avatar and description, mentions.
-* **No group key**: a group message is one sealed send **per member** (so each member’s own session protects it); **member cards** (41) carry each member’s public key and home relay, so a group spanning several relays reaches everyone, not only those who swapped cards.
-* **Group calls**: full mesh (12–16, see §12): stage with pinning and presenting (13), roster (who talks, who wants to — raise hand, 14), patch-not-rebuild rendering (15), signalling (16).
+* **Delivery is per member** (and since 2.11 a text is also sealed once under the sender’s group chain): a group message is one sealed send **per member** (so each member’s own session protects it); **member cards** (41) carry each member’s public key and home relay, so a group spanning several relays reaches everyone, not only those who swapped cards.
+* **Group calls**: mesh or SFU (12–16, 68, see §12): stage with pinning and presenting (13), roster (who talks, who wants to — raise hand, 14), patch-not-rebuild rendering (15), signalling (16).
 * **Roster messages** to members: join, leave, role change, rename — all encrypted per member.
 
 ### 19.7 Calls
@@ -934,7 +961,7 @@ See §12 for transport. User-visible: voice/video from the thread header or the 
 * **Tools** (37, the chat’s own “Tools” pane; reachable from the Server and connection page’s diagnostics rows) — four tools, each answering a question the app could not answer before: **Which relay works** (probe every origin the installation knows — configured, built in, in use — through `/chat-health`, with its speed); **Start the session** (drop the session key so the next message negotiates fresh ones — “forward secrecy on demand”, and the way out when a restored backup or a reinstalled peer makes every message fail to decrypt); **What is still out** (what has left this device and not been acknowledged, and how long ago — “sent” is not “delivered”); **How is this call** (round-trip time, loss, jitter and bitrate read from the peer connection itself).
 
 ### 19.10 Vault, lock, panic
-Master password → vault (§7); **auto-lock**, **screen guard** (blank on app switch, `js/screen-guard.js`), **biometric/passkey** quick unlock, **TOTP two-step**, **recovery questions**, **duress password** (shown in Settings as “Emergency erase password”; typing it on the login screen **opens the alternate space and erases nothing** — see §7.2 and the label inconsistency in §28 #19), **decoy profile** (the second vault slot, created at install, indistinguishable by design), **emergency wipe** (`emergencyWipe`: a real erase of storage, databases, caches, the service worker and in-memory keys, also asking the relay to purge what it holds for this identity; reached from “reset everything”, the shared-lock wipe rule, `triggerPanic()` and **a double press of Escape within 500 ms — which first asks for confirmation, §28 #20**), **file manager** with export/import of a portable profile (`vault-profiles.js`, `backup.js`).
+Master password → vault (§7); **auto-lock**, **screen guard** (blank on app switch, `js/screen-guard.js`), **biometric/passkey** quick unlock, **TOTP two-step**, **recovery questions**, **decoy profile password** (typing it on the login screen **opens the decoy profile and erases nothing** — §7.2), **decoy profile** (the second vault slot, created at install, indistinguishable by design), **emergency wipe** (`emergencyWipe`: a real erase of storage, databases, caches, the service worker and in-memory keys, also asking the relay to purge what it holds for this identity; reached from “reset everything”, the shared-lock wipe rule, `triggerPanic()` and **a double press of Escape within 500 ms — which first asks for confirmation, §28 #20**), **file manager** with export/import of a portable profile (`vault-profiles.js`, `backup.js`).
 
 ---
 
@@ -964,7 +991,7 @@ The operator’s Telegram bot is **a monitoring and convenience channel of the r
 | All wording, Persian and English | `scripts/lib/telegram-text.js` |
 | Settings model, validation, defaults from `.env` | `scripts/lib/telegram-settings.js` |
 | Sticker pack fetching (Bot API) | `scripts/lib/telegram-stickers.js` |
-| Command reader, sender, daily report, delivery policy | `scripts/server.js` (≈ lines 4416–4480 stickers/settings, 8831 delivery, 9260 reader, daily report below it) |
+| Command reader, sender, daily report, delivery policy | the relay’s parts in `scripts/server/` |
 | Central panel Telegram tab | `tools/panel/*`, `tools/control-panel.js` |
 | Client: import dialog | `js/chat/35-sheets-profile-clocks-2.js` (menu “From a Telegram link”), link parsing in `js/chat/16-group-call-signalling.js` (`t.me/addstickers/<name>`, `telegram.me`, `telegram.dog`, `addstickers?set=`) |
 
@@ -994,16 +1021,17 @@ The bot token is a secret of the **operator**, never part of the repository, a b
 ### 22.2 How to run
 | Command | What |
 |---|---|
-| `npm run test:all` | guards (`check:versions`, `check:ui`, `check:assets`, `check:collisions`, `check:mlkem`) + core suites (`chatonly`, `messenger`, `composer`, `hybrid`, `downgrade`, `prekeysig`, `oracle`, `prekeyhybrid`, `holdhybrid`, `interop`…) |
+| `npm run test:all` | guards (`check:versions`, `check:ui`, `check:assets`, `check:collisions`, `check:mlkem`) + core suites (`chatonly`, `messenger`, `composer`, `hybrid`, `prekeyhybrid`, `holdhybrid`, `downgrade`, `prekeysig`, `oracle`, `panicconfirm`) |
+| `node tests/regression.mjs` | **the gate before a release**: every guard, the unit tests and every suite on its own stack (`docs/REGRESSION.md`) |
 | `node tests/e2e/<name>.mjs` | one suite on its own (what you do while fixing one thing) |
-| `npm run test:e2e [-- a b]` | `run-all.mjs`: every suite against a running instance (≈ 25 min), one table at the end |
+| `npm run test:e2e [-- a b]` | `run-all.mjs`: every suite against a running instance (hours), one table at the end |
 | `npm run test:local -- name…` | `_local-stack.mjs`: an isolated same-origin stack (static + relay on one port, fresh stores, auto shutdown) |
 | `npm test` | Jest (jsdom) unit tests via `config/jest.config.cjs` (`--passWithNoTests`) |
 | `npm run test:relays` | relay throughput/mail-delivery/offline-size/UnifiedPush/allow-list tests against `standalone-relay/server.js` and `scripts/server.js` |
 | `npm run audit`, `audit:prelock` | static audits (`tests/e2e/audit.mjs`: no `eval`/`Function`, no third-party origin, no key material in the console; `tools/prelock-audit.cjs`) |
 
 ### 22.3 Three kinds of suite (by what they need)
-1. **Bring up their own relay** (import `_two-stacks.mjs`): `messenger`, `chatonly`, `hybrid`, `holdhybrid`, `delivery`, `siblingsync`, `receipts`, `sealedsender`, `interop`, most newer ones. Nothing to start.
+1. **Bring up their own relay** (import `_two-stacks.mjs`): `messenger`, `chatonly`, `hybrid`, `holdhybrid`, `delivery`, `siblingsync`, `sealedsender`, many newer ones. Nothing to start.
 2. **Want page and relay on one origin** (older): `groups`, `grouplife`, `groupparity` → `E2E_PORT=8261 node tests/e2e/_local-stack.mjs groups grouplife groupparity`. Run with split static+relay ports they all fail at the first network step — **the setup, not a regression**.
 3. **Want a private relay with its data in a directory**: `forwardsecrecy`, `offline` — start `scripts/server.js` with `CHAT_DATA_DIR`, `CHAT_OFFLINE_STORE_PATH`, `MONITOR_PASSWORD`; give the suite `PKG_URL`, `PKG_RELAY`, `RELAY_URL` and the same two paths.
 **Do not edit a served file while a suite runs** — suites load the working tree.
@@ -1014,10 +1042,11 @@ The bot token is a secret of the **operator**, never part of the repository, a b
 ### 22.5 Guards (not browser suites)
 | Guard | Command | Fails when |
 |---|---|---|
-| versions | `check:versions` (`tools/check-versions.cjs`) | the nine places that state the version disagree (§23) |
+| versions | `check:versions` (`tools/check-versions.cjs`) | the places that state the version disagree (§23) |
 | stylesheet | `check:ui` (`tools/build-ui-css.cjs --check`) | `css/chat-ui.css` is stale |
 | assets | `check:assets` (`tools/check-assets.cjs`) | an asset referenced by `index.html`/`sw.js` is missing or lacks a `?v=` tag |
-| global collisions | `check:collisions` (`tools/global-collisions.cjs`) | two classic scripts declare the same top-level name (they share one scope) |
+| global collisions | `check:collisions` (`tools/global-collisions.cjs`) | two parts declare the same top-level name |
+| types, server parts, web build | `check:types`, `check:server-parts`, `check:web-build` | the typed modules do not check, the relay’s parts do not join, or the built web root differs from what the tree loads |
 | ML-KEM | `check:mlkem` | the vendored ML-KEM does not match its known-answer tests |
 | relay pins / parity | `check:relay-pins`, `check:relay-parity` | the embedded relay pin list or the standalone vs. main relay drift |
 | nginx routes | `tools/check-nginx-routes.cjs` | a route the relay serves has no `location` in `config/nginx.conf` (it would fall through to the SPA) |
@@ -1032,29 +1061,28 @@ The bot token is a secret of the **operator**, never part of the repository, a b
 * **Calls:** `callbasics`, `calls`, `callvideo`, `callmirror`, `callfix`, `calllayout`, `calllog`, `callreal`, `callquality`, `callcodec`, `callladder`, `calltuning`, `callroute`, `callchrome`, `calldup`, `adhoccall`, `gcall`, `gcallui`.
 * **Interface:** `messenger` (the shell), `composer`, `settingsui`, `chatappearance`, `controls`, `chatticks`, `tabsweep` (every tab, no untranslated string), `chatonly`, `langswitch`, `langpanels`, `sileotoasts`, `scroll`, `scrollmob`, `uifix`, `nativeui`.
 * **Features:** `groups`, `grouplife`, `groupparity`, `stickers`, `gifstickers`, `stickerthumbs`, `filemgr`, `filetransfer`, `bigfile`, `avatars`, `contacts`, `persist`, `chatlab`, `chattools`, `chataudit`, `carrier`, `carriersheet`, `locallink`, `localroom`, `linkroom*`, `qr*`.
-* **Interop:** `interop` opens a page from **each tree** — this app and **P00RIJA Cryptography**, the parent suite whose Secure Chat this app was cut from — on one relay (the relay and first page from the tree the file is in, the second from `OTHER_ROOT`) and checks three things: **live** (a session is keyed and a message crosses each way, whichever side offers the exchange), **by relay** (a message sealed by one is opened by the other, each way), **honestly** (the side that can do more does not pretend: the session is not called hybrid, and the other is not remembered as able). Every other suite loads one build on both sides and would not notice the two drifting apart — and they have drifted on purpose: this app offers a post-quantum key exchange and prekey, the parent knows neither.
+* **Interop:** `interop` compared this app with P00RIJA Cryptography; it is declared not runnable since 2.7, when that compatibility was dropped.
 
 ### 22.7 Known state of the suites (honest)
-* **Baseline failures** (fail on `main` before 2.2.0 and were not introduced by it): `settingsui`, `chatappearance`, `controls`, `chatticks`, `calllayout` — they encode assumptions of the old interface (a section named “Settings” with no list heading, old appearance card geometry, a tab bar position). They need rewriting for the new interface (§28). `messenger`, `chatonly`, `composer` pass.
-* The wide regression after 2.3.0 ran the UI suites listed above (13 failures found, fixed down to `calllayout` 2 pre-existing) plus the repository guards; the full suite run was **not** repeated after 2.3.0 (`emergency` has one baseline failure, “every database is gone — 2 left”: the new install recreates two empty databases, `poorija-media` and `poorija-stickers`, before the check; identical on the pristine 2.3.0 tree).
+Kept current in `docs/REGRESSION.md` (“As it stands”): which suites are quarantined or declared not runnable and why, and what is open (`devicesync2` can fail as a whole under the gate).
 
 ---
 
 ## 23. Build, versions, releases
 
-### 23.1 There is no bundler
-The app is **static files served as they are**: `index.html` loads classic scripts in order (`<script defer>`), `css/styles.css` (legacy, built from Tailwind input) and `css/chat-ui.css` (built from `css/ui/*.css`). Only two generated artefacts: `css/chat-ui.css` (`npm run build:ui`) and the Tailwind output (`config/tailwind.config.cjs`, legacy). `vendor/` holds third-party code **vendored** (no CDN): `fontawesome`, `hash-wasm` (Argon2id), `jsqr`, `jszip`, `lottie`, `mlkem` (ML-KEM-768, `tools/vendor-mlkem`), `noise-suppressor` (RNNoise worklet), `otpauth`, `peerjs`, `qrcodejs`, `sileo` (toasts, rebuilt from `tools/vendor-sileo`), `tailwind`.
+### 23.1 What is built
+In the tree the app is **static files**: `index.html` loads its scripts in order, with `css/styles.css` (legacy) and `css/chat-ui.css` (built from `css/ui/*.css`, `npm run build:ui`). What a server serves is the **built web root** (`tools/build-web.mjs`, the first stage of `config/Dockerfile`): a few files named by their content, minified. `vendor/` holds third-party code **vendored** (no CDN).
 
-### 23.2 The version is stated in nine places (`npm run check:versions`)
-`package.json` (`version` = **2.3.0**, `buildTag` = **chat-v6**), `standalone-relay/package.json`, `sw.js` (`CACHE_NAME = 'poorija-chat-v2.3.0-chat-v6'`), `index.html` (every `?v=2.3.0-chat-v6` asset query), `js/app.js`, `scripts/server.js`, `config/relay-overrides.json`, `README.md`, head of `RELEASE-NOTES.md`. The build tag goes up with every release so browsers and the service worker fetch the new files. (`tools/check-versions.cjs` also knows `src-tauri/*`, `npm-package/package.json` and the mobile projects but compares them only if present — **none exists in this repository**.)
+### 23.2 The version (`npm run check:versions`)
+`node tools/bump-version.cjs <version> <chat-vN>` moves it everywhere it is stated (web app, relay packages, lockfiles, native project files, `README.md`, `HANDOFF.md`, `INSTALL-LINUX-SERVER.md`); the guard checks that the declarations agree. The build tag goes up with every release so browsers and the service worker fetch the new files.
 
 ### 23.3 A release is two commits
 1. **the change** (everything that changes behaviour, with its release notes and tests),
-2. **a `release:` commit that only moves the version** (all nine places).
-Authored and committed as `p00rija <p00rija@tutamail.com>`; no `Co-Authored-By`; never pushed unless asked (the repository has **no remote** configured). Deploying is a separate, explicit step (§24).
+2. **a `release:` commit that only moves the version**,
+then a signed tag and the provenance file (`npm run release:verify -- <version>`). Authored and committed as `p00rija <p00rija@tutamail.com>`; no `Co-Authored-By`. Deploying is a separate, explicit step (§24).
 
-### 23.4 Release line (git, newest first)
-`b0e118d` release 2.3.0 (chat-v6) · `24d3df9` messenger UI fixes (world clocks as a page, profile card, keyboard shell, solid menus, native Settings pages, live preview, text size, fonts, toast) · 2.2.0 (chat-v5) UI overhaul + Telegram wiring · 2.1.0 (chat-v4) · 2.0.1 initial independent stack · … (20 commits total; full table in §3.2).
+### 23.4 Release line
+See `RELEASE-NOTES.md` and `git log`.
 
 ### 23.5 Service worker (`sw.js`)
 Cache name = app version + build tag; on `activate` deletes every other cache; **network-first** for the app shell (`SHELL_PATTERN` = `.html/.css/.js/.webmanifest`, so a deployed fix reaches installed PWAs on the next launch instead of being pinned by a cache-first match that ignores `?v=`; nginx also sends no-cache headers for them), **network-only** for live endpoints (`/Monitor_Server`, `/healthz`, `/admin/`, `/peerjs`, `/chat-signal`, `/chat-health`, `/turn-config`, `/cert-status`, `/push/`), cache fallback offline; also handles `push` and `notificationclick` (wording comes from the relay, `scripts/lib/push-wording.js`).
@@ -1068,6 +1096,7 @@ Cache name = app version + build tag; on `activate` deletes every other cache; *
 |---|---|---|
 | `chat-app` (`P00RIJA-Chat_App`) | `config/Dockerfile` (`nginx:1.31.8-alpine`, 16 384 connections per worker) | serves the static app and reverse-proxies the relay on **port 1122** (TLS); templated `nginx.conf` with `APP_DOMAIN`, `APP_ORIGIN`, `APP_ORIGIN_WS`, optional front-door ports 1123+ |
 | `chat-signal` (`P00RIJA-Chat_ChatSignal`) | `config/Dockerfile.chat-signal` (`node:26.12.1-alpine`, runs `scripts/server.js`) | the relay: WebSocket `/chat-signal` (11220), PeerJS `/peerjs`, presence (11221), bootstrap installer (11222), mailboxes, push, transit, Telegram, dashboard |
+| `sfu` (`P00RIJA-Chat_Sfu`) | `config/Dockerfile.sfu`, `scripts/sfu.js` | forwards the SFrame-encrypted media of group calls of five or more; port 11223, loopback/bridge only, reached through nginx `/sfu` |
 | `coturn` (`P00RIJA-Chat_Coturn`) | `coturn/coturn:4.18.0-alpine`, **host network** | STUN/TURN on **11478** (UDP/TCP) and TLS **11349**, relay ports 40000–40500; REST-secret auth when `TURN_SECRET` is set, else static user |
 | `cert-renewer` (`P00RIJA-Chat_CertRenewer`) | `config/Dockerfile.cert-renewer` (`docker:29.9.2-cli`, `scripts/cert-renewer.sh`) | keeps the certificate (found / Let’s Encrypt / self-signed), renews `CERT_RENEW_BEFORE_DAYS` (10) before expiry, checks every `CERT_CHECK_INTERVAL_SECONDS` (21600) |
 Logs are bounded (`json-file`, 10 MB × 3). Standalone alternatives: `standalone-relay/` (a relay-only package with its own Dockerfile/compose/setup), `docker/compose.yaml`, `config/control-panel.compose.yaml` (the central panel image).
@@ -1085,15 +1114,15 @@ bash scripts/deploy.sh --dry-run | --skip-bump | --reconfigure | --edit | --wher
 * Settings (servers, accounts, key paths, public URLs) live **outside the repository** in `${XDG_CONFIG_HOME:-~/.config}/p00rija-chat/deploy.conf` (owner-only). Env vars win (`POORIJA_SSH_HOST/USER/PORT/KEY`, `POORIJA_REMOTE_DIR`, `POORIJA_PUBLIC_URL`). **Key authentication only**, deliberately.
 * **Never touches** `data/`, `certs/`, `.env` on the server (mailboxes, TLS material, secrets).
 * A server with no `.env` is **installed first** (domain, certificate mode, email asked or given by `--domain --email --cert found|found-owner|letsencrypt|self-signed --cert-dir`).
-* `--prebuilt`: build every image **once, here, for linux/amd64**, and each server pulls only the missing layers through an SSH tunnel from a registry on `127.0.0.1` — every server runs the same images and none needs npm or Docker Hub (needed for servers that cannot reach the internet). `<NAME>_JUMP='<other server>'` sends a slow server’s connections through a faster one.
+* `--prebuilt` (the default since 2.20.1; `--build-on-server` is the old way): build every image **once, here, for linux/amd64**, and each server pulls only the missing layers through an SSH tunnel from a registry on `127.0.0.1` — every server runs the same images and none needs npm or Docker Hub (needed for servers that cannot reach the internet). `<NAME>_JUMP='<other server>'` sends a slow server’s connections through a faster one.
 * **The exit code is not a verdict**: read the check output (`matches this working tree yes (2.3.0-chat-v6)`, `✓ The server is up to date.`, `▶ Are they in step? ✓ every server is serving 2.3.0-chat-v6`).
 
 ### 24.4 The fleet (names and roles only)
-Eight servers, each a full independent relay of one operator’s **signed family**: `fl`, `de`, `se` (abroad, by naming Finland / Germany / Sweden) and `ir`, `ir2`, `ir3`, `ir4`, `ir5` (inside Iran). They link to each other as **transit peers** (`CHAT_TRANSIT_PEERS`, kept in `data/transit-peers.json`), so a conversation between people on different relays works (§11). The deploy order used for 2.2.0 and 2.3.0 was `fl de ir ir3 ir2 ir4 se ir5` with `ir5` shipped `--prebuilt` (a scratch script, not in the repository). After each deploy: `curl /chat-health` on every server must report `version`, `buildTag` and `telegramStickers: true`. **Both releases are live on all eight** (verified by health probes; `deploy.sh --check` for 2.3.0 was **not** run — only 2.2.0’s check was, §30). No host name, address or key of any server is written in this repository or this document.
+Eight servers, each a full independent relay of one operator’s **signed family**: `fl`, `de`, `se` (abroad, by naming Finland / Germany / Sweden) and `ir`, `ir2`, `ir3`, `ir4`, `ir5` (inside Iran). They link to each other as **transit peers** (`CHAT_TRANSIT_PEERS`, kept in `data/transit-peers.json`), so a conversation between people on different relays works (§11). The deploy order used for 2.2.0 and 2.3.0 was `fl de ir ir3 ir2 ir4 se ir5` with `ir5` shipped `--prebuilt` (a scratch script, not in the repository). After each deploy: `curl /chat-health` on every server must report `version`, `buildTag` and `telegramStickers: true`. **Both of those releases were live on all eight** (verified by health probes; `deploy.sh --check` for 2.3.0 was **not** run — only 2.2.0’s check was, §30). No host name, address or key of any server is written in this repository or this document.
 
 ### 24.5 Installers
 `INSTALL.md` (user-level), `INSTALL-LINUX-SERVER.md` (server), `scripts/setup*.sh`/`.ps1` (Linux/macOS/Windows/auto/server), `scripts/quick-install.sh`, `docker-install.sh`, and the relay’s own **bootstrap installer**: `curl -sSL http://HOST:11222/install | bash -s -- http://HOST:11222 <token> ~/p00rija-chat` (the token is made on the dashboard’s Bootstrap surface; **nothing from the source server except the application and stack** — no data, no identity, no secret — travels). `scripts/update-server.sh`/`apply-update.sh`, `server-backup.sh` (bounded backups), `sync-to-server.sh` (older rsync flow, `npm run sync:server`).
-**Not present in this repository:** native app projects (`src-tauri`, Android, iOS). Scripts such as `build-android.sh`, `build-macos.sh`, `build-windows*.sh` are carried scaffolding from the parent and have nothing to build here until a shell project exists (§28).
+**Native apps:** `src-tauri/` with `build-native.sh` and `scripts/build-*.sh` (see `README.md`, Native apps).
 
 ---
 
@@ -1163,14 +1192,14 @@ Everything is environment (usually from `.env` next to `config/docker-compose.ya
 > Treat the list as generated from the code on 2026-11-14 (138 variables across `scripts/server.js` and `scripts/lib/*.js`); the exact default of a few capacity variables comes from the `CAPACITY` profile, read the code before relying on a number.
 
 ### 26.4 What the relay stores (data folder `data/chat-signal/`)
-Offline mailboxes (text until delivered; media 7 days) · push subscriptions · VAPID pair · relay identity key · known identities · policy store (suspensions, allow-list) · transit peers · family directory + handover · partners · guest book · self-destruct store · device beacon/roster/sibling stores · updates · expiry log · Telegram settings + token (owner-only) · daily-report day marker. **No plaintext message, no key** is stored; envelopes are sealed to the recipient and (since 2.98.9x) sealed-sender.
+Since 2.10 mostly in one SQLite database, `state.db`. Offline mailboxes (text until delivered; media 7 days) · push subscriptions · VAPID pair · relay identity key · known identities · policy store (suspensions, allow-list) · transit peers · family directory + handover · partners · guest book · self-destruct store · device beacon/roster/sibling stores · updates · expiry log · Telegram settings + token (owner-only) · daily-report day marker. **No plaintext message, no key** is stored; envelopes are sealed to the recipient and (since 2.98.9x) sealed-sender.
 
 ---
 
 ## 27. Data and storage reference (on the device)
 
 ### 27.1 Principle
-All secrets at rest are **encrypted under keys derived from the master password** (Argon2id → XChaCha20-Poly1305 in `crypto-core.js`; AES-256-GCM for media/history). `atrest.mjs` asserts nothing secret is readable in `localStorage`. The vault is **two indistinguishable slots** (`poorija_vault`, format v4): the real profile and a decoy; an emergency password erases.
+All secrets at rest are **encrypted under keys derived from the master password** (Argon2id → XChaCha20-Poly1305 in `crypto-core.js`; AES-256-GCM for media/history). `atrest.mjs` asserts nothing secret is readable in `localStorage`. The vault is **two indistinguishable slots** (`poorija_vault`, format v4): the real profile and a decoy; the decoy password opens the second and erases nothing.
 
 ### 27.2 `localStorage` keys (observed in code; ★ = shell/app preference stored in the clear; others are encrypted blobs or non-secret)
 | Key | Holds |
@@ -1179,11 +1208,11 @@ All secrets at rest are **encrypted under keys derived from the master password*
 | `poorija_storage_key_salt_v3`, `poorija_installation_secret` | key-derivation salt / per-install secret |
 | `poorija_master_hash`, `poorija_panic_hash`, `poorija_sq`, `poorija_sq_failed`, `poorija_failed_logins`, `poorija_lock_until` | password verification, panic password, recovery questions, lockout counters |
 | `poorija_2fa`, `poorija_passkey*`, `poorija_chat_lock*` | TOTP secret, passkey quick-unlock wrap, conversation-lock biometrics/attempts |
-| `poorija_chat_identity` | the RSA-3072 identity (encrypted) |
+| `poorija_chat_identity` | the identity keys (encrypted) |
 | `poorija_chat_profile` | name, avatar, mood (encrypted) |
 | `poorija_chat_contacts`, `…_blocklist`, `…_verified`, `poorija_revoked_trust`, `poorija_chat_known_devices` | address book, blocks, verified contacts, revoked trust |
 | `poorija_chat_history`, `…_calls`, `…_deleted`, `…_drafts`, `…_unread_flags`, `…_spaces` (groups) | conversations, call log, tombstones, drafts, unread markers, groups |
-| `poorija_chat_session_keys`, `poorija_chat_prekeys` | live session keys (7-day life), prekey bundle (15-day life) |
+| `poorija_chat_session_keys`, `poorija_chat_prekeys` | live session keys (no longer a message key once a ratchet runs), prekey bundle (15-day life) |
 | `poorija_chat_media_key` | key for the media vault |
 | `poorija_chat_device_id`, `…_device_key`, `…_device_roster`, `…_device_sync_all`, `…_device_sync_files` | multi-device identity, per-device key, signed roster, sync flags |
 | `poorija_convo_locks` | which conversations are locked |
@@ -1197,51 +1226,55 @@ Window events: `poorija:unlock`, `poorija:lock`, `poorija:language-changed`, `po
 ### 27.3 Other stores
 * **IndexedDB** (four databases, read from the code): `poorija-media` (version 1; the media vault — encrypted attachments, key from `ensureMediaKey`, `02-media-vault.js`), `poorija-stickers` (sticker packs and stickers, `openStickerDb` in `16-group-call-signalling.js`), `poorija-chat-appearance` (the custom chat-background picture, `24-settings-panels.js`; never sent anywhere). Since 2.21, `poorija-history` (`71-history-store.js`): above 1,500 messages the older parts of each conversation, in encrypted segments of 200; the newest 200 of each stay in `localStorage`. `backup.js` enumerates databases by name for the encrypted full backup.
 * **Cache Storage**: `poorija-chat-v2.3.0-chat-v6` (static assets, service worker).
-* **Native shells** (not in this repository) would add the OS keychain/secure store and `desktop_vault_*` stamps.
+* **Native shells** (`src-tauri/`) add the OS keychain/secure store and `desktop_vault_*` stamps.
 * **Export formats** (`23-export-import.js`, `backup.js`, `vault-profiles.js`): an **encrypted JSON** (password set at export) for chats; a **portable profile** for identity (never contains the per-device key); a sync bundle between devices.
 
 ---
 
 ## 28. Known gaps and open work
 
-Written down so that nobody — human or AI — assumes otherwise. Items are ordered by how much they matter, not by effort.
+Written down so that nobody — human or AI — assumes otherwise. State of 2.21.6 (2026-12-01). The numbers are kept from the 2.3.0 list, because other sections cite them.
 
 ### 28.1 Security and protocol
 | # | Gap | Detail |
 |---|---|---|
-| 1 | **No independent audit** | Everything in §8–§9 was reviewed only by its author, the test suites that play the attacker, and automated reviews. Do not market this as audited. |
-| 2 | **No double ratchet** | One session key per connection (hybrid exchange, 7-day lifetime, rotates). **No post-compromise security**: whoever steals a live session key reads that session until it rotates. A key per message is the next protocol step. |
-| 3 | **No MLS** | A group message is one sealed send per member; membership changes are roster messages, not a group key schedule. Large groups are costly and have no group-level forward secrecy beyond each pairwise session. |
+| 1 | **No independent audit** | Everything was reviewed only by its author, the test suites that play the attacker, and automated reviews. Do not market this as audited. |
+| 2 | **No ratchet per pair of devices** | Each message has its own key (Double Ratchet, 2.8/2.9), but an account’s devices share one ratchet with each contact, so a frame reflected between them is not stopped by the binding. Toward builds older than 2.8, one key per connection. |
+| 3 | **No MLS** | A group message is delivered per member; a text is sealed once under Sender Keys (2.11). No group-wide key schedule. |
 | 4 | **First prekey is trusted on first sight** | A relay that leaves the post-quantum half out of a contact’s very first prekey is not noticed until the contact has been seen with both halves (then `prekeyHybridOwed` holds, never sends weaker). Mitigation: compare safety numbers for anyone who matters. |
-| 5 | **Metadata is not hidden** | The relay sees who is online, who talks to whom, and when. Sealed sender (`ss1`) and padding (`pad1`) hide the sender fingerprint, inner type and size from a mailbox on disk, **not** from a relay that is watching live traffic. |
+| 5 | **Metadata is not hidden** | The relay sees who is online and, at the moment of sending, which connection hands it a message and for whom. Sealed sender (`ss1`) and padding (`pad1`) keep the sender and the exact size out of what is stored and forwarded. |
 | 6 | **Queued messages expire** | A message never delivered stops being openable after **15 days**, when the prekey that sealed it is destroyed (text mailbox kept until delivered, media 7 days). |
-| 7 | **History is only as strong as the master password** | The vault key derives from it (Argon2id); a weak password is a weak vault. |
-| 8 | **Interop between P00RIJA Chat and P00RIJA Cryptography is classical** | The parent has no post-quantum half; sessions between the two apps use the classical exchange and are *honestly not called hybrid* (`interop.mjs`). |
-| 9 | **Operator tooling is lightly exercised** | The central panel, family signing, partners, front doors and guest relays have suites, but only `centralpanel`/`alerts`/`bootstrapinstall` were touched in the recent stretch. |
+| 7 | **History is only as strong as the master password** | The vault key derives from it (Argon2id); a weak password is a weak vault. Setting a new password through the recovery questions starts an empty vault (`lockedreset`). |
+| 8 | *Closed* | Interoperation with P00RIJA Cryptography was dropped in 2.7. |
+| 9 | **Operator tooling** | Panel, family signing, partners, front doors and guest relays have suites that run in the gate; two real deployments are not exercised by it (`twoservers`). |
 
 ### 28.2 Product and platform
 | # | Gap | Detail |
 |---|---|---|
-| 10 | **No native shells** | No Tauri desktop project, no Android, no iOS in this repository. They need their own bundle identifier, icons and signing, or an install would replace the other app’s. The web app installs as a PWA (`manifest.webmanifest`, `sw.js`). Scripts like `build-android.sh`, `build-macos.sh`, `build-windows*.sh`, `native-build-wizard.sh` and `scripts/lib/pull-tunnel.sh` are inherited scaffolding with nothing to build yet. Desktop-only features referenced in code (`link_preview.rs`, native proxy, desktop vault stamps) assume a shell that is absent. |
-| 11 | **Leftover code of the removed tools** | The parent’s tools (secret sharing, Argon2 tool, file encryption, password manager, authenticator…) were cut from the page. Commit `f19d73f` removed 73 calls, 164 functions and 326 translations from `js/app.js`; what remains in `js/app.js` and `js/advanced-crypto.js` is only reached from controls that are gone. `tools/audit-dom.removed.txt` lists the 48 ids the code still names; the DOM audit reports them as leftovers and fails on any **new** one. Cutting the code and the list down together is a job of its own. The `localStorage` keys in §27.2 (“leftovers from the parent suite”) belong here. |
-| 12 | **Help, About, File manager and Migration screens** | Open from Settings rows but are the **most legacy-looking** screens; forms under *Privacy → Change master password / Recovery questions / Emergency erase password* and the *vault* views are legacy cards moved into pages (a card inside a page). |
-| 13 | **Real device not verified** | Everything visual was verified on a **self-built iOS 27 WebKit simulator rig** and desktop Chromium/WebKit; not verified: the **real software keyboard** (scripted `focus()` does not raise it in the simulator; layout was verified with `keyboard-open` + `--app-keyboard-inset` set by hand), Liquid Glass look on a physical phone, haptics, animation feel, desktop after 2.3.0 not re-checked. |
+| 10 | **Native apps: not signed, not published** | The shells exist (`src-tauri/`) and build for desktop and Android; no macOS notarisation, no Windows certificate, no signed iOS build, no published GitHub release (which the apps’ update check needs), and no check on real devices. |
+| 11 | **Leftover code of the removed tools** | Part remains in `js/app.js` and `js/advanced-crypto.js`, only reached from controls that are gone; `tools/audit-dom.removed.txt` lists the ids still named. |
+| 12 | *Closed* | The password, recovery and decoy pages are native rows (2.14); the file manager is one page (2.21). |
+| 13 | **Real devices not verified** | Software keyboard, Liquid Glass look, haptics and animation feel have not been checked on a physical iPhone or Android phone. |
 | 14 | **Refraction not drawn** | Real Liquid Glass bends what is behind it (an SVG filter inside `backdrop-filter`); Safari does not draw that. The bar is the nearest honest approximation. |
-| 15 | **Suites failing at baseline** | `settingsui`, `chatappearance`, `controls`, `chatticks`, `calllayout` (2 checks) encode the old interface; they need rewriting, not fixing the app. |
-| 16 | **Packaging metadata still names the parent** | `package.json` `repository.url`, `bugs`, `homepage` point at `Poorija/P00RIJA-Cryptography`; no git remote is configured for this repository. |
+| 15 | **Quarantined suites** | Six suites are known stale (`docs/REGRESSION.md`). |
+| 16 | *Closed* | `package.json` names this app’s own repository. |
 | 17 | **Telegram sticker import depends on one relay** | The fleet’s other relays forward to the one that holds the bot token; if that relay is down, import fails with the interface saying so. |
-| 18 | **Docs generated by hand** | `README.md`, `README.fa.md`, `docs/*.md`, `INSTALL*.md` are maintained by hand; this blueprint (§30) is a snapshot as of 2.3.0. |
-| 19 | **Fixed in 2.5.1:** the “emergency erase” label and text | The row, page title, card and `panicDesc` now name a decoy profile password and say nothing is erased; the real erase is its own Danger zone row; `decoywording.mjs` guards it. |
-| 20 | **Fixed in the working tree (not committed): Escape twice used to wipe everything** | The handler at the end of `js/app.js` called `triggerPanic()` → `wipeAllData(true)` → `emergencyWipe({ purgeRelay: true })` on a double Escape within 500 ms, **anywhere in the page, signed in or not, with no confirmation**: storage, IndexedDB, caches, the service worker and the in-memory keys went, the relay was asked to purge what it holds for the identity (`purge-me`), and the page reloaded to first run. Escape is the key every menu, sheet and dialog in this app closes on, so two quick presses to dismiss two layers was an ordinary thing to do. Inherited from the parent suite, undocumented in Help. **Fix:** `askBeforePanic()` in `js/app.js` opens a `PoorijaDialogs.confirm` (title “Erase everything?” / «همه‌چیز پاک شود؟», danger-styled OK, `focusCancel: true` added to `js/dialogs.js` so Enter lands on Cancel, key repeats ignored, one dialog at a time, no wipe if the dialog helper is absent); `window.triggerPanic()` itself still wipes at once (it is the button’s function and `emergency.mjs` calls it). **Test:** `tests/e2e/panicconfirm.mjs` (16 checks; on the old code it failed at the first double press, because the page wiped and reloaded). Still to do: the Help text does not mention the shortcut; whether to keep it at all is the owner’s call. |
+| 18 | **Docs written by hand** | Except `docs/SUITES.md` (generated). This blueprint is partly a 2.3.0 snapshot (§30). |
+| 19 | *Closed* (2.6.0) | The decoy password is named as such and says nothing is erased; `decoywording.mjs` guards it. |
+| 20 | *Closed* (2.3.1) | A double Escape asks before it erases (`panicconfirm`). |
+| 21 | **A relay moved by the pre-2.21.6 fault stays moved** | A device whose home address was overwritten by a late relay answer keeps showing the other relay; set the address again. |
+| 22 | **Plain-HTTP upgrade writes late** | `upgradePlaintextRelay` writes the https address after waiting, without checking whether the address was changed meanwhile. |
+| 23 | **Home claims can be filled** | The per-address share (2.21.4) raises the cost of filling a relay’s store of “I am here” statements; many addresses together still can. |
+| 24 | **Tests** | `devicesync2` can fail as a whole under the gate; a suite killed mid-run leaves its relays running. |
 
 ### 28.3 Candidate next work (not committed to)
-Fix the stale “emergency erase” wording first (§28 #19), commit the double-Escape confirmation (#20); rewrite the five baseline suites for the new interface; make the master-password / recovery / panic pages native rows; native Help/About; a native-keyboard verification on a real iPhone and Android; per-message ratchet design (agreed first, as every crypto change is); MLS evaluation; independent audit; native shells with their own identities; trim leftover code and `audit-dom.removed.txt` together.
+Signing and publishing the native releases; checks on real phones; post-quantum signatures and the later items of `docs/PROTOCOL-ROADMAP.md`; MLS evaluation; independent audit; trim leftover code and `audit-dom.removed.txt` together.
 
 ---
 
 ## 29. Gotchas that cost a day each
 
-1. **The scripts share one scope.** `js/chat/NN-*.js` are classic scripts loaded **in order** (the numbering is the order and must not change); `js/messenger.js` and `js/messenger-settings.js` are **last**. Top-level `const`/`let` is visible to later scripts and **not** on `window` (`chatState` is a `const`); `function` declarations are on `window` and can be wrapped (`window.applyChatAppearance = function…`) — that is how `messenger.js` follows the chat’s own functions. A duplicate top-level name between two scripts is a silent overwrite → `npm run check:collisions`.
+1. **The chat’s parts behave as one scope.** `js/chat/NN-*.js` are ES modules loaded **in order** (the numbering is the order), each publishing its top-level names on `globalThis` as live accessors; `js/messenger.js` and `js/messenger-settings.js` come after them. `window.applyChatAppearance = function…` replaces what the part itself calls — that is how `messenger.js` follows the chat’s own functions; assigning to a published `const` throws. Two parts declaring one name → `npm run check:collisions`.
 2. **The old stylesheet wins every ordinary argument.** Never edit `css/styles.css` to change a look; add to `css/ui/` and `node tools/build-ui-css.cjs`. Layered `!important` beats unlayered `!important`, **inline `!important`** and **CSS animations**: a property a script sets inline (a drag, a slider fill, a pet frame) needs `!normal` in the source, or it freezes. The legacy keyboard servo’s inline pins lost for the same reason.
 3. **The old frame pinned `direction: rtl`**, so an English chat was laid out right-to-left. `10-shell.css` undoes it. Use logical properties; keep physical ones only where the layout is deliberately direction-independent.
 4. **A hidden element must stay in the page.** The chat holds many controls by id (row buttons, the old toolbar, settings panes). Hide with CSS; delete the markup only when the code that wires it goes too. The row menu, list head and mic button **press the originals**. The audit tool will list what the code names and the page lacks.
@@ -1265,6 +1298,8 @@ Fix the stale “emergency erase” wording first (§28 #19), commit the double-
 
 ## 30. Verification status of this document
 
+**Brought up on 2026-12-01** (2.21.6), only where the code was seen to contradict it: the header and §0; §1 and §1.1; the repository map (§4); the diagram, component list and layering (§5); the language, crypto and relay rows of §6; identity and session keys (§7.1); a note at the head of §8; §9.5; the head of §10; group calls (§12.4); the tab bar and `ROWS` (§13.2, §14.2); a bullet of §17; some rows of §18.2; §19.6 and §19.10; a row of §21.1; §22.2, §22.3, §22.5–§22.7; §23; the SFU row, `--prebuilt` and native apps in §24; one sentence of §26.4; parts of §27; §28; §29 #1; Appendices A and B and a row of E. **Everything else is the 2.3.0 text and was not re-verified** — among it line counts, code line anchors, §2, §3, §11, §15, §16, §20, §25, the variable list of §26, and Appendices C and D. What follows records the original snapshot.
+
 **Snapshot:** P00RIJA Chat **2.3.0**, build **chat-v6**, repository HEAD `b0e118d` (20 commits), working tree clean apart from this file, on **2026-11-14**. The document is a **description of the repository at that moment**; the code is authoritative where they differ.
 
 ### 30.1 How it was made
@@ -1274,7 +1309,7 @@ Facts were read from the code and the repository’s own documents (`README.md`,
 RSA-3072 identity (one key pair generated as RSA-OAEP, imported again as RSASSA-PKCS1-v1_5/SHA-256 for every signature) · vault v4: two slots of 272 bytes, XChaCha20-Poly1305, Argon2id · labels `kex-offer/3`, `kex-answer/3`, `kex-confirm/3`, `poorija-session-v3`, `poorija-offline-v3`, `prekey/2`, `relay-proof/1`, `kexPinned`, `prekeyHybridOwed` · prekey life 15 days, rotation at one third (`ensurePrekey`), session key life 7 days · padding ladder `[512 … 65536]`, step 16 384 · design tokens of §13.3 (light and dark) · the settings pages and every control id of §18 (read from `js/messenger-settings.js`) · plus-menu entries and self-destruct timers (read from `index.html`) · composer/menu/thread-menu ids · Telegram defaults, categories, alert keys, thresholds, commands (read from `scripts/lib/telegram-settings.js`) · sticker limits (read from `telegram-stickers.js`) · compose services, images and ports · service-worker strategy · IndexedDB database names · the nine places that state the version.
 
 ### 30.3 Defects found while writing
-The verification pass read the code behind two security-relevant UI claims and found them wrong. **§28 #19** (the “Emergency erase password” label and text say the password wipes the app; it opens a decoy space and erases nothing) is **open**. **§28 #20** (a double press of Escape within 500 ms wiped all local data with no question) was **fixed afterwards in the working tree** (confirmation dialog, suite `panicconfirm`, 16 of 16) and is **not committed or deployed** — the fleet still runs 2.3.0 with the old behaviour until a release.
+(Both are closed since: #19 in 2.6.0, #20 in 2.3.1.) The verification pass read the code behind two security-relevant UI claims and found them wrong. **§28 #19** (the “Emergency erase password” label and text say the password wipes the app; it opens a decoy space and erases nothing) is **open**. **§28 #20** (a double press of Escape within 500 ms wiped all local data with no question) was **fixed afterwards in the working tree** (confirmation dialog, suite `panicconfirm`, 16 of 16) and is **not committed or deployed** — the fleet still runs 2.3.0 with the old behaviour until a release.
 
 ### 30.4 Not verified (read this before trusting these parts)
 | Area | Status |
@@ -1300,7 +1335,7 @@ Regenerate the generated lists (Appendices A–D, §26, §27.2) after a release;
 
 ### Appendix A — Every script, in load order
 
-`index.html` loads, in this exact order (classic `<script defer>`, all with `?v=<version>-<buildTag>`): the **vendor** libraries (`qrcodejs`, `jsQR`, `otpauth`, `hash-wasm` Argon2, `jszip`, `peerjs`, `mlkem` bundle, `sileo`), then the **root modules**, then the **63 chat modules**, then the two **interface** scripts. Stylesheets: `fontawesome`, `tailwind.generated.css` (legacy), `css/styles.css` (legacy frame, 1.07 MB), `css/messenger.css` (the first shell layer: hides the frame’s own navigation, lays out the top bar and Settings rows), `css/chat-ui.css` (the built interface layer, §13.4). `css/monitor-client.css` belongs to `monitor-client.html`.
+`index.html` loads, in this exact order (classic `<script defer>`; the `js/crypto` bridges and the chat parts as `type="module"`; all with `?v=<version>-<buildTag>`): the **vendor** libraries (`qrcodejs`, `jsQR`, `otpauth`, `hash-wasm` Argon2, `jszip`, `peerjs`, `mlkem` bundle, `sileo`), then the **root modules**, then the **76 chat modules** (line counts and the rows up to 63 are of 2.3.0), then the two **interface** scripts. Stylesheets: `fontawesome`, `tailwind.generated.css` (legacy), `css/styles.css` (legacy frame, 1.07 MB), `css/messenger.css` (the first shell layer: hides the frame’s own navigation, lays out the top bar and Settings rows), `css/chat-ui.css` (the built interface layer, §13.4). `css/monitor-client.css` belongs to `monitor-client.html`.
 
 #### A.1 Root modules (`js/`)
 
@@ -1398,12 +1433,25 @@ Regenerate the generated lists (Appendices A–D, §26, §27.2) after a release;
 | 61 | `61-relay-directory.js` | 503 | relay directory — the operator’s signed list of relays |
 | 62 | `62-guest-mode.js` | 663 | guest mode — another relay of the family while home is unreachable |
 | 63 | `63-relay-choice.js` | 519 | smart relay choice — measure and pick the best home |
+| 64 | `64-photos.js` | — | photos: sent as pictures, looked at, edited |
+| 65 | `65-identity-move.js` | — | an account moving to identity v4, as contacts see it |
+| 66 | `66-key-transparency.js` | — | key transparency in the app |
+| 67 | `67-path-race.js` | — | the first good path to the relay |
+| 68 | `68-sfu-call.js` | — | large group calls through the SFU (SFrame) |
+| 69 | `69-notice-hints.js` | — | what a notification says, and who may know it |
+| 70 | `70-thread-view.js` | — | what of a conversation is on screen |
+| 71 | `71-history-store.js` | — | where a long history is kept |
+| 72 | `72-file-manager.js` | — | the file manager page |
+| 73 | `73-message-menu.js` | — | a message’s menu and reactions |
+| 74 | `74-pack-manager.js` | — | managing a sticker pack or the GIF shelf |
+| 75 | `75-conversation-info.js` | — | a conversation’s own page |
+| 76 | `76-sticker-alpha.js` | — | clear-background video stickers in Safari |
 
 #### A.3 Relay (`scripts/`)
 
 | File | Lines | Role |
 |---|---:|---|
-| `scripts/server.js` | 13533 | the relay: HTTP + WebSocket + PeerJS, mailboxes, push, TURN credentials, transit, families, guests, alerts, Telegram, dashboard API |
+| `scripts/server.js`, `scripts/server/`, `scripts/server-main.js` | — | the relay: HTTP + WebSocket + PeerJS, mailboxes, push, TURN credentials, transit, families, guests, alerts, Telegram, dashboard API |
 | `scripts/lib/link-preview.js` | 326 | server-side link preview fetcher (SSRF-guarded) |
 | `scripts/lib/monitor-dashboard.js` | 1596 | the dashboard page and its script |
 | `scripts/lib/operator-signature.js` | 130 | signed operator requests |
@@ -1428,230 +1476,7 @@ Shell scripts in `scripts/` (deploy, setup, update, backup, cert renewal, instal
 
 ### Appendix B — Every end-to-end suite
 
-`node tests/e2e/<name>.mjs`. Names starting with `_` are harnesses (§22.4). Descriptions are taken from each file’s own header; where a file has none the first thing it checks is given.
-
-| Suite | What it proves |
-|---|---|
-| `adhoccall` | the Calls tab offers a group call without any group existing; a picker lists the contacts |
-| `alerts` | Alerts to the operator (scripts/lib/relay-alerts.js). |
-| `allowlist` | Admission by invitation. |
-| `androidqr` | The QR code as a phone sees it. |
-| `applyupdate` | scripts/apply-update.sh: |
-| `atrest` | Nothing secret is left readable in localStorage. |
-| `audit` | no eval/Function in shipped scripts; nothing loaded from a third-party origin; no key material in the console |
-| `avatars` | A photograph, end to end: |
-| `awaypush` | A backgrounded phone is not online, and the message has to reach it. |
-| `batch4` | poll composer opens with two option rows, the poll arrives with all options, the question survives the trip |
-| `bigfile` | A 4 GB ceiling has to be one the receiver can actually reach. |
-| `bootstrapinstall` | The clean-server installer the panel's "Fresh install" command runs. |
-| `callbasics` | a plain voice/video call is answered: the other phone rings, answered via direct or relay |
-| `callchrome` | A call is activity, an hour is an hour, and a call log says what it moved. |
-| `callcodec` | What the call asks Opus for, and what it leaves alone. |
-| `calldup` | One call, one row. A call that was answered and hung up normally was also being logged as a missed call. |
-| `callfix` | remote video fills the stage, crops instead of letterboxing, self-view is a small rounded tile |
-| `callgrow` | two people on a call; a third is added |
-| `callladder` | That the quality ladder listens to the encoder, not only to the link. |
-| `calllayout` | call up on both sides; phone receives desktop 16:9 stream and vice versa; the pill clears the home indicator (baseline-failing, §22.7) |
-| `calllog` | seven staged calls; four sections incl. All; All default |
-| `callmirror` | the person called is centred on the desktop screen; pulse rings drawn around them; letterbox is real |
-| `callquality` | Connection quality, without leaving the call. |
-| `callreal` | four tabs, one row, equal quarters (call tab bar) |
-| `callroute` | Two things a call could not say about itself, and both of them decide how good it sounds. |
-| `calls` | incoming screen, blurred backdrop + three breathing rings, encryption badge |
-| `calltuning` | What the connection is told before it is asked to carry a call. |
-| `callvideo` | video mode detected; self-view PiP; drag/tap gestures bound |
-| `carrier` | Carrying a message through a messenger that is working but watched. |
-| `carriersheet` | "Send another way", driven the way a person drives it. |
-| `centralpanel` | One panel for all of an operator's servers (docs/MONITOR-SERVER.md, "Managing all your servers from one place"). |
-| `certkeeper` | The certificate keeper (scripts/cert-renewer.sh), in the image the servers run it in, against folders laid out the way a server's are: |
-| `chatappearance` | The chat appearance card: |
-| `chataudit` | A file-by-file, case-by-case audit of Secure Chat. |
-| `chatlab` | The lab: several people in one room at the same time. |
-| `chatlock2` | a conversation lock: PIN of at least four digits, set, enforced |
-| `chatmenustack` | The thread menu opens over the conversation, not under it. |
-| `chatnavfit` | Secure Chat's section tabs fit their labels on a phone. |
-| `chatonly` | This app is the messenger out of P00RIJA Cryptography with the other tools taken away. |
-| `chatticks` | The three states a sent message goes through, and the colour of the third. |
-| `chattools` | The Tools pane inside Secure Chat settings. |
-| `choosedialog` | A question with answers shows one way back out, not two. |
-| `clientdirectory` | The operator's relay directory in the app (js/chat/61-relay-directory.js). |
-| `clusters` | Clusters: groups of one family's relays, each able to carry on alone (docs/RELAY-NETWORK.md, "Clusters"). |
-| `composeextras` | Three things the composer does that it did not before. |
-| `composer` | The last button of the composer is a microphone while there is nothing to send and the send button once there is (js/messenger.js, wireComposer). |
-| `connectionlabel` | What the profile card says about the connection, against a real relay. |
-| `contactcard` | A contact handed on, on two real relays. |
-| `contacts` | the relay is seen, address book empty, nothing about them written to storage until added |
-| `controls` | One look for every control, on every theme, and legible on all of them. |
-| `cryptocore` |  |
-| `csp` |  |
-| `deleteconversation` | Deleting a conversation, on a real relay. |
-| `delivery` | A message is delivered whatever the live channel does. |
-| `devicebeacon` | Two devices of one account, synced device to device, with the relay keeping nothing for the one that was away. |
-| `devicegovern` | One account, several devices, one of them its primary. |
-| `devicelink` | Linking a device with a QR code, both ways round, and a call's voice and picture. |
-| `devicesync` | One identity, several machines, one relay that must not get in the way. |
-| `devicesync2` | The history half of device sync, end to end in two real browsers. |
-| `disconnect` | Going offline has to stay offline. |
-| `dockerinstall` | The ready-made install: |
-| `dockerrelease` | scripts/dockerhub-release.sh refuses to publish an image that carries a private string. |
-| `downgrade` | Nobody on the path can talk a live session out of forward secrecy. |
-| `duress` |  |
-| `emergency` | emergency erase removes storage, databases, caches and the worker while the relay holds a queued envelope |
-| `familycsp` | The page's connect-src allows the relays of its family (config/nginx-mirror-csp.sh). |
-| `filemgr` | file manager opens; donut draws one arc per non-empty category; non-zero total |
-| `filetransfer` | Does a file — any type, any size — actually arrive? npm run relay # terminal 1 PORT=8123 npm run dev # terminal 2 node tests/e2e/filetransfer.mjs FT_HUGE=1 adds a 450 MB pass. |
-| `final3` | no password record of any kind; vault derives key with Argon2id at meaningful memory cost |
-| `firstpassword` | A relay started with no monitor password — the ready-made Docker install sets none — makes a random one on its first start, keeps only its hash, and shows it once: |
-| `formatbar` | The formatting bar, on a phone first and then on a desktop. |
-| `formats` |  |
-| `forwardall` | Everything forwards as itself. |
-| `forwardsecrecy` | a prekey exists with the promised fifteen-day expiry; the message arrives; the envelope on the relay carries both halves |
-| `frontdoor` | A front door: relay A answering, at an address of its own, for relay B — the way the relay outside Iran answers for the one inside, which people outside cannot reach over TLS. |
-| `gcall` | three people see the group; caller gets a grid stage with own tile; group name and encryption badge |
-| `gcalllayout` |  |
-| `gcallui` | three on stage; every tile carries a live picture |
-| `gifreopen` | The GIF shelf after a GIF is sent, closed and opened again. |
-| `gifshelf` | The GIF shelf, kept stickers, picking messages, and saving files. |
-| `gifstickers` | the + menu GIF row opens the GIF shelf; empty shelf explains how to fill it |
-| `gifthread` | GIFs one after another in a conversation, and the thread holding still. |
-| `grouplife` |  |
-| `groupparity` |  |
-| `groups` | group composer (name + member picker), group created locally |
-| `grouptwo` | A group whose members live on two relays and do not all know each other. |
-| `guestmode` | Guest mode in the app (js/chat/62-guest-mode.js), on three relays of one family (tests/e2e/_three-stacks.mjs), among it that a late answer from a relay left behind never takes the configured address; the bed's port collisions are proven by tests/unit/test-bed.test.mjs. |
-| `help` |  |
-| `history-restart` | Real disk-backed Chromium + WebKit restarts, using production vault/chat code. |
-| `holdhybrid` | A message for a contact who can do better is not sealed with less. |
-| `homerelay` | Where a contact lives, and what that claim is worth. |
-| `hostileframes` | Frames a relay must survive, from sockets that owe it nothing. |
-| `hybrid` | A conversation recorded today is not readable when the curve falls. |
-| `idbsafety` | No picture read from IndexedDB is ever written back to it as it came. |
-| `interop` | P00RIJA Chat and P00RIJA Cryptography talk to each other. |
-| `keytrust` | first-seen key is pinned; substituted key refused, not adopted |
-| `keyverify` | Verifying a contact by scanning their code, and the rule for a verified contact whose key then changes. |
-| `langpanels` | Two things the language sweep never reached, and one drawer that scrolled. |
-| `langswitch` | Everything that has to change when the language button is pressed. |
-| `legacypurge` |  |
-| `linkpreview` | A sender-made link preview, from the composer to the other side's card. |
-| `linkpreviewrelay` | Link previews fetched by the relay, for the web app and the phone apps. |
-| `linkrelays` | scripts/link-relays.sh against two pretend servers on this machine. |
-| `linkroomfit` | The room, fitted to a phone: |
-| `linkroomui` | The room as a person uses it: |
-| `livelocation` | Live location, with the browser's own geolocation moved by the test. |
-| `locallink` | Local Link — the offline pair: |
-| `localroom` | A room of several people on the local network, with no server anywhere. |
-| `lockdefence` | What a lock does when somebody keeps getting it wrong. |
-| `maildelivery` | That a mailbox is delivered completely, and once. |
-| `mediaerrors` | What the app says when the camera or the microphone will not open. |
-| `mediaheal` | A picture whose object URL dies is drawn again from the vault. |
-| `messagerequests` | Message requests. STRANGER holds HOST's card; |
-| `messenger` | The messenger's shell (js/messenger.js, css/messenger.css): |
-| `monitor` | The server monitor, both of it. |
-| `native-shell` | Does the payload that goes into the native bundle actually run? node tests/e2e/native-shell.mjs # chromium node tests/e2e/native-shell.mjs webkit # the engine macOS/Linux use It serves dist/tauri with |
-| `nativeproxy` | The proxy row against a stand-in for the native shell. |
-| `nativeui` | a key can be generated and kept in the native payload; one press runs once; one click opens one confirmation |
-| `nodirect` | Both here and no direct channel between them (every ICE candidate taken away): group and one-to-one messages, edits, files, places, timer messages and a recording go by the relay; a path that opens later gets a key of its own exchange, and what is said while it does so arrives. |
-| `notificationprivacy` | That what somebody wrote never reaches the system notification surface. |
-| `offline-file-size` | What the relay can actually carry for somebody who is offline. |
-| `offline` | Can the app send to somebody who is not there? npm run relay # terminal 1 PORT=8123 npm run dev # terminal 2 node tests/e2e/offline.mjs One profile, one invented contact who has never been online. |
-| `offlinepwa` |  |
-| `opspanel` | The dashboard's server tools — backups and disk cleanup — against a Docker Engine that is ours. |
-| `oracle` | The relay cannot borrow a device's private key. |
-| `othercodes` | The two codes nothing else covers: |
-| `panelaccount` | The panel's account, from the page: |
-| `panelconnect` | How the central panel reaches its servers over SSH (tools/panel/core.mjs). |
-| `panelfamily` | Clusters, the signed family list and the operator key, managed from the panel against real local relays. |
-| `panellauncher` | scripts/panel.sh, the central panel's launcher, in --dry-run: |
-| `panelmetrics` | The panel's live graphs and its server preparation, without a server: |
-| `panelqr` | The panel's own QR encoder (tools/panel/qr.mjs), proven by reading its output back with the QR decoder the app already ships (vendor/jsqr): |
-| `panelservers` | Servers managed from the panel: |
-| `panelui` | The central panel's page, in Chromium and WebKit: |
-| `panelupdates` | Server updates from the central panel (tools/panel/updates.mjs), with a stand-in docker and a stand-in ssh: |
-| `panicconfirm` | two quick Escapes open an “Erase everything?” question and erase nothing; Escape or Cancel backs out; only the confirming button wipes (one press, or presses over half a second apart, ask nothing) |
-| `pagewidth` | A wide window is used by the conversation and calls columns, or the share set by hand, kept across a restart; a phone unchanged; the About cards level. |
-| `peeridsuffix` | A device whose account address is already held still gets onto P2P. |
-| `perf` | How the relay behaves as the room fills up. |
-| `persist` | three attachments live on both sides and survive reload; stickers still render |
-| `phantom` |  |
-| `prekeyhybrid` | What is written to somebody who is away is not readable when the curve falls. |
-| `prekeysig` | The relay cannot read what is written to somebody who is away. |
-| `prodready` | Is the relay ready for production, and how many people can it carry? node tests/e2e/prodready.mjs # needs Docker The relay is built from the same Dockerfile production uses (config/Dockerfile.chat-sig |
-| `profilesync` | A profile, as the people who see it see it — two real relays, five people. |
-| `pulltunnel` | The tunnel `deploy.sh --prebuilt` pulls through (scripts/lib/pull-tunnel.sh). |
-| `push` | connecting subscribes nobody; switch starts off at the shortest window; five windows offered |
-| `pusherrors` | What the user is told when a push call does not get JSON back. |
-| `pushrenew` | A switch that says "on" has to mean the phone will ring. |
-| `pushurgency` | A notification the vendor is allowed to sit on is a notification nobody gets. |
-| `qraudit` | The strict QR audit, run against every code the app can put on a screen. |
-| `qrkit` | The QR kit: density, decoding, and the controls around them. |
-| `qrscreen` | Every QR the app puts on a screen, read back off the screen. |
-| `qrtext` | QR codes for text that is not English. |
-| `reactions` | Reacting to a message, on a desktop-sized screen. |
-| `receipts` | A read receipt can be turned off, and turning it off stops the reply. |
-| `relaychoice` | Best relay (docs/RELAY-NETWORK.md, "Best relay"). |
-| `relaydirectory` | Relay families: an operator-signed directory of relays (docs/RELAY-NETWORK.md, "Relay families"). |
-| `relaydiscovery` | «کشف محلی» — finding a relay. |
-| `relayguests` | Guest mode on the relays (scripts/lib/relay-guests.js and its wiring in scripts/server.js), driven by clients that prove their key as the app does. |
-| `relayidentity` | A relay has a name it cannot lie about, and a client that checks it. |
-| `relaylink` | Two relays that know which relay they are talking to. |
-| `relaymirrors` | A relay reachable at two addresses, and an impostor that claims to be one. |
-| `relaypartners` | Partners: families of relays run by different operators, linked through their gateways once an admin approves (docs/RELAY-NETWORK.md, "Linking with other operators"). |
-| `relayscale` |  |
-| `relaythroughput` | That queuing a file for an absent peer costs the same per chunk from the first chunk to the last. |
-| `relayupdateroutes` | Two real relays (scripts/server.js) of one signed family, and an update: |
-| `relayupdates` | A relay's updates (scripts/lib/relay-updates.js), with its network, its clock, its users and the step that applies a package all stood in for: |
-| `release36` | Production UI regression: |
-| `release37` | Production UI regression: |
-| `release44` | chat-v44. Three things that shipped broken, each asserted on measured geometry rather than on a screenshot: |
-| `release48` | chat-v48. - the phone's quick-access bar survives a lock and a quick-unlock; |
-| `retention` | The retention rules, exercised directly against the relay's own store. |
-| `run-all` | runs every suite against a running instance and prints one table |
-| `screenguard` | The screen guard's page half, in a browser: the cover is drawn, solid, over the whole window at wide and phone widths (the native halves are the platform's own switches and are compiled, not driven, here). |
-| `shellui` | The desktop app against a stand-in shell: the relay question comes only with no relay or an address that is none, never because the app was opened; no notices-while-closed switch. |
-| `scroll` | long thread scrolls; after sending it sits at the newest message; long press turns selection on |
-| `scrollmob` | same as scroll at a phone viewport |
-| `sealedsender` | Sealed sender and padding, read off the relay's own mailbox file. |
-| `security` | What the relay gives away, and what it lets an unauthenticated stranger do. |
-| `security3` | search finds a message across conversations, highlighted, with its conversation |
-| `sendsession` | "They are offline" is the wrong thing to say to somebody whose recipient is online and typing. |
-| `settingsui` | Settings section naming, no list heading, no placeholder card (baseline-failing, §22.7) |
-| `siblingsync` | Two devices of one account, kept as one — while both are here, while one is away, and after the other has gone too. |
-| `sileotoasts` | The toasts, drawn by sileo (vendor/sileo, built by tools/vendor-sileo). |
-| `smartpath` | The route a connection across two relays takes, and what carries it. |
-| `smoke` | the page loads with its title; every script tag resolves; every asset carries a version tag |
-| `stego` |  |
-| `stegoreal` |  |
-| `stickerheavy` | A heavy sticker pack: |
-| `stickerlib` | The sticker library: recent, favourites, order, and picking several. |
-| `stickermanage` | Managing stickers and GIFs one by one. |
-| `stickermotion` | Stickers that keep moving, a still for every sticker, a sticker held up. |
-| `stickerperf` | Heavy moving packs on a desktop: |
-| `stickers` | sticker panel opens from the + menu; empty state before any import |
-| `stickerthumbs` | Thumbnails on the sticker pack manager's rows. |
-| `stress` | How much the relay can actually hold at once. |
-| `swapi` | The service worker hands out the app's own files, never the relay's answers. |
-| `swnotify` | What arrives on a phone when a message does. |
-| `tabsweep` | Every tab, one at a time, in both languages. |
-| `telegram` | What the operator reads in Telegram (scripts/lib/relay-report.js). |
-| `telegramsettings` | The Telegram bot's settings (scripts/lib/telegram-settings.js), which the central panel changes while the relay runs: |
-| `telegramstickers` | A Telegram sticker pack from its share link, through the relay. |
-| `transitpath` | A message crossing two relays, and the carrier learning nothing from it. |
-| `transitqueries` | What two linked relays answer besides carrying mail, and what one of them does when the link between them blinks. |
-| `transitseal` | The envelope a relay carries without knowing who it is for — and the two implementations of it agreeing. |
-| `turnchoice` | Choosing between two TURN servers, per contact. |
-| `turnserver` | The TURN server the stack ships, started from the image and with the arguments config/docker-compose.yaml gives it, and asked for what a call asks for: |
-| `twoservers` | Two independent deployments, one conversation across them. |
-| `uifix` | with two packs staged, picking the other pack does not close the panel and activates it |
-| `unifiedpush` | Waking an Android phone without Google in the path. |
-| `update-check` | The update checker's two decisions, neither of which is visible until it is wrong in front of a person: |
-| `updatenotice` | What a person sees when their server is about to update: |
-| `updatepackage` | An update package (scripts/lib/update-package.js): |
-| `updatepick` | Which file of a GitHub release a native build offers when a newer version is out (js/update-check.js): |
-| `upgrade` |  |
-| `uxfixes` | The 2026-08 bug sweep and UX pass, one check per reported fault. |
-| `vaultlock` |  |
-| `webpanel` | The central panel as a web app (docs/CONTROL-PANEL.md). |
-| `windowsnsis` | The Windows installer is made by Debian's NSIS in the builder image (config/Dockerfile.builder-windows), from Tauri's installer template. |
+The catalogue is generated and lives in [SUITES.md](SUITES.md) (`node tools/suite-catalogue.cjs`); the copy that stood here described the 2.3.0 suites. Names starting with `_` are harnesses (§22.4).
 
 ### Appendix C — Relay HTTP surface (`scripts/server.js`, all behind nginx on :1122)
 
@@ -1715,10 +1540,10 @@ Inside an envelope the **inner kinds** (never visible to the relay when sealed-s
 | Front door | a relay port/address that answers for another address (for blocked networks) |
 | Mirror | another address of the same relay (second domain, CDN) |
 | Guest mode | staying temporarily on another relay of the family while home is unreachable; identity kept, configured address never overwritten |
-| Identity | the person’s RSA-3072 key pair; its fingerprint is the account’s name; the same on every device of the account |
+| Identity | the person’s signing and agreement keys (Ed25519, X25519; RSA-3072 before 2.7); the fingerprint is the account’s name; the same on every device of the account |
 | Device key | an ECDSA P-256 key made on one install, never exported; signs roster entries |
 | Roster | the account’s signed list of devices, written by its primary |
-| Live session | a key shared by two online devices, made by the hybrid exchange (ECDH P-256 + ML-KEM-768), lifetime 7 days |
+| Live session | a key shared by two online devices, made by the hybrid exchange (ECDH P-256 + ML-KEM-768), which seeds the per-message ratchet |
 | kex-offer/3, kex-answer/3, kex-confirm | the three messages of the exchange; HKDF label `poorija-session-v3\|<transcript>` |
 | Prekey | a short-lived public key (15-day life, rotated at one third) published for people who are away; since 2.98.9x it has an ML-KEM-768 half and a signature by the identity key |
 | Seal | encryption of a message to a prekey (and, hybrid, to its post-quantum half) so a relay can store it for someone away; `poorija-offline-v3` |

@@ -14,8 +14,8 @@ labels: bug
 **Where**
 - Build: desktop native / web app / Android / iOS web app
 - Platform and version:
-- App version (Settings → About):
-- Server: your own / the public relay / not connected
+- App version (Settings → About me):
+- Server: your own / one somebody gave you / not connected
 
 **Anything in the console or logs**
 

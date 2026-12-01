@@ -10,7 +10,7 @@ node tests/regression.mjs                      # every guard and every suite, 4 
 node tests/regression.mjs --workers 3          # fewer workers if the machine is slow (see "Load")
 node tests/regression.mjs --only photos,push   # some suites
 node tests/regression.mjs --area calls         # one area
-node tests/regression.mjs --static             # only the guards (about a minute)
+node tests/regression.mjs --static             # only the guards and unit tests (a minute or two)
 node tests/regression.mjs --list               # what would run, and what is declared not runnable
 node tests/regression.mjs --allow-flaky        # a suite that passes on its retry is a warning
 ```
@@ -30,14 +30,16 @@ directly with `node tests/e2e/<suite>.mjs` needs a static server and a relay alr
    non-zero exit with a clean tally, is `CRASH` or `EMPTY`.
 3. **A failure is run again on a fresh stack.** If the second run passes the suite is `FLAKY`,
    named, with both logs, and `FLAKY` fails the gate: a test that sometimes lies is a defect of its own.
-4. **Nothing is skipped silently.** A suite that cannot run on this machine is in `NOT_RUNNABLE`
-   with the reason (no docker, no WebKit, no `src-tauri`, needs two deployments). A suite on disk
+4. **Nothing is skipped silently.** A suite that cannot be run is declared with the reason
+   (`NOT_RUNNABLE`: it needs two deployments, or drives something this app does not have; or what
+   it needs, such as Docker or a Playwright engine, is missing on this machine). A suite on disk
    that is neither run nor declared fails the gate itself.
 5. **Quarantine is a debt, not a pass.** A suite known to fail for a reason that is not the app's is
    in `QUARANTINE` with that reason. It still runs, is reported apart from the passes, and the gate
    **fails when a quarantined suite passes**, so nothing stays there after it is mended.
 6. **Guards first**: every shipped script parses; every suite and helper parses; each
-   `check:*` script of package.json (versions, assets, UI build, collisions, relay pins, relay parity, ML-KEM).
+   `check:*` script of package.json (assets, collisions, ML-KEM, nginx routes, relay parity, relay
+   pins, server parts, types, UI build, versions, web build); and the unit tests in `tests/unit/`.
 
 ### Load
 
@@ -60,6 +62,23 @@ every screen:
 | `sweep` | errors, overflow, clipped text, target size (24px), accessible names, overlap, raw values (`undefined`, an untranslated key), broken images, duplicate ids, contrast (hard floor 3:1; text between 3:1 and 4.5:1 is counted and may only go down), the wrong language | every tab, every Settings page, a conversation and its sheets, in Persian and English, at 320–1280px, in all fifteen themes |
 | `i18nparity` | a key missing from one language table, written twice with different words, named by `data-i18n*` and defined nowhere, empty, or left in the other language | `js/app.js`, `index.html` (no browser) |
 | `sourceaudit` | duplicate ids, dangling labels, images without alt, links without `rel`, inline handlers and inline scripts (counted; may only go down), manifest icons that exist at the size they claim, every link and every command in every Markdown file | `index.html`, `manifest.webmanifest`, the documents (no browser) |
+
+## As it stands (2026-12-01)
+
+The sections from "The audit of 2026-11-16" on are dated records. What differs today:
+
+- **Quarantined, six:** `callreal`, `chataudit`, `controls`, `formatbar`, `chatnavfit`,
+  `sileotoasts`; each reason is in `QUARANTINE` in the gate.
+- **Declared not runnable:** `twoservers`, `release37`, `uxfixes`, `nativeui`, `interop`
+  (the reasons are in `NOT_RUNNABLE`). The native shell's sources are in `src-tauri/`, and
+  `native-shell` runs.
+- **Unit tests exist** (`tests/unit/*.test.mjs`, Node's own runner) and are part of the guards.
+- **Ratchets:** no inline event handler or inline script in `index.html`, and `script-src` carries
+  no `'unsafe-inline'` (since 2.20.0); `sourceaudit` also caps the uses of `innerHTML` (225, of
+  which 106 from templates); `sweep` caps low-contrast places at 2.
+- **Open:** `devicesync2` can fail as a whole under the gate (its history check reports that nothing
+  arrived) while it passes alone; a suite killed in the middle leaves the relays and page server it
+  started running.
 
 ## The audit of 2026-11-16
 

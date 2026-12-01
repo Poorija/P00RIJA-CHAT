@@ -15,7 +15,8 @@ Email **p00rija@tutamail.com** with:
 - what the flaw lets an attacker do,
 - the steps or code needed to reproduce it,
 - the version you tested (the About page shows it), and
-- the browser and system (the app is a web app that installs to the home screen).
+- the browser and system, or which native app (the app is a web app that installs
+  to the home screen; desktop and Android apps are built from the same code).
 
 You will get an acknowledgement. A fix ships before the details are made public,
 and you will be credited in the release notes unless you ask otherwise.
@@ -27,9 +28,11 @@ backport branches.
 
 ### Scope
 
-In scope: the browser payload (`js/`, `css/`, `sw.js`, `index.html`), the relay
-(`scripts/server.js`, `standalone-relay/`), the server stack (`config/`,
-`docker/`), and the build and deployment scripts.
+In scope: the browser payload (`js/`, `css/`, `sw.js`, `index.html`), the native
+shells (`src-tauri/`), the relay and its media forwarder (`scripts/server.js`,
+`scripts/server-main.js`, `scripts/server/`, `scripts/lib/`, `scripts/sfu.js`,
+`standalone-relay/`), the server stack (`config/`, `docker/`), the central panel
+(`tools/panel/`), and the build and deployment scripts.
 
 Out of scope: findings that need physical access to an unlocked device, attacks
 that assume the user's master password is already known, and the deliberate
@@ -39,21 +42,61 @@ design limits listed below.
 
 These are known, documented properties, not vulnerabilities:
 
-- **Metadata is not hidden.** The relay sees who is online, who talks to whom,
-  and when — it just cannot read what they say.
-- **There is no post-compromise security.** Sessions use an ephemeral hybrid
-  exchange (ECDH P-256 with ML-KEM-768) and keys expire, but there is no double
-  ratchet. An attacker who steals a live session
-  key can read that session until it rotates.
-- **Queued messages expire.** A message that is never delivered stops being
-  openable after 15 days, when the prekey that sealed it is destroyed.
-- **History on disk is only as strong as the master password.** The vault is
-  encrypted, but the key is derived from that password.
+- **Metadata is not hidden.** The relay sees who is online and from which network
+  address, which devices ask it to connect them, and, for every message that goes
+  through it, which connection handed it over, where it is going (the recipient,
+  or for a linked relay that relay), when and roughly how large it is — it cannot
+  read what is said. A sealed message toward a current build carries no sender in
+  what the relay keeps.
+- **Your network address can be seen.** A direct connection or call shows each
+  side the other's address, and the TURN server sees both. Google's and Twilio's
+  public STUN servers are asked when that switch is on, or, if it was never set,
+  when no TURN server is configured.
+- **The server serves the code.** Whoever controls the server a web app is loaded
+  from can change the code that does the encrypting; trust it as you would the
+  author.
+- **A stolen device state is not shut out at once.** What an unlocked device holds
+  includes its identity keys, its history and the prekeys that open sealed
+  messages still waiting. Messages have a key each (Double Ratchet with X25519 and
+  ML-KEM-768 steps): a copy of that state opens what comes next until both sides
+  have taken a new step, and not the traffic of messages already read. Keys for
+  messages that have not arrived are kept up to 48 hours, and the receiving keys
+  of the last eight earlier key exchanges for 14 days. Toward a contact on a build
+  older than 2.9 the session does not heal; older than 2.8, one key serves a
+  conversation for up to seven days.
+- **There is no ratchet per pair of devices.** Ratchets are kept per contact, and
+  the devices of one account share its fingerprint, so a frame reflected between
+  them is not stopped ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
+- **Queued messages expire.** A message sealed to a prekey stops being openable
+  when that prekey is destroyed, at most 15 days after it was made; a file or
+  media waits 7 days at the relay by default. A contact on an old build that
+  publishes no prekey is sealed to its identity key, which does not expire.
+- **History on disk is only as strong as the master password**: the key that
+  encrypts it is stored locked under a key derived from the password (Argon2id).
+  The security questions do not open it: a password set through them starts an
+  empty vault.
+  **One exception:** where a browser's passkey offers neither PRF nor large-blob
+  storage, passkey quick unlock keeps the master password encrypted under a key
+  stored beside it, so whoever copies the browser's storage can open everything.
+  The app then says it enabled a "browser-compatible fallback"; leave quick unlock
+  off if that matters.
+- **Locking hides; it does not erase keys.** A locked app goes on receiving, so
+  the key that opens the stored data stays in memory until the tab or the app is
+  closed.
+- **Not everything is inside the vault.** Language, theme and a few settings of the
+  device, the state of the push subscription, hashes of the security answers and
+  the two-step verification secret are readable on the device — two-step
+  verification is a question the lock screen asks, not encryption. With a
+  notification switch on, the contact names a notification may show are kept
+  where the service worker can read them.
 - **The first prekey of a contact is trusted on first sight.** A relay that
   leaves the post-quantum half out of it is not noticed until the contact has
   been seen with both halves; compare safety numbers for anyone who matters.
-- **The packages are not notarized or Authenticode-signed.** (There are no native
-  packages yet; the app is a web app.)
+- **The native packages are not signed for distribution:** on macOS they are not
+  notarised, on Windows they carry no Authenticode signature, and there is no
+  signed iOS build; Android packages are signed with the project's own key.
+  `SHA256SUMS.txt` shows that a file arrived whole; it is not signed, so it does
+  not show who built it.
 - **No independent audit has been done.**
 
 ## فارسی
@@ -67,7 +110,8 @@ These are known, documented properties, not vulnerabilities:
 - این نقص به مهاجم اجازهٔ چه کاری می‌دهد،
 - مراحل یا کد لازم برای بازتولید،
 - نسخه‌ای که آزمودید (در صفحهٔ «درباره» هست)، و
-- مرورگر و سیستم (برنامه یک وب‌اپ است که روی صفحهٔ اصلی نصب می‌شود).
+- مرورگر و سیستم، یا اینکه کدام برنامهٔ بومی (برنامه یک وب‌اپ است که روی صفحهٔ اصلی
+  نصب می‌شود؛ برنامه‌های دسکتاپ و Android از همان کد ساخته می‌شوند).
 
 پاسخ دریافت می‌کنید. اصلاح پیش از عمومی شدن جزئیات منتشر می‌شود و نامتان در
 یادداشت انتشار می‌آید، مگر آنکه نخواهید.
@@ -78,9 +122,10 @@ These are known, documented properties, not vulnerabilities:
 
 ### دامنه
 
-داخل دامنه: بار مرورگر (`js/`، `sw.js`، `index.html`)، رله
-(`scripts/server.js`، `standalone-relay/`)، پشتهٔ سرور (`config/`، `docker/`) و
-اسکریپت‌های ساخت و استقرار.
+داخل دامنه: بار مرورگر (`js/`، `css/`، `sw.js`، `index.html`)، پوسته‌های بومی
+(`src-tauri/`)، رله و رسانه‌رسان آن (`scripts/server.js`، `scripts/server-main.js`،
+`scripts/server/`، `scripts/lib/`، `scripts/sfu.js`، `standalone-relay/`)، پشتهٔ سرور
+(`config/`، `docker/`)، پنل مرکزی (`tools/panel/`) و اسکریپت‌های ساخت و استقرار.
 
 بیرون از دامنه: یافته‌هایی که به دسترسی فیزیکی به دستگاه قفل‌نشده نیاز دارند،
 حمله‌هایی که رمز مستر را از پیش معلوم می‌گیرند، و محدودیت‌های عمدی زیر.
@@ -89,14 +134,47 @@ These are known, documented properties, not vulnerabilities:
 
 این‌ها ویژگی‌های شناخته‌شده و مستندند، نه آسیب‌پذیری:
 
-- **فراداده پنهان نیست.** رله می‌بیند چه کسی آنلاین است، با چه کسی و چه وقت حرف
-  می‌زند — فقط نمی‌تواند بخواند چه می‌گویند.
-- **امنیت پس از افشا وجود ندارد.** نشست‌ها از ECDH گذرا استفاده می‌کنند و کلیدها
-  منقضی می‌شوند، ولی double ratchet نیست. مهاجمی که کلید نشست زنده را بدزدد تا
-  چرخش بعدی همان نشست را می‌خواند.
-- **پیام‌های صف‌شده منقضی می‌شوند.** پیامی که هرگز تحویل نشود، پس از ۱۵ روز — با
-  نابودی prekeyی که آن را مهر کرده — دیگر باز نمی‌شود.
-- **تاریخچهٔ روی دیسک فقط به قوت رمز مستر است.** خزانه رمزگذاری شده، ولی کلیدش
-  از همان رمز مشتق می‌شود.
-- **بسته‌ها notarize یا Authenticode-signed نیستند.** چک‌سام‌ها را بررسی کنید.
+- **فراداده پنهان نیست.** رله می‌بیند چه کسی و از کدام نشانی شبکه آنلاین است، کدام
+  دستگاه‌ها از او می‌خواهند به هم وصلشان کند، و برای هر پیامی که از آن می‌گذرد اینکه کدام
+  اتصال تحویلش داد، به کجا می‌رود (گیرنده، یا برای رلهٔ پیوندی همان رله)، چه وقت و حدوداً به
+  چه اندازه — ولی نمی‌تواند بخواند چه می‌گویند. پیامِ مهرشده برای نسخه‌های امروزی، در آنچه
+  رله نگه می‌دارد فرستنده ندارد.
+- **نشانی شبکهٔ شما دیده می‌شود.** اتصال یا تماس مستقیم نشانی هر طرف را به دیگری نشان
+  می‌دهد و سرور TURN هر دو را می‌بیند. سرورهای STUN عمومی Google و Twilio وقتی پرسیده
+  می‌شوند که آن سوییچ روشن باشد، یا اگر هرگز تنظیم نشده، وقتی سرور TURNای پیکربندی نشده باشد.
+- **کد را سرور می‌دهد.** هر که سروری را که وب‌اپ از آن بار می‌شود در دست داشته باشد،
+  می‌تواند کدِ رمزکننده را عوض کند؛ به آن همان‌قدر اعتماد کنید که به نویسنده.
+- **وضعیتِ دزدیده‌شدهٔ دستگاه بی‌درنگ بیرون نمی‌ماند.** آنچه دستگاهِ بازشده در خود دارد
+  شامل کلیدهای هویت، تاریخچه و prekeyهایی است که پیام‌های مهرشدهٔ در راه را باز می‌کنند. هر
+  پیام کلید خودش را دارد (Double Ratchet با گام‌های X25519 و ML-KEM-768): نسخه‌ای از آن
+  وضعیت، آنچه را بعداً می‌آید تا برداشتن گام تازه از سوی دو طرف باز می‌کند، ولی ترافیکِ
+  پیام‌های خوانده‌شده را نه. کلید پیام‌هایی که هنوز نرسیده‌اند تا ۴۸ ساعت و کلیدهای دریافتِ
+  هشت تبادل کلیدِ قبلی تا ۱۴ روز نگه داشته می‌شوند. با مخاطبی با نسخهٔ قدیمی‌تر از 2.9 نشست
+  خودش را ترمیم نمی‌کند؛ قدیمی‌تر از 2.8، یک کلید تا هفت روز برای گفتگو به کار می‌رود.
+- **ratchet جدا برای هر جفت دستگاه نیست.** ratchetها به ازای مخاطب نگه داشته می‌شوند و
+  دستگاه‌های یک حساب اثرانگشت مشترک دارند، پس فریمی که بین آن‌ها بازتاب داده شود متوقف
+  نمی‌شود ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
+- **پیام‌های صف‌شده منقضی می‌شوند.** پیامی که برای یک prekey مهر شده با نابودی آن دیگر
+  باز نمی‌شود، حداکثر ۱۵ روز پس از ساخته‌شدنش؛ فایل و رسانه به‌طور پیش‌فرض ۷ روز نزد رله
+  می‌ماند. برای مخاطبی با نسخهٔ قدیمی که prekey منتشر نمی‌کند، مهر با کلید هویت است که منقضی
+  نمی‌شود.
+- **تاریخچهٔ روی دیسک فقط به قوت رمز مستر است**: کلیدی که آن را رمز می‌کند زیر کلیدی که
+  از رمز ساخته می‌شود (Argon2id) قفل است. سؤال‌های امنیتی آن را باز نمی‌کنند: رمزی که از راه آن‌ها
+  گذاشته شود خزانه‌ای خالی می‌سازد. **یک استثنا:** در مرورگری که passkey آن نه PRF دارد
+  و نه large-blob، بازکردن سریع با passkey رمز مستر را با کلیدی که کنارش ذخیره شده رمز می‌کند،
+  پس هر که حافظهٔ مرورگر را کپی کند همه‌چیز را باز می‌کند. برنامه در این حالت می‌گوید «fallback سازگار این
+  مرورگر» را فعال کرده است؛ اگر مهم است بازکردن سریع را خاموش بگذارید.
+- **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
+  کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
+- **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ
+  پاسخ‌های امنیتی و راز تأیید دومرحله‌ای روی دستگاه خواندنی‌اند — تأیید دومرحله‌ای پرسشی است
+  که صفحهٔ قفل می‌پرسد، نه رمزنگاری. وقتی یکی از سوییچ‌های اعلان روشن است، نام مخاطبانی که
+  اعلان ممکن است نشان دهد جایی نگه داشته می‌شود که service worker بتواند بخواند.
+- **اولین prekey مخاطب در نگاه اول پذیرفته می‌شود.** رله‌ای که نیمهٔ پساکوانتومی
+  را از آن حذف کند، تا وقتی مخاطب یک‌بار با هر دو نیمه دیده نشده، به چشم نمی‌آید؛
+  برای هر کسی که مهم است شمارهٔ امنیتی را تطبیق دهید.
+- **بسته‌های بومی برای توزیع امضا نشده‌اند:** روی macOS notarize نشده‌اند، روی Windows
+  امضای Authenticode ندارند و ساخت امضاشده‌ای برای iOS نیست؛ بسته‌های Android با کلید خود
+  پروژه امضا می‌شوند. `SHA256SUMS.txt` نشان می‌دهد فایل کامل رسیده؛ خودش امضا ندارد، پس
+  نشان نمی‌دهد چه کسی آن را ساخته است.
 - **هیچ ممیزی مستقلی انجام نشده است.**

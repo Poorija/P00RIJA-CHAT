@@ -13,8 +13,12 @@ Source code, documentation and releases: https://github.com/Poorija/P00RIJA-CHAT
 - `poorija/p00rija-chat-cert-renewer`: the TLS certificate (Let's Encrypt or self-signed).
 - `poorija/p00rija-chat-panel`: the central panel for all your servers.
 
-Tags: the version (for example `2.98.84`) and `latest`, for linux/amd64 and
+Tags: the version of the release and `latest`, for linux/amd64 and
 linux/arm64.
+
+This ready-made stack has no group-call media forwarder (SFU), so group calls
+stay a mesh between the devices. The stack built from the source
+(`config/docker-compose.yaml`) has one.
 
 ## A server in one line
 
@@ -51,9 +55,10 @@ Full guide: https://github.com/Poorija/P00RIJA-CHAT#readme
 
 ## فارسی
 
-مجموعهٔ رمزنگاری آفلاین‌محور و پیام‌رسان رمزنگاری‌شدهٔ سرتاسری. شامل برنامه،
+پیام‌رسان رمزنگاری‌شدهٔ سرتاسری با گروه و تماس صوتی و تصویری. شامل برنامه،
 رله با لینک‌های پساکوانتومی، تماس از راه TURN و داشبورد مانیتورینگ. نرم‌افزار
-آزاد (AGPL-3.0).
+آزاد (AGPL-3.0). این استک آماده رسانه‌رسانِ تماس گروهی (SFU) ندارد و تماس گروهی
+مستقیم بین دستگاه‌ها (mesh) می‌ماند.
 
 **یک سرور با یک خط:**
 
@@ -62,7 +67,8 @@ curl -fsSL https://raw.githubusercontent.com/Poorija/P00RIJA-CHAT/main/scripts/d
 ```
 
 - نصب‌کننده دامنه را می‌پرسد، یا از IP سرور استفاده می‌کند.
-- پورت‌های پیش‌فرض: ۸۵۸۵، ۳۴۷۸، ۵۳۴۹ و ۴۹۱۵۲ تا ۵۰۱۵۲/udp.
+- پورت‌های پیش‌فرض: ۱۱۲۲ (برنامه و داشبورد)، ۱۱۴۷۸ (udp و tcp) و ۱۱۳۴۹ (TURN)،
+  ۴۰۰۰۰ تا ۴۰۵۰۰/udp (بازهٔ رلهٔ TURN) و ۸۰ (فقط برای Let's Encrypt).
 - نام کاربری داشبورد `admin` است. رمز تصادفی است و در اولین اجرا ساخته می‌شود.
   نصب‌کننده نشانش می‌دهد و در `docker logs` هم هست. از داشبورد عوضش کنید.
 

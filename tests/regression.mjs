@@ -109,7 +109,7 @@ const AREAS = [
   ['stickers-gifs', /^(stick|gif|telegramstickers)/],
   ['qr', /^(qr|androidqr|othercodes)/],
   ['push-notifications', /(push|swnotify|alerts|updatenotice)/],
-  ['security-crypto', /^(cryptocore|forwardsecrecy|keytrust|keyverify|downgrade|oracle|prekey|hybrid|holdhybrid|sealedsender|atrest|duress|emergency|vaultlock|lockdefence|firstpassword|stego|csp|familycsp|security|audit|hostileframes|screenguard|idbsafety|legacypurge|panicconfirm|phantom|chatlock2|guestmode)/],
+  ['security-crypto', /^(cryptocore|forwardsecrecy|keytrust|keyverify|downgrade|oracle|prekey|hybrid|holdhybrid|sealedsender|atrest|duress|emergency|vaultlock|lockdefence|lockedreset|firstpassword|stego|csp|familycsp|security|audit|hostileframes|screenguard|idbsafety|legacypurge|panicconfirm|phantom|chatlock2|guestmode)/],
   ['delivery-offline', /^(offline|delivery|retention|maildelivery|resume|peerless|sendsession|history|persist|filetransfer|filemgr|bigfile|receipts|reactions|disconnect|mediaheal|mediaerrors|sibling|devicesync|devicelink|devicebeacon|devicegovern|profilesync|forwardall|deleteconversation|holdhybrid)/],
   ['relay-network', /^(relay|transit|twoservers|homerelay|linkrelays|smartpath|pulltunnel|clientdirectory|certkeeper|allowlist|bootstrap|messagerequests|three|interop)/],
   ['panel-monitor', /^(panel|webpanel|opspanel|centralpanel|monitor)/],

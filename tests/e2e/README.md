@@ -23,11 +23,14 @@ load.
 
 ## Running them
 
+The gate before a release runs every suite on a stack of its own
+(`node tests/regression.mjs`, [docs/REGRESSION.md](../../docs/REGRESSION.md)).
+
 For an isolated local stack (fresh relay stores and automatic shutdown):
 
 ```sh
-npm run test:local -- release37 release36 callquality
-E2E_ENGINE=webkit npm run test:local -- release37
+npm run test:local -- release36 callquality
+E2E_ENGINE=webkit npm run test:local -- release36
 npm run test:local # all suites
 ```
 
@@ -80,9 +83,12 @@ PKG_URL=http://localhost:8123 node tests/e2e/smoke.mjs
 ```
 
 Screenshots land in `tests/e2e/screenshots/` (git-ignored). The whole set takes
-about 25 minutes; a single suite is 2–6.
+hours; most single suites take a few minutes.
 
 ## What each one covers
+
+A selection; the check counts are those of when each row was written. Every suite
+and what it says it checks is listed in [docs/SUITES.md](../../docs/SUITES.md).
 
 | suite | checks | what it proves |
 |---|---|---|
