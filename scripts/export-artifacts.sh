@@ -195,8 +195,12 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 && git -C "$ROOT" rev-pars
         printf '%s\nThe public export of that commit: what is private to the build machine is replaced.\n' "$commit" \
             > "$EXPORT/Source/COMMIT.txt"
         # A dirty tree means the archive is NOT what was built. Say so here
-        # rather than letting somebody find out by diffing.
-        if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then
+        # rather than letting somebody find out by diffing. A file git does not
+        # know counts when it lies in a folder: the packages are made from whole
+        # folders, and from the files at the top by name.
+        changed="$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)"
+        added="$(git -C "$ROOT" ls-files --others --exclude-standard 2>/dev/null | grep -c /)"
+        if [ -n "$changed" ] || [ "$added" -gt 0 ]; then
             printf 'NOTE: the working tree had uncommitted changes when this was exported,\nso the binaries may not match this source exactly.\n' \
                 >> "$EXPORT/Source/COMMIT.txt"
         fi
@@ -225,9 +229,11 @@ fi
 # apart from one that was built wrong.
 # Finder writes .DS_Store into any directory it is shown, and it was ending up
 # both in Export/ and in the manifest — a checksum line for a file that is not
-# part of the release and changes every time the folder is opened.
+# part of the release and changes every time the folder is opened. GitHub/ is
+# left out too: github-release-files.sh makes it afterwards, with a manifest of
+# its own, and what an earlier release left there is none of this one's.
 find "$EXPORT" -name '.DS_Store' -delete 2>/dev/null
-( cd "$EXPORT" && find . -type f ! -name SHA256SUMS.txt ! -name '.DS_Store' -print0 \
+( cd "$EXPORT" && find . -type f ! -name SHA256SUMS.txt ! -name '.DS_Store' ! -path './GitHub/*' -print0 \
     | sort -z | xargs -0 shasum -a 256 > SHA256SUMS.txt )
 
 echo

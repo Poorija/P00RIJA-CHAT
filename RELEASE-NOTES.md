@@ -1,3 +1,30 @@
+# P00RIJA Chat 2.21.6
+
+Version 2.21.6 · build chat-v48
+
+**Fixed — the relay address could be replaced by another relay's**
+
+- An answer from a relay that arrived after the app had stopped using it was written
+  over the configured relay address. This could happen with a relay that had taken
+  the device in as a guest while home was unreachable, once home was back or that
+  relay had refused the device; the app then connected to it as one of its own users.
+  Such an answer is now dropped, and the relay in use is asked.
+
+**Known limits**
+
+- A device that has already been moved this way is not moved back by this version:
+  set the home relay's address again in the settings.
+- The step that moves a plain-HTTP relay address to https writes it without checking
+  whether the address was changed meanwhile.
+
+**For those who build it**
+
+- The checksum list of a build no longer names the upload folder, and the note about
+  uncommitted changes ignores files at the top of the project that git does not know.
+- The Mac build leaves the generated schemas as they were, a Linux build whose
+  linuxdeploy did not run is tried once more, and a new version number reaches the
+  generated Android project.
+
 # P00RIJA Chat 2.21.5
 
 Version 2.21.5 · build chat-v47

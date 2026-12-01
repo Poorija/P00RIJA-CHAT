@@ -8,8 +8,10 @@
 
 /* The release scripts, each run for real in a throw-away repository with
  * stand-ins for the builders: what a release hands out carries nothing private,
- * the two Android packages both arrive, a container build leaves the tree as it
- * found it, and a provenance written again is signed again.
+ * the two Android packages both arrive, a container or Mac build leaves the tree
+ * as it found it, a download that failed is asked for once more, a new version
+ * number reaches the Android project, and a provenance written again is signed
+ * again.
  *   node --test tests/unit/
  */
 import test from 'node:test';
@@ -53,7 +55,8 @@ function repository(t, tracked = {}) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const copy = ['scripts/export-artifacts.sh', 'scripts/build-github-folder.sh', 'scripts/github-release-files.sh',
     'scripts/github-release-notes.mjs', 'scripts/check-private-strings.sh', 'scripts/build-android.sh', 'scripts/mobile-env.sh',
-    'scripts/build-native-docker.sh', 'scripts/build-windows-docker.sh', 'scripts/keep-tree.sh', 'tools/release-provenance.mjs'];
+    'scripts/build-native-docker.sh', 'scripts/build-windows-docker.sh', 'scripts/keep-tree.sh', 'tools/release-provenance.mjs',
+    'scripts/build-macos.sh', 'tools/bump-version.cjs'];
   for (const file of copy) if (fs.existsSync(path.join(ROOT, file))) write(dir, file, fs.readFileSync(path.join(ROOT, file)), 0o755);
   write(dir, 'package.json', JSON.stringify({ version: VERSION, buildTag: 'chat-v999' }));
   write(dir, 'package-lock.json', '{"as":"committed"}\n');
@@ -217,4 +220,101 @@ test('a provenance written again is signed again', options, (t) => {
   writeIt();
   const verdict = spawnSync('ssh-keygen', ['-Y', 'verify', '-f', signers, '-I', 'p00rija@tutamail.com', '-n', 'p00rija-release', '-s', `${json}.sig`], { input: fs.readFileSync(json) });
   assert.equal(verdict.status, 0, String(verdict.stderr));
+});
+
+test('the checksum list names nothing of the folder that is uploaded', options, (t) => {
+  const { dir } = repository(t);
+  write(dir, 'Export/GitHub/RELEASE-NOTES.md', 'of the release before this one');
+  const done = run(dir, 'scripts/export-artifacts.sh');
+  assert.equal(done.code, 0, done.text);
+  const sums = read(dir, 'Export/SHA256SUMS.txt');
+  assert.match(sums, /Source\/COMMIT\.txt/);
+  assert.doesNotMatch(sums, /GitHub\//);
+});
+
+test('the commit note speaks of uncommitted changes only when one could be in a package', options, (t) => {
+  const { dir, git } = repository(t, { 'js/app.js': 'as committed\n' });
+  const note = () => {
+    const done = run(dir, 'scripts/export-artifacts.sh');
+    assert.equal(done.code, 0, done.text);
+    return /uncommitted changes/.test(read(dir, 'Export/Source/COMMIT.txt'));
+  };
+  /* Somebody's own file beside the project goes into nothing. */
+  write(dir, 'next_step.md', 'mine');
+  assert.equal(note(), false, 'a file at the top that git does not know');
+  write(dir, 'js/new.js', 'in the payload');
+  assert.equal(note(), true, 'a new file in a folder the packages are made from');
+  fs.rmSync(path.join(dir, 'js/new.js'));
+  write(dir, 'js/app.js', 'changed\n');
+  assert.equal(note(), true, 'a changed file');
+  git('checkout', '--', 'js/app.js');
+  assert.equal(note(), false);
+});
+
+test('a Mac build leaves the tree alone, whether it succeeds or not', options, (t) => {
+  const { dir, git } = repository(t);
+  const bundle = 'src-tauri/target/aarch64-apple-darwin/release/bundle';
+  write(dir, 'bin/uname', '#!/bin/sh\necho Darwin\n', 0o755);
+  write(dir, 'bin/codesign', '#!/bin/sh\nexit 0\n', 0o755);
+  write(dir, 'bin/npx', `#!/bin/sh
+echo rewritten > src-tauri/gen/schemas/acl-manifests.json
+echo new > src-tauri/gen/schemas/macOS-schema.json
+[ -f bin/fail ] && exit 3
+mkdir -p "${bundle}/macos/P00RIJA Chat.app" ${bundle}/dmg
+echo package > ${bundle}/dmg/x.dmg
+`, 0o755);
+  const env = { PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`, APPLE_SIGNING_IDENTITY: '' };
+  const done = run(dir, 'scripts/build-macos.sh', ['arm64'], env);
+  assert.equal(done.code, 0, done.text);
+  assert.equal(git('status', '--porcelain').trim(), '', done.text);
+  write(dir, 'bin/fail', '');
+  const failed = run(dir, 'scripts/build-macos.sh', ['arm64'], env);
+  assert.equal(failed.code, 3, failed.text);
+  assert.equal(git('status', '--porcelain').trim(), '', failed.text);
+});
+
+test('a Linux build whose linuxdeploy did not come whole is tried once more, and only then', options, (t) => {
+  const { dir } = repository(t);
+  const bundle = 'src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb';
+  /* bin/says: what the build prints when it fails. bin/failures: how many times it does. */
+  write(dir, 'bin/docker', `#!/bin/sh
+case "$1" in
+  info|build) exit 0 ;;
+  run) n=$(( $(cat bin/runs 2>/dev/null || echo 0) + 1 )); echo $n > bin/runs
+       if [ $n -le $(cat bin/failures) ]; then cat bin/says >&2; exit 1; fi
+       mkdir -p ${bundle}; echo package > ${bundle}/x.deb; exit 0 ;;
+esac
+`, 0o755);
+  const env = { PATH: `${path.join(dir, 'bin')}:${process.env.PATH}` };
+  const attempt = (failures, says) => {
+    fs.rmSync(path.join(dir, 'bin/runs'), { force: true });
+    write(dir, 'bin/failures', String(failures));
+    write(dir, 'bin/says', says);
+    const done = run(dir, 'scripts/build-native-docker.sh', ['true'], env);
+    return { ...done, runs: Number(read(dir, 'bin/runs')) };
+  };
+  const flake = 'failed to bundle project `failed to run linuxdeploy`\n';
+  const once = attempt(1, flake);
+  assert.deepEqual([once.code, once.runs], [0, 2], once.text);
+  const twice = attempt(2, flake);
+  assert.deepEqual([twice.code !== 0, twice.runs], [true, 2], twice.text);
+  const other = attempt(1, 'error[E0425]: cannot find value\n');
+  assert.deepEqual([other.code !== 0, other.runs], [true, 1], other.text);
+  assert.match(other.text, /E0425/);
+});
+
+test('a new version number reaches the generated Android project', options, (t) => {
+  const { dir } = repository(t, {
+    'package-lock.json': JSON.stringify({ version: VERSION, packages: { '': { version: VERSION } } }),
+    'src-tauri/Cargo.lock': `[[package]]\nname = "p00rija-chat"\nversion = "${VERSION}"\n`,
+  });
+  const file = 'src-tauri/gen/android/app/tauri.properties';
+  const bump = (...args) => execFileSync('node', ['tools/bump-version.cjs', ...args], { cwd: dir, stdio: 'pipe' });
+  /* Without an Android project none is made. */
+  bump('9.10.0', 'chat-v1000');
+  assert.ok(!there(dir, file));
+  /* Left behind at an older number than the one being left, as one was found. */
+  write(dir, file, '// THIS IS AN AUTOGENERATED FILE. DO NOT EDIT THIS FILE DIRECTLY.\ntauri.android.versionName=9.9.1\ntauri.android.versionCode=9009001');
+  bump('9.10.3', 'chat-v1001');
+  assert.equal(read(dir, file), '// THIS IS AN AUTOGENERATED FILE. DO NOT EDIT THIS FILE DIRECTLY.\ntauri.android.versionName=9.10.3\ntauri.android.versionCode=9010003');
 });

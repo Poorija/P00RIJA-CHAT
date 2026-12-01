@@ -44,6 +44,13 @@ else
     echo "Signing with: $APPLE_SIGNING_IDENTITY"
 fi
 
+# Tauri rewrites the generated schemas under src-tauri/gen/; they are put back,
+# so the tree still matches the commit the packages are named after. After a
+# change of capabilities, the new schemas come from `npx tauri build` or
+# `npx tauri dev` run directly.
+# shellcheck source=scripts/keep-tree.sh
+source scripts/keep-tree.sh
+
 npx tauri build --target "$RUST_TARGET" --bundles app,dmg
 status=$?
 if [ "$status" -ne 0 ]; then

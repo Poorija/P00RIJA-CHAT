@@ -2614,16 +2614,23 @@ lastForcedTurnRefresh = now;
 } else if (!needsTurn && !needsPresence && !needsPeerOrigin) return;
 if (isStaticDevAppOrigin() && !window.__POORIJA_DESKTOP__) return;
 try {
-const result = await probeRelayOrigin(chatServerOrigin());
+const asked = chatServerOrigin();
+const result = await probeRelayOrigin(asked);
 if (result) {
-applyRelayDiscoveryResult(result);
+applyRelayDiscoveryResult(result, asked);
 }
 } catch (error) {
 console.warn('Relay config hydration failed:', error);
 }
 }
-function applyRelayDiscoveryResult(result) {
+/* `asked` is the address the question went to, read before it went. The relay in
+   use can change while the answer is on its way: a guest stay begins, moves on
+   or ends, a mirror is taken or left. What the relay left behind says is
+   dropped. Applied, its address took the place of the configured one, and the
+   device went to live on a relay that had only sheltered it, or had refused it. */
+function applyRelayDiscoveryResult(result, asked) {
 if (!result?.origin || !result?.health) return false;
+if (asked !== chatServerOrigin()) return false;
 console.log(`[Discovery] Applying results from ${result.origin}`);
 /* A mirror in use is a detour (52-relay-mirrors.js), not the address the
    person configured: what it says about itself is applied, the configured
@@ -2685,8 +2692,12 @@ return false;
 })();
 if (cachedEndpointsUsable) { relayRedialStep = 0; return true; }
 if (!isStaticDevAppOrigin() || window.__POORIJA_DESKTOP__) {
-const result = await probeRelayOrigin(chatServerOrigin());
-if (applyRelayDiscoveryResult(result)) { relayRedialStep = 0; return true; }
+const asked = chatServerOrigin();
+const result = await probeRelayOrigin(asked);
+/* The relay in use changed meanwhile: the answer, or the lack of one, is about
+   the one left behind. The one in use now is asked. */
+if (asked !== chatServerOrigin()) return ensureRelayTransportReady();
+if (applyRelayDiscoveryResult(result, asked)) { relayRedialStep = 0; return true; }
 }
 // If configured server fails, try automatic discovery
 const discoveryResult = await discoverLocalRelayServer({ fullScan: false, silent: true });

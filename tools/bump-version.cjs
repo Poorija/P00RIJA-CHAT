@@ -59,6 +59,18 @@ for (const file of ['src-tauri/gen/apple/project.yml', 'src-tauri/gen/apple/p00r
   if (out === lock && !lock.includes(`name = "p00rija-chat"\nversion = "${next}"`)) { console.error('Cargo.lock: the p00rija-chat block was not found'); process.exit(1); }
   write('src-tauri/Cargo.lock', out);
 }
+/* The generated Android project keeps the number twice, outside git, and
+   check-versions reads it. Written from the new number whatever it said before:
+   one was found a release behind. The code is the one Tauri derives. */
+{
+  const file = 'src-tauri/gen/android/app/tauri.properties';
+  if (fs.existsSync(path.join(ROOT, file))) {
+    const [major, minor, patch] = next.split('.').map(Number);
+    write(file, read(file)
+      .replace(/^(tauri\.android\.versionName=).*$/m, `$1${next}`)
+      .replace(/^(tauri\.android\.versionCode=).*$/m, `$1${major * 1000000 + minor * 1000 + patch}`));
+  }
+}
 /* package-lock.json: the root's two places. */
 {
   const lock = JSON.parse(read('package-lock.json'));

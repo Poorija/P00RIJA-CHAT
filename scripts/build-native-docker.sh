@@ -100,19 +100,32 @@ source scripts/keep-tree.sh
 # bind-mounted, so an `npm install` inside the container would otherwise write
 # Linux platform binaries straight into the tree the host builds from.
 log_step "Running in the container: $BUILD_CMD"
-docker run --rm \
-    --privileged \
-    --platform "$DOCKER_PLATFORM" \
-    -v "$ROOT:/app" \
-    -v "poorija_cargo_registry_$ARCH_SUFFIX:/root/.cargo/registry" \
-    -v "poorija_npm_cache_$ARCH_SUFFIX:/root/.npm" \
-    -v "poorija_node_modules_$ARCH_SUFFIX:/app/node_modules" \
-    -e "CI=true" \
-    -e "APPIMAGE_EXTRACT_AND_RUN=1" \
-    -e "NO_STRIP=1" \
-    "$IMAGE_NAME" \
-    "set -e; npm install --no-audit --no-fund; $BUILD_CMD"
-status=$?
+build_in_container() {
+    docker run --rm \
+        --privileged \
+        --platform "$DOCKER_PLATFORM" \
+        -v "$ROOT:/app" \
+        -v "poorija_cargo_registry_$ARCH_SUFFIX:/root/.cargo/registry" \
+        -v "poorija_npm_cache_$ARCH_SUFFIX:/root/.npm" \
+        -v "poorija_node_modules_$ARCH_SUFFIX:/app/node_modules" \
+        -e "CI=true" \
+        -e "APPIMAGE_EXTRACT_AND_RUN=1" \
+        -e "NO_STRIP=1" \
+        "$IMAGE_NAME" \
+        "set -e; npm install --no-audit --no-fund; $BUILD_CMD"
+}
+said="$(mktemp)"
+build_in_container 2>&1 | tee "$said"
+status=${PIPESTATUS[0]}
+# The AppImage step downloads linuxdeploy on each build, and now and then what
+# arrives does not run; a plain second run has worked. Nothing else is retried:
+# under emulation a build takes hours.
+if [ "$status" -ne 0 ] && grep -q 'failed to run linuxdeploy' "$said"; then
+    log_warn "linuxdeploy did not run; building once more."
+    build_in_container
+    status=$?
+fi
+rm -f "$said"
 
 # `set -e` used to abort this script the moment the container returned
 # non-zero, so the reporting below never ran and a failed build looked silent.

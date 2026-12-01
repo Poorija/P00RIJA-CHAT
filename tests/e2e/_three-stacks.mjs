@@ -42,7 +42,7 @@ const dirlib = require(path.join(root, 'scripts', 'lib', 'relay-directory.js'));
 const AUTH = 'Basic ' + Buffer.from('admin:Local-Test-Only-Password-36').toString('base64');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function freePort() {
+export async function freePort() {
   return new Promise((resolve, reject) => {
     const probe = net.createServer();
     probe.once('error', reject);
@@ -113,12 +113,36 @@ function proxy(staticPort, relayPort, delay = { ms: 0 }) {
   };
 }
 
+/* A relay or a server that is not up by then is not coming. */
+const UP_WITHIN_MS = 60000;
+const PORT_TRIES = 5;
+
+/* The server the pages are read from. It has to say it is listening: a port
+   somebody else holds can answer too. On a collision, another port. */
+export async function startPageServer(pickPort = freePort) {
+  let said = '';
+  for (let attempt = 0; attempt < PORT_TRIES; attempt += 1) {
+    const port = await pickPort();
+    const child = spawn(process.execPath, ['scripts/dev-static.js'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    const listening = () => output.includes(`http://localhost:${port}`);
+    for (const until = Date.now() + UP_WITHIN_MS; Date.now() < until && !listening() && child.exitCode === null;) await sleep(100);
+    if (listening()) return { port, child };
+    try { child.kill('SIGKILL'); } catch (_error) { /* gone */ }
+    said = output;
+    if (!output.includes('EADDRINUSE')) break;
+  }
+  throw new Error(`the page server never came up:\n${said.slice(-2000)}`);
+}
+
 export async function startThreeStacks({ guests = { h: false, g1: true, g2: true }, clusters = {}, regions = {}, env = {}, names = ['h', 'g1', 'g2'], delays = {} } = {}) {
   const children = new Map();
   const logs = new Map();
   const proxies = [];
-  const staticPort = await freePort();
-  const staticChild = spawn(process.execPath, ['scripts/dev-static.js'], { cwd: root, env: { ...process.env, PORT: String(staticPort) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  /* First: every proxy keeps its port. */
+  const { port: staticPort, child: staticChild } = await startPageServer();
 
   const operatorPair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const operatorKey = operatorPair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
@@ -154,7 +178,9 @@ export async function startThreeStacks({ guests = { h: false, g1: true, g2: true
 
   const bed = { relays, operator, app: `http://localhost:${staticPort}`, logs: (name) => logs.get(name)?.() || '' };
 
-  bed.start = async (name) => {
+  /* One process on the relay's ports of the moment: true once it holds both,
+     false when somebody else holds one. */
+  const launch = async (name) => {
     const relay = relays[name];
     const dir = relay.dir;
     fs.writeFileSync(path.join(dir, 'relay-directory.json'), JSON.stringify(doc));
@@ -187,12 +213,32 @@ export async function startThreeStacks({ guests = { h: false, g1: true, g2: true
     child.stderr.on('data', (chunk) => { output += chunk; });
     children.set(name, child);
     logs.set(name, () => output);
-    for (let i = 0; i < 200; i += 1) {
+    /* The relay stays up when a port is taken, so its words decide. */
+    const taken = new RegExp(`EADDRINUSE[^\\n]*:(?:${relay.signal}|${relay.presence})\\b`);
+    const holds = () => output.includes(`signal server listening on port ${relay.signal} `) && output.includes(`presence socket listening on port ${relay.presence}`);
+    for (const until = Date.now() + UP_WITHIN_MS; Date.now() < until;) {
+      if (taken.test(output)) return false;
       if (child.exitCode !== null) throw new Error(`${name} exited early:\n${output.slice(-3000)}`);
-      try { if ((await fetch(`http://127.0.0.1:${relay.signal}/chat-health`)).ok) return relay; } catch (_error) { /* not yet */ }
+      if (holds()) {
+        try { if ((await fetch(`http://127.0.0.1:${relay.signal}/chat-health`, { signal: AbortSignal.timeout(2000) })).ok) return true; } catch (_error) { /* not yet */ }
+      }
       await sleep(100);
     }
     throw new Error(`${name} never came up:\n${output.slice(-3000)}`);
+  };
+
+  /* The ports were picked a moment, or after a restart minutes, ago. The proxy
+     reads them as they are now, so the relay's address does not move. */
+  bed.start = async (name) => {
+    const relay = relays[name];
+    for (let attempt = 1; !(await launch(name)); attempt += 1) {
+      if (attempt >= PORT_TRIES) throw new Error(`${name} found no free ports:\n${bed.logs(name).slice(-3000)}`);
+      await bed.stop(name);
+      relay.port.current = await freePort();
+      relay.signal = relay.port.current;
+      relay.presence = await freePort();
+    }
+    return relay;
   };
 
   bed.stop = async (name) => {
@@ -247,9 +293,5 @@ export async function startThreeStacks({ guests = { h: false, g1: true, g2: true
   };
 
   for (const name of names) await bed.start(name);
-  for (let i = 0; i < 100; i += 1) {
-    try { if ((await fetch(`${bed.app}/index.html`)).ok) break; } catch (_error) { /* not yet */ }
-    await sleep(100);
-  }
   return bed;
 }

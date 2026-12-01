@@ -1518,7 +1518,7 @@ Shell scripts in `scripts/` (deploy, setup, update, backup, cert renewal, instal
 | `groupparity` |  |
 | `groups` | group composer (name + member picker), group created locally |
 | `grouptwo` | A group whose members live on two relays and do not all know each other. |
-| `guestmode` | Guest mode in the app (js/chat/62-guest-mode.js), on three relays of one family (tests/e2e/_three-stacks.mjs). |
+| `guestmode` | Guest mode in the app (js/chat/62-guest-mode.js), on three relays of one family (tests/e2e/_three-stacks.mjs), among it that a late answer from a relay left behind never takes the configured address; the bed's port collisions are proven by tests/unit/test-bed.test.mjs. |
 | `help` |  |
 | `history-restart` | Real disk-backed Chromium + WebKit restarts, using production vault/chat code. |
 | `holdhybrid` | A message for a contact who can do better is not sealed with less. |

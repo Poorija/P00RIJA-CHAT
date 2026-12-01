@@ -181,6 +181,7 @@ try {
     await bed.start('h');
     const home = await until(async () => !(await stay(A)) && await inUse(A) === h.url && await connected(A), 60000);
     check('home is back: after two proofs the app goes home', home, `${JSON.stringify(await stay(A))} ${await inUse(A)}`);
+    check('the configured address is still home’s', await A.evaluate((url) => chatState.profile.serverUrl === url, h.url), await A.evaluate(() => chatState.profile.serverUrl));
     await sleep(3000);
     const book = (name) => { try { return JSON.parse(fs.readFileSync(path.join(bed.relays[name].dir, 'guests.json'), 'utf8')); } catch (_error) { return { guests: {} }; } };
     check('it said guest-end: the relay it was a guest on no longer lists it', !Object.values(book(lastOn).guests || {}).some((entry) => entry.fp === fp), lastOn);
@@ -193,12 +194,66 @@ try {
       check('a blip shorter than the wait moves nobody', !(await stay(A)) && await inUse(A) === h.url);
     }
 
+    if (wants('ladder')) {
+      /* A relay's answer that arrives when it is no longer the one in use. The
+         question goes out during a stay and is held until the stay has ended,
+         or moved on; the clock of guest mode stands still meanwhile. */
+      const late = await A.evaluate(async ({ first, second }) => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const probe = window.probeRelayOrigin;
+        const tick = window.guestTick;
+        window.guestTick = async () => {};
+        const configured = chatState.profile.serverUrl;
+        const stayOn = (origin) => ({ id: 'held', home: relayPinFor(configuredRelayOrigin())?.id, homeOrigin: configuredRelayOrigin(), origin, name: 'held' });
+        const answer = (origin) => ({ origin, health: { ok: true, service: 'poorija-chat-signal' } });
+        const kept = {};
+        for (const [asker, ask] of [['the TURN refresh', () => hydrateRelayTurnConfig()], ['the readiness check', () => ensureRelayTransportReady()]]) {
+          for (const [change, after] of [['the stay ended', null], ['the stay moved on', stayOn(second)]]) {
+            let release;
+            const held = new Promise((resolve) => { release = resolve; });
+            let asked = 0;
+            window.probeRelayOrigin = async (origin) => { asked += 1; if (asked === 1) await held; return answer(origin); };
+            chatState.profile.activeGuest = stayOn(first);
+            chatState.profile.presenceUrl = '';
+            const done = ask();
+            await wait(300);
+            chatState.profile.activeGuest = after;
+            release();
+            await done;
+            kept[`${asker}, ${change}`] = asked > 0 && chatState.profile.serverUrl === configured;
+            chatState.profile.serverUrl = configured;
+          }
+        }
+        /* With nothing changed meanwhile, an answer may still correct it. */
+        chatState.profile.activeGuest = null;
+        chatState.profile.presenceUrl = '';
+        window.probeRelayOrigin = async () => answer(second);
+        await hydrateRelayTurnConfig();
+        kept.corrected = chatState.profile.serverUrl === second;
+        chatState.profile.serverUrl = configured;
+        chatState.profile.presenceUrl = '';
+        chatState.profile.peerOrigin = '';
+        window.probeRelayOrigin = probe;
+        window.guestTick = tick;
+        reconnectRelayTransport();
+        return kept;
+      }, { first: g1.url, second: g2.url });
+      check('a late answer from a relay left behind never becomes the configured address', Object.entries(late).filter(([name]) => name !== 'corrected').every(([, held]) => held), JSON.stringify(late));
+      check('an answer from the relay still in use may correct the address', late.corrected === true, JSON.stringify(late));
+      await until(() => connected(A), 30000);
+    }
+
     if (wants('refusals')) {
       await bed.sign({ g1: { guests: false }, g2: { guests: false } });
       await bed.stop('h');
-      await sleep(FAST.downMs + 15000);
-      const state = await A.evaluate(() => ({ active: chatState.profile.activeGuest, allRefused: guestModeState.allRefused }));
-      check('every relay refuses: no stay, and the app knows nobody would take it', !state.active && state.allRefused === true, JSON.stringify(state));
+      /* The wait for home, then each relay asked and refusing in turn: seven
+         seconds on a quiet machine, several times that on a loaded one. */
+      const refusal = () => A.evaluate(() => ({ active: chatState.profile.activeGuest, allRefused: guestModeState.allRefused, serverUrl: chatState.profile.serverUrl }));
+      await until(async () => { const now = await refusal(); return !now.active && now.allRefused === true; }, 90000);
+      const state = await refusal();
+      const guestLines = () => ['g1', 'g2'].map((name) => `${name}: ${bed.logs(name).split('\n').filter((line) => line.includes('[Guests]')).slice(-3).join(' | ')}`).join(' / ');
+      check('every relay refuses: no stay, and the app knows nobody would take it', !state.active && state.allRefused === true, `${JSON.stringify(state)} ${guestLines()}`);
+      check('and the configured address is still home’s', state.serverUrl === h.url, `${state.serverUrl}, home ${h.url}`);
       const entered = await A.evaluate(({ g1id, g2id }) => {
         const tried = [];
         const original = window.enterGuestStay;
