@@ -9537,6 +9537,23 @@ from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; }
 }
 
 }
+.unlock-row {
+  display: flex !important;
+  gap: 10px !important;
+  align-items: stretch !important;
+}
+.unlock-row .unlock-main {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.unlock-row .unlock-pin {
+  flex: 0 0 auto !important;
+  padding-inline: 16px !important;
+  white-space: nowrap !important;
+}
+.unlock-row .unlock-pin.hidden {
+  display: none !important;
+}
 
 
 /* ---- 98-screen-guard.css ---- */

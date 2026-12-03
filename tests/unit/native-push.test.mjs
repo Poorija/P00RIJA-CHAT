@@ -65,8 +65,8 @@ test('FCM: signed sign-in, generic notice, a dead token reads as gone', async ()
     assert.equal(seen.auth, 'Bearer AT');
     const message = seen.body.message;
     assert.equal(message.android.priority, 'HIGH');
-    assert.equal(message.android.notification.channel_id, 'poorija_messages');
-    assert.deepEqual(Object.keys(message.notification).sort(), ['body', 'title']);
+    assert.equal(message.notification, undefined);
+    assert.deepEqual(Object.keys(message.data).sort(), ['body', 'kind', 'lang', 'tag', 'title']);
     await assert.rejects(push.sendFcm('dead'.repeat(10), { title: 'T', body: 'B' }), (error) => error.statusCode === 410);
   } finally {
     globalThis.fetch = realFetch;

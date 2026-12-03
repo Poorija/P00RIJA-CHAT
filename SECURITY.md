@@ -91,7 +91,10 @@ These are known, documented properties, not vulnerabilities:
 - **Notifications through Google or Apple.** Where the relay has FCM or APNs
   credentials (docs/PUSH-SETUP.md), the installed app registers its token there
   so it can be woken while closed. Google or Apple then learn that a notice went
-  to this app on that phone, and when; the notice carries no sender and no text.
+  to this app on that phone, and when; the notice's readable fields carry no
+  sender and no text. With "Show sender" or "Show message" on, it also carries the
+  part the sender's device sealed for this device (AES-256-GCM, keys only this
+  device holds), as Web Push and UnifiedPush do; the app opens it on the phone.
   It can be turned off in the notification settings.
 - **Locking hides; it does not erase keys.** A locked app goes on receiving, so
   the key that opens the stored data stays in memory until the tab or the app is
@@ -185,8 +188,10 @@ These are known, documented properties, not vulnerabilities:
   همیشه دو خانهٔ هم‌اندازه دارد، چه پشت آن یک، دو یا هیچ پینی تنظیم شده باشد.
 - **اعلان از راه گوگل یا اپل.** جایی که رله کلیدهای FCM یا APNs را دارد (docs/PUSH-SETUP.md)،
   برنامهٔ نصب‌شده توکنش را آن‌جا ثبت می‌کند تا وقتی بسته است هم بیدار شود. گوگل یا اپل می‌فهمند که
-  اعلانی برای این برنامه روی آن گوشی رفته و کی؛ اعلان نه فرستنده دارد نه متن. در تنظیمات اعلان
-  می‌شود خاموشش کرد.
+  اعلانی برای این برنامه روی آن گوشی رفته و کی؛ بخش خوانای اعلان نه فرستنده دارد نه متن. وقتی
+  «نمایش فرستنده» یا «نمایش پیام» روشن است، بخشی هم که دستگاه فرستنده برای این دستگاه مهر کرده
+  (AES-256-GCM با کلیدهایی که فقط این دستگاه دارد) همراهش می‌آید، مثل Web Push و UnifiedPush؛
+  برنامه آن را روی خود گوشی باز می‌کند. در تنظیمات اعلان می‌شود خاموشش کرد.
 - **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
   کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
 - **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ

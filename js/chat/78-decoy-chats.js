@@ -91,7 +91,7 @@ async function seedDecoyConversations() {
     try { localStorage.setItem(DECOY_SEED_FLAG, '1'); } catch (_error) { /* next time */ }
     return false;
   }
-  const contacts = (chatState.peers || []).filter((peer) => peer && !peer.type && peer.manual).slice(0, 5);
+  const contacts = (chatState.peers || []).filter((peer) => peer && !peer.type && peer.manual).slice(0, 8);
   if (!contacts.length) return false;
   if (Object.values(chatState.history || {}).some((list) => Array.isArray(list) && list.length)) {
     try { localStorage.setItem(DECOY_SEED_FLAG, '1'); } catch (_error) { /* next time */ }
@@ -103,7 +103,10 @@ async function seedDecoyConversations() {
     const persian = /[؀-ۿ]/.test(String(peer.username || peer.name || ''));
     const lines = persian ? DECOY_LINES_FA : DECOY_LINES_EN;
     const key = getConversationKey(peer);
-    const count = 6 + decoyRandom(10);
+    const count = 8 + decoyRandom(10);
+    /* Every conversation has at least one picture: a photo or a sticker. */
+    const mediaAt = new Set([2 + decoyRandom(count - 3)]);
+    if (decoyRandom(2) === 0) mediaAt.add(1 + decoyRandom(count - 1));
     /* The newest conversation is from today, the oldest a few weeks back. */
     let at = now - (index * 3 + 1 + decoyRandom(4)) * DAY - decoyRandom(DAY / 2);
     const list = [];
@@ -120,7 +123,7 @@ async function seedDecoyConversations() {
         readAt: createdAt,
         senderName: out ? (chatState.profile?.name || '') : (peer.username || peer.name || ''),
       };
-      const roll = decoyRandom(10);
+      const roll = mediaAt.has(n) ? decoyRandom(2) : decoyRandom(12);
       if (roll === 0) {
         const blob = await decoyPhotoBlob();
         if (!blob) continue;

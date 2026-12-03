@@ -1,3 +1,61 @@
+# P00RIJA Chat 2.21.10
+
+Version 2.21.10 · build chat-v52
+
+**Fixed — "Show sender" and "Show message" in notifications**
+
+- With these switches on, the Android app and the browser app (iOS included) still
+  showed only "a new message arrived". The keys a contact needs to seal the sender
+  and the message for this device were dropped when the contact list was saved,
+  the Android app had nothing that could open them, and with several devices the
+  sealed part could make the notification too large for the push service. Now the
+  keys are kept, the Android app opens the sealed part itself (inside the app, with
+  keys only this device holds) and the relay shortens it to fit instead of dropping
+  the notification. A contact with no name saved still shows the message.
+- The notice no longer asks to open the app "to deliver": with the switches on it
+  shows who wrote and what (or what kind: photo, sticker, voice…); with them off,
+  only "New message".
+
+**Changed — closed-app notifications on Android (UnifiedPush)**
+
+- The app now checks whether a UnifiedPush distributor (ntfy) is installed and, if
+  not, offers it from Google Play, F-Droid or GitHub.
+- Settings › Notifications shows whether the phone lets the app work in the
+  background, with a button that opens the battery and auto-start settings of the
+  phone's maker (Xiaomi, Oppo, Vivo, Huawei and others), which otherwise stop the
+  app while it is closed.
+- Notices from UnifiedPush and FCM are now built the same way, show the whole text,
+  and replace each other per conversation instead of piling up.
+
+**Fixed — hiding the screen when switching apps**
+
+- On Android the app's content showed in the recent-apps list and in screenshots
+  even with the switch on: the protection was removed from the build by the code
+  shrinker and was not applied again when the app came back. It now holds from the
+  first screen, and on Android 13 and later the recent-apps preview is blank.
+- The iOS app now covers its window as soon as it leaves the foreground. In the
+  browser (PWA) the cover is drawn as soon as the page loses focus; iOS takes its
+  app-switcher picture itself, so in Safari and the iOS PWA this is best effort.
+
+**Fixed — the decoy profile**
+
+- A decoy profile made by an earlier version could still hold the real profile's
+  contacts (shown as bare ids), conversations or chat identity. On its first open
+  in this version it is emptied and filled again with a name, contacts and ordinary
+  conversations of its own, with photos and stickers.
+
+**Fixed — PIN and password**
+
+- A PIN no longer has to be set again after changing the master password: it stays
+  and opens the app under the new one.
+- After saving the decoy password, a decoy PIN could not be set. It now can, at any
+  time, without typing the decoy password again, and on the same numeric keypad as
+  the main PIN.
+- On the lock screen "Unlock with PIN" sits beside "Unlock" when a PIN is set; with
+  no PIN, the lock screen is as before and has no PIN button.
+- After a lockout from wrong tries had passed and the app was opened, locking it
+  again could show an empty lock screen until the old countdown ran out.
+
 # P00RIJA Chat 2.21.9
 
 Version 2.21.9 · build chat-v51

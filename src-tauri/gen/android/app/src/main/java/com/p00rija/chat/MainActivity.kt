@@ -83,6 +83,13 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     KeepAliveService.stop(this)
+    /* The window this Activity has now gets the screen guard too. */
+    try {
+      ScreenGuard.set(this, ScreenGuard.enabled(this))
+      ScreenGuard.nativeRegister(this)
+    } catch (error: Throwable) {
+      android.util.Log.w("P00RIJA", "screen guard not refreshed: ${error.message}")
+    }
   }
 
   override fun onDestroy() {

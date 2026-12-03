@@ -92,6 +92,9 @@
 
   document.addEventListener('visibilitychange', () => cover(document.visibilityState !== 'visible'));
   window.addEventListener('pagehide', () => cover(true));
+  /* Chrome's lifecycle (and the Android webview's) says frozen before it says
+     anything else on some phones. */
+  document.addEventListener('freeze', () => cover(true));
   window.addEventListener('blur', () => cover(true));
   window.addEventListener('focus', () => cover(false));
   /* A tap or a key while covered is somebody using the app again. */
@@ -105,8 +108,20 @@
   function boot() {
     renderStatus();
     /* The native shell keeps its own copy of the choice; this makes sure the
-       two never disagree after an update or a restore. */
-    if (enabled) applyNative(true).then(renderStatus).catch(() => {});
+       two never disagree after an update or a restore. This file loads before
+       js/desktop-bridge.js, so the bridge is waited for (it was never there when
+       this ran, and the native switch was never set at start). */
+    let tries = 0;
+    const sync = () => {
+      const bridge = desktop();
+      if (bridge && typeof bridge.setScreenGuard === 'function') {
+        applyNative(enabled).then(renderStatus).catch(() => {});
+        return;
+      }
+      if (window.__POORIJA_DESKTOP__ === false || tries++ > 40) return;
+      setTimeout(sync, 100);
+    };
+    if (enabled) sync();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

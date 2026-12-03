@@ -92,22 +92,30 @@ function createNativePush({ pushDir = path.join('.', 'push'), env = process.env,
   /* A notification message: Android shows it from the system even when the app
      is not running at all, and the app (PushService.kt) shows the same when it
      is in front. One tag per kind, so a burst stays one notice. */
-  async function sendFcm(token, { title, body, tag, kind, lang, ttlSeconds, urgent }) {
+  async function sendFcm(token, { title, body, tag, kind, lang, ttlSeconds, urgent, hint }) {
     if (!fcmAccount) throw Object.assign(new Error('FCM is not configured on this relay'), { statusCode: 0 });
     const access = await fcmAccessToken();
     const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcmAccount.project_id)}/messages:send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        /* A data message: the app's own service (PushService.kt) is started for
+           it, closed or not, and builds the notice itself, so a sealed hint can
+           be opened into the sender's name and the line the person asked for. */
         message: {
           token,
-          notification: { title, body },
-          data: { kind: String(kind || 'chat'), lang: String(lang || 'en'), tag: String(tag || 'poorija-chat') },
+          data: {
+            title: String(title || ''),
+            body: String(body || ''),
+            kind: String(kind || 'chat'),
+            lang: String(lang || 'en'),
+            tag: String(tag || 'poorija-chat'),
+            ...(hint ? { hint: JSON.stringify(hint) } : {}),
+          },
           android: {
             priority: urgent ? 'HIGH' : 'NORMAL',
             ttl: `${Math.max(0, Math.round(ttlSeconds || 86400))}s`,
             collapse_key: String(tag || 'poorija-chat'),
-            notification: { channel_id: 'poorija_messages', tag: String(tag || 'poorija-chat'), visibility: 'PRIVATE', default_sound: true },
           },
         },
       }),

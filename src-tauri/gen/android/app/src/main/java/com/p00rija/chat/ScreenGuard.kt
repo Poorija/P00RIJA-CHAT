@@ -31,12 +31,22 @@ object ScreenGuard {
   @JvmStatic
   fun apply(activity: Activity, on: Boolean) {
     activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
-    activity.runOnUiThread {
-      if (on) {
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-      } else {
-        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-      }
+    activity.runOnUiThread { set(activity, on) }
+  }
+
+  /* FLAG_SECURE: the recents thumbnail is blank and screenshots are refused.
+     And on Android 13+, no thumbnail is taken at all. Also called from
+     MainActivity.onResume, so a window recreated while the process lived on
+     carries it too. */
+  @JvmStatic
+  fun set(activity: Activity, on: Boolean) {
+    if (on) {
+      activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    } else {
+      activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+      try { activity.setRecentsScreenshotEnabled(!on) } catch (_: Throwable) { /* older vendor builds */ }
     }
   }
 }

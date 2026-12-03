@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.21.9';
+const APP_VERSION_SEMVER = '2.21.10';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v51';
+  return 'chat-v52';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -666,6 +666,7 @@ updateCheckAuto: 'بررسی خودکار هنگام اجرا',
 updateCheckNote: 'این تنها درخواستی است که برنامه بدون خواست شما به اینترنت می‌زند. فقط شمارهٔ آخرین نسخه را از گیت‌هاب می‌پرسد و هیچ چیزی دربارهٔ شما نمی‌فرستد.',
 upTitle: 'اعلان بدون گوگل (UnifiedPush)',
 npTitle: 'اعلان وقتی برنامه بسته است',
+upBackground: 'اجازهٔ کار در پس‌زمینه',
 npDesc: 'از راه سرویس اعلان گوشی (FCM در اندروید، APNs در iOS) تا برنامه بسته هم باشد خبر بدهد. فقط «پیام تازه‌ای رسید» فرستاده می‌شود، نه فرستنده و نه متن.',
 upDesc: 'یک اپ توزیع‌کننده که خودتان نصب و انتخاب می‌کنید سوکت را نگه می‌دارد و رله به آدرسی که آن می‌دهد پیام می‌فرستد. گوگل در مسیر نیست.',
 upConnect: 'اتصال',
@@ -1393,6 +1394,7 @@ updateCheckAuto: 'Check automatically at launch',
 updateCheckNote: 'This is the only request the app makes without you asking. It asks GitHub for the latest version number and sends nothing about you.',
 upTitle: 'Notifications without Google (UnifiedPush)',
 npTitle: 'Notifications while the app is closed',
+upBackground: 'Allow running in the background',
 npDesc: 'Through the phone\'s own notification service (FCM on Android, APNs on iOS), so a closed app still hears about it. Only "a new message arrived" is sent: never who sent it or what it says.',
 upDesc: 'A distributor app you install and choose holds the socket, and the relay posts to the address it hands out. Google is not in the path.',
 upConnect: 'Connect',
@@ -4252,7 +4254,50 @@ stateRow.textContent = delivered
 : getTranslatedText('upNotConnected');
 }
 if (polling) polling.checked = Boolean(status.polling);
+/* Whether Android lets a push wake the app while it is closed. */
+const bgState = document.getElementById('upBackgroundState');
+const bgButton = document.getElementById('upBackground');
+if (bgState) {
+const fa = state.language === 'fa';
+bgState.textContent = status.background
+? (fa ? 'اندروید اجازهٔ کار در پس‌زمینه را داده است. در گوشی‌های شیائومی و مشابه «اجرای خودکار» را هم روشن نگه دارید.' : 'Android lets the app run in the background. On Xiaomi and similar phones keep "Autostart" on too.')
+: (fa ? 'اندروید برنامه را در پس‌زمینه محدود کرده است؛ اعلان‌ها وقتی برنامه بسته است گاهی نمی‌رسند. دکمهٔ زیر را بزنید و اجازه دهید (و در شیائومی «اجرای خودکار» را روشن کنید).' : 'Android restricts the app in the background, so notices sometimes do not arrive while it is closed. Tap below and allow it (and on Xiaomi turn on "Autostart").');
+bgState.classList.toggle('text-amber-600', !status.background);
 }
+if (bgButton) bgButton.classList.toggle('hidden', Boolean(status.background) && !/xiaomi|redmi|poco|oppo|vivo|huawei/i.test(navigator.userAgent || ''));
+}
+/* Phones without a distributor are told once where to get one. */
+async function offerDistributorInstall() {
+const api = unifiedPushApi();
+if (!api) return;
+try { if (localStorage.getItem('poorija_up_offered')) return; } catch (_error) { return; }
+const status = await unifiedPushStatus();
+if (!status?.supported || status.distributors.length) return;
+try { localStorage.setItem('poorija_up_offered', '1'); } catch (_error) { /* asked again next time */ }
+const fa = state.language === 'fa';
+const pick = await window.PoorijaDialogs.choose(
+fa ? 'برای اینکه اعلان پیام‌ها وقتی برنامه بسته است هم برسد، برنامهٔ کوچک و رایگان ntfy را نصب کنید. حساب و تنظیمات نمی‌خواهد؛ برنامه خودش به آن وصل می‌شود.' : 'To get message notices while the app is closed, install the small free app ntfy. No account or setup: this app connects to it by itself.',
+[
+{ value: 'play', label: 'Google Play' },
+{ value: 'fdroid', label: 'F-Droid' },
+{ value: 'github', label: fa ? 'دانلود مستقیم (GitHub)' : 'Direct download (GitHub)' },
+],
+{ title: fa ? 'اعلان وقتی برنامه بسته است' : 'Notices while the app is closed' }
+).catch(() => null);
+const urls = {
+play: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy',
+fdroid: 'https://f-droid.org/packages/io.heckel.ntfy/',
+github: 'https://github.com/binwiederhier/ntfy-android/releases/latest',
+};
+if (pick && urls[pick]) window.PoorijaDesktop?.openExternal?.(urls[pick])?.catch?.(() => { window.open(urls[pick], '_blank', 'noopener'); });
+}
+window.addEventListener('poorija:unlock', () => { setTimeout(() => { offerDistributorInstall().catch(() => {}); }, 8000); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncUnifiedPushUi().catch(() => {}); });
+document.addEventListener('DOMContentLoaded', () => {
+document.getElementById('upBackground')?.addEventListener('click', async () => {
+try { await unifiedPushApi()?.invoke('background_allowance_open'); } catch (error) { showNotification(String(error?.message || error), 'error'); }
+});
+});
 
 /* Which distributor to pick when the person has not picked one. ntfy is the one
    this project documents and tests against; any other installed distributor is
@@ -5358,7 +5403,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.21.9-chat-v51';
+const reloadKey = 'poorija-sw-reload-2.21.10-chat-v52';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5371,7 +5416,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.21.9-chat-v51', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.21.10-chat-v52', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -6534,6 +6579,16 @@ const PIN_UNLOCK_MAX_TRIES = 5;
 const PIN_UNLOCK_ITERATIONS = 600000;
 const PIN_UNLOCK_AAD_V1 = 'poorija-pin-unlock-v1';
 const PIN_UNLOCK_AAD = 'poorija-pin-unlock-v2';
+const PIN_UNLOCK_AAD_V3 = 'poorija-pin-unlock-v3';
+const PIN_WRAP_AAD = 'poorija-pin-wrap-v3';
+/* The PIN and the password are independent: each slot has a key of its own (K).
+   The PIN opens K; K opens the password. K is kept in this profile's own
+   encrypted storage, so a new password is sealed under the same K and the PIN
+   keeps working; and the decoy's password is kept there too, so the decoy PIN can
+   be set without typing it again. Somebody who can read that storage already has
+   this profile open. */
+const PIN_KEYS_KEY = 'poorija_pin_keys';
+const DECOY_SECRET_KEY = 'poorija_decoy_secret';
 const PIN_PLAIN_BYTES = 256;
 const PIN_SLOT_COUNT = 2;
 
@@ -6541,7 +6596,7 @@ function getPinUnlockRecord() {
 try {
 const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
 if (record?.v === 2 && Array.isArray(record.slots) && record.slots.length === PIN_SLOT_COUNT) return record;
-/* 2.21.9 kept one slot, the password unpadded: read as slot 0 of two. */
+/* 2.21.10 kept one slot, the password unpadded: read as slot 0 of two. */
 if (record?.v === 1 && record.cipher && record.iv && record.salt) {
 return { v: 2, iterations: record.iterations, tries: record.tries || 0, slots: [{ salt: record.salt, iv: record.iv, cipher: record.cipher, legacy: true }, pinFillerSlot()] };
 }
@@ -6557,7 +6612,7 @@ try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* not
 function pinLocalSlots() {
 let local = {};
 try { local = JSON.parse(localStorage.getItem(PIN_SLOT_LOCAL_KEY) || '{}') || {}; } catch (_error) { local = {}; }
-/* A 2.21.9 record (one slot, read as slot 0) belongs to the profile that set it,
+/* A 2.21.10 record (one slot, read as slot 0) belongs to the profile that set it,
    which in practice is the primary one. */
 if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) {
 try { if (JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null')?.v === 1 && profileIsPrimaryHere()) local = { mine: 0 }; } catch (_error) { /* none */ }
@@ -6601,8 +6656,42 @@ function pinFillerSlot() {
 return {
 salt: pinB64(crypto.getRandomValues(new Uint8Array(16))),
 iv: pinB64(crypto.getRandomValues(new Uint8Array(12))),
+wrap: pinB64(crypto.getRandomValues(new Uint8Array(48))),
+iv2: pinB64(crypto.getRandomValues(new Uint8Array(12))),
 cipher: pinB64(crypto.getRandomValues(new Uint8Array(PIN_PLAIN_BYTES + 16))),
 };
+}
+function pinKeys() {
+try { return decryptStorageData(localStorage.getItem(PIN_KEYS_KEY) || '') || {}; } catch (_error) { return {}; }
+}
+function setPinKeys(value) {
+try {
+if (value && (value.mine || value.decoy)) localStorage.setItem(PIN_KEYS_KEY, encryptStorageData(value));
+else localStorage.removeItem(PIN_KEYS_KEY);
+} catch (_error) { /* next time */ }
+}
+function pinPad(password) {
+const encoded = new TextEncoder().encode(String(password));
+if (encoded.length > PIN_PLAIN_BYTES - 2) throw new Error('password too long for the PIN record');
+const plain = new Uint8Array(PIN_PLAIN_BYTES);
+crypto.getRandomValues(plain);
+plain[0] = encoded.length >> 8;
+plain[1] = encoded.length & 0xff;
+plain.set(encoded, 2);
+return plain;
+}
+function pinUnpad(plain) {
+const length = (plain[0] << 8) | plain[1];
+return new TextDecoder().decode(plain.slice(2, 2 + length));
+}
+async function pinContentKey(raw) {
+return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+/* The password, sealed under K (the half that changes with the password). */
+async function sealUnderPinKey(rawKey, password) {
+const iv2 = crypto.getRandomValues(new Uint8Array(12));
+const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv2, additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD_V3) }, await pinContentKey(rawKey), pinPad(password));
+return { iv2: pinB64(iv2), cipher: pinB64(cipher) };
 }
 function newPinRecord() {
 return { v: 2, iterations: PIN_UNLOCK_ITERATIONS, tries: 0, slots: [pinFillerSlot(), pinFillerSlot()] };
@@ -6617,30 +6706,27 @@ false,
 ['encrypt', 'decrypt']
 );
 }
-async function sealPinSlot(pin, password) {
-const encoded = new TextEncoder().encode(String(password));
-if (encoded.length > PIN_PLAIN_BYTES - 2) throw new Error('password too long for the PIN record');
-const plain = new Uint8Array(PIN_PLAIN_BYTES);
-crypto.getRandomValues(plain);
-plain[0] = encoded.length >> 8;
-plain[1] = encoded.length & 0xff;
-plain.set(encoded, 2);
+async function sealPinSlot(pin, password, rawKey = crypto.getRandomValues(new Uint8Array(32))) {
 const salt = crypto.getRandomValues(new Uint8Array(16));
 const iv = crypto.getRandomValues(new Uint8Array(12));
 const key = await derivePinUnlockKey(pin, pinB64(salt), PIN_UNLOCK_ITERATIONS);
-const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD) }, key, plain);
-return { salt: pinB64(salt), iv: pinB64(iv), cipher: pinB64(cipher) };
+const wrap = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(PIN_WRAP_AAD) }, key, rawKey);
+return { slot: { salt: pinB64(salt), iv: pinB64(iv), wrap: pinB64(wrap), ...(await sealUnderPinKey(rawKey, password)) }, rawKey };
 }
 async function openPinSlot(slot, pin, iterations) {
 const key = await derivePinUnlockKey(pin, slot.salt, Number(iterations) || PIN_UNLOCK_ITERATIONS);
+if (slot.wrap) {
+const rawKey = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToArrayBuffer(slot.iv), additionalData: new TextEncoder().encode(PIN_WRAP_AAD) }, key, base64ToArrayBuffer(slot.wrap)));
+const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToArrayBuffer(slot.iv2), additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD_V3) }, await pinContentKey(rawKey), base64ToArrayBuffer(slot.cipher)));
+return pinUnpad(plain);
+}
 const plain = new Uint8Array(await crypto.subtle.decrypt(
 { name: 'AES-GCM', iv: base64ToArrayBuffer(slot.iv), additionalData: new TextEncoder().encode(slot.legacy ? PIN_UNLOCK_AAD_V1 : PIN_UNLOCK_AAD) },
 key,
 base64ToArrayBuffer(slot.cipher)
 ));
 if (slot.legacy) return new TextDecoder().decode(plain);
-const length = (plain[0] << 8) | plain[1];
-return new TextDecoder().decode(plain.slice(2, 2 + length));
+return pinUnpad(plain);
 }
 /* Every slot is tried, whichever opens: the time taken does not say which. */
 async function openPinRecord(record, pin) {
@@ -6665,9 +6751,27 @@ const free = [0, 1].filter((n) => n !== other);
 index = free[crypto.getRandomValues(new Uint8Array(1))[0] % free.length];
 }
 const slots = record.slots.slice();
-slots[index] = await sealPinSlot(pin, password);
+const sealed = await sealPinSlot(pin, password);
+slots[index] = sealed.slot;
 setPinUnlockRecord({ v: 2, iterations: PIN_UNLOCK_ITERATIONS, tries: 0, slots });
 setPinLocalSlots({ ...local, [which]: index });
+setPinKeys({ ...pinKeys(), [which]: pinB64(sealed.rawKey) });
+}
+/* A new password for the profile whose slot this is: sealed again under the same
+   K, so the PIN goes on opening it. Without K (a slot from before 2.21.10) the PIN
+   is turned off instead, as before. */
+async function resealPinSlot(which, password) {
+const record = getPinUnlockRecord();
+const index = pinLocalSlots()[which];
+const keyB64 = pinKeys()[which];
+if (!record || !Number.isInteger(index) || !record.slots[index]) return;
+if (!keyB64 || !record.slots[index].wrap) {
+if (which === 'mine') clearPinUnlockForNewPassword({ silent: true }); else clearDecoyPinForNewPassword();
+return;
+}
+const slots = record.slots.slice();
+slots[index] = { ...slots[index], ...(await sealUnderPinKey(new Uint8Array(base64ToArrayBuffer(keyB64)), password)) };
+setPinUnlockRecord({ ...record, slots });
 }
 function clearPinSlot(which) {
 const record = getPinUnlockRecord();
@@ -6675,6 +6779,9 @@ const local = pinLocalSlots();
 const index = local[which];
 delete local[which];
 setPinLocalSlots(local);
+const keys = pinKeys();
+delete keys[which];
+setPinKeys(keys);
 if (!record) return;
 const slots = record.slots.slice();
 if (Number.isInteger(index) && slots[index]) slots[index] = pinFillerSlot();
@@ -6910,11 +7017,12 @@ showNotification(fa ? 'پین طعمه حذف شد.' : 'Decoy PIN removed.', 'su
 }
 return;
 }
-const password = await window.PoorijaDialogs.prompt(
-fa ? 'رمز پروفایل طعمه را وارد کنید. پین طعمه همان پروفایل را باز می‌کند.' : 'Enter the decoy profile\'s password. The decoy PIN opens that profile.',
-{ title: fa ? 'پین پروفایل طعمه' : 'Decoy profile PIN', password: true }
-);
-if (!password) return;
+let password = '';
+try { password = decryptStorageData(localStorage.getItem(DECOY_SECRET_KEY) || '') || ''; } catch (_error) { password = ''; }
+if (!password) {
+showNotification(fa ? 'اول رمز طعمه را در بالای همین صفحه ذخیره کنید؛ بعد پین طعمه را می‌شود تنظیم کرد.' : 'Save the decoy password above first; then the decoy PIN can be set.', 'warning');
+return;
+}
 let opened = null;
 try { opened = await window.PoorijaVault.openVault(password); } catch (_error) { opened = null; }
 if (!opened || opened.pid === state.activeProfile?.pid) {
@@ -7002,9 +7110,11 @@ const stored = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
 try { const raw = JSON.parse(stored || '{}'); raw.tries = tries; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* counted next time */ }
 return { result: 'retry', message: fa ? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.` : `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.` };
 }
-/* 2.21.9's single unpadded slot becomes a padded one now that the PIN is known. */
-const legacy = record.slots[found.index]?.legacy;
-pendingPinSlot = { index: found.index, pin: legacy ? pin : '', toast: true };
+/* 2.21.10's single unpadded slot becomes a padded one now that the PIN is known. */
+/* A slot from an older version (no key of its own) is sealed again now that
+   the PIN is known, so it survives the next password change. */
+const older = !record.slots[found.index]?.wrap;
+pendingPinSlot = { index: found.index, pin: older ? pin : '', toast: true };
 const opened = await adoptFromPassword(found.password);
 if (!opened) {
 removePinUnlockRecord();
@@ -7404,6 +7514,16 @@ state.masterPassword = pass;
 unlockUI();
 }
 let lockTimerInterval;
+/* A lockout earned before a successful unlock is over once the app opens: the
+   countdown left running from it must not hide the password field and the PIN
+   button the next time the app is locked. */
+function syncLockoutTimer() {
+const until = parseInt(localStorage.getItem('poorija_lock_until') || '0', 10);
+if (until > Date.now()) { showLockTimer(until); return; }
+clearInterval(lockTimerInterval);
+document.getElementById('loginLockTimerSection')?.classList.add('hidden');
+document.getElementById('loginInputsSection')?.classList.remove('hidden');
+}
 function showLockTimer(unlockTime) {
 document.getElementById('loginInputsSection').classList.add('hidden');
 const timerSection = document.getElementById('loginLockTimerSection');
@@ -7452,8 +7572,11 @@ return;
 }
 try {
 await window.PoorijaVault.setAlternatePassword(state.activeProfile, pass);
-/* The decoy PIN sealed the old decoy password. */
-clearDecoyPinForNewPassword();
+/* Kept in this profile's own encrypted storage, so the decoy PIN can be set or
+   kept without typing the decoy password again; the decoy PIN, if there is one,
+   now opens with the new password. */
+try { localStorage.setItem(DECOY_SECRET_KEY, encryptStorageData(pass)); } catch (_error) { /* asked for next time */ }
+await resealPinSlot('decoy', pass);
 if (inputEl) inputEl.value = '';
 if (confirmEl) confirmEl.value = '';
 showNotification(fa
@@ -7630,6 +7753,7 @@ if (await handOffIfOtherProfile(openedProfile, pass)) return;
 /* Adopt before anything reads poorija_*: until this runs, the storage
    redirection has no profile to point at and reads would hit the flat names. */
 adoptProfile(openedProfile, pass);
+await prepareAlternateProfile();
 try {
   await migrateLegacyStorageIntoProfile(openedProfile, pass);
 } catch (error) {
@@ -7749,6 +7873,7 @@ try { document.body.classList.add('app-locked'); } catch (e) {}
 state.isLocked = true;
 state.masterPassword = null;
 state.storageKeyCache = { password: '', salt: '', keys: null };
+syncLockoutTimer();
 document.getElementById('unlockPassword').value = '';
 const login2FA = document.getElementById('login2FACode');
 if (login2FA) login2FA.value = '';
@@ -7863,6 +7988,7 @@ async function adoptFromPassword(password) {
   if (!profile) return false;
   if (await handOffIfOtherProfile(profile, password)) return true;
   adoptProfile(profile, password);
+  await prepareAlternateProfile();
   try {
     await migrateLegacyStorageIntoProfile(profile, password);
   } catch (error) {
@@ -7953,11 +8079,80 @@ const profile = await openVaultForUnlock(password);
 if (!profile) return false;
 adoptProfile(profile, password);
 password = '';
+await prepareAlternateProfile();
 try { await migrateLegacyStorageIntoProfile(profile, state.masterPassword); } catch (_error) { /* as unlockApp */ }
 localStorage.removeItem('poorija_failed_logins');
 unlockUI();
 if (record.pinSlot) afterPinUnlock(record.pinSlot);
 return true;
+}
+
+/* ---- the decoy profile, made clean once ---------------------------------------
+ *
+ * Versions before 2.21.10 opened the decoy over the real profile's memory when it
+ * was entered at the lock screen, and saved what they found into the decoy: the
+ * real conversations, the real name and the real chat identity (with which the
+ * decoy then went online and kept receiving the real profile's mail, shown under
+ * bare peer ids). Opening the alternate profile now starts once from nothing: its
+ * chat storage, its files and its older messages are deleted, it gets a chat
+ * identity of its own, contacts of its own and a name of its own, and
+ * 78-decoy-chats.js writes it ordinary conversations. Only the relay address is
+ * kept, so it connects like any profile. The same flag is set in the primary
+ * profile without touching anything, so its presence says nothing. */
+const ALT_CLEAN_FLAG = 'poorija_profile_clean_v2';
+const DECOY_OWN_NAMES = ['سارا', 'مریم', 'علی', 'رضا', 'نگار', 'امید', 'Sara', 'Leila', 'Arash', 'Nima'];
+async function prepareAlternateProfile() {
+const profile = state.activeProfile;
+if (!profile?.pid) return;
+try { if (localStorage.getItem(ALT_CLEAN_FLAG)) return; } catch (_error) { return; }
+let primary = true;
+try { primary = window.PoorijaVault.isPrimaryProfile(profile); } catch (_error) { primary = true; }
+if (primary) { try { localStorage.setItem(ALT_CLEAN_FLAG, '1'); } catch (_error) { /* next time */ } return; }
+/* What survives: where the relay is. */
+let keep = {};
+try {
+const old = decryptStorageData(localStorage.getItem('poorija_chat_profile') || '');
+if (old && typeof old === 'object') {
+['serverUrl', 'presenceUrl', 'peerOrigin', 'turnUrl', 'turnUsername', 'turnCredential', 'turnOrigin', 'autoConnect', 'chatEnabled', 'publicStun', 'crossRelayComm', 'useGuestRelays']
+.forEach((field) => { if (old[field] !== undefined) keep[field] = old[field]; });
+}
+} catch (_error) { keep = {}; }
+/* Its files (this profile's rows only) and the older part of its history. */
+try { await window.clearMediaVault?.(); } catch (_error) { /* nothing stored */ }
+try {
+const owner = `poorija_p_${profile.pid}_chat_history|`;
+await new Promise((resolve) => {
+const request = indexedDB.open('poorija-history', 1);
+request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('segments')) request.result.createObjectStore('segments', { keyPath: 'id' }); };
+request.onsuccess = () => {
+const db = request.result;
+const tx = db.transaction('segments', 'readwrite');
+tx.objectStore('segments').delete(IDBKeyRange.bound(owner, `${owner}￿`));
+tx.oncomplete = () => { db.close(); resolve(); };
+tx.onabort = () => { db.close(); resolve(); };
+};
+request.onerror = () => resolve();
+});
+} catch (_error) { /* no database */ }
+/* Every chat key of this profile (the storage redirection adds the profile). */
+const prefix = `poorija_p_${profile.pid}_chat_`;
+const doomed = [];
+for (let i = 0; i < localStorage.length; i += 1) {
+const key = localStorage.key(i);
+if (key && key.startsWith(prefix)) doomed.push(key);
+}
+doomed.forEach((key) => { try { window.localStorage.removeItem(`poorija_chat_${key.slice(prefix.length)}`); } catch (_error) { /* gone */ } });
+/* New contacts and a name of its own. */
+let contacts = [];
+try { contacts = (await window.PoorijaVault.generateDecoyContent(Date.now())).contacts || []; } catch (_error) { contacts = []; }
+const name = DECOY_OWN_NAMES[crypto.getRandomValues(new Uint8Array(1))[0] % DECOY_OWN_NAMES.length];
+try {
+localStorage.setItem('poorija_chat_contacts', encryptStorageData(contacts));
+localStorage.setItem('poorija_chat_profile', encryptStorageData({ ...keep, name }));
+localStorage.setItem(ALT_CLEAN_FLAG, '1');
+} catch (error) {
+console.warn('[Vault] the alternate profile could not be prepared:', error?.message || error);
+}
 }
 
 /* One place where a freshly opened profile becomes the app's current world.
@@ -8993,7 +9188,8 @@ if (state.secureNotes.length > 0) {
 localStorage.setItem(NOTES_STORAGE_KEY, encryptStorageData(state.secureNotes));
 }
 await refreshStoredPasskeyUnlockSecret();
-clearPinUnlockForNewPassword();
+/* The PIN stays: its copy of the password is sealed again under the PIN's own key. */
+await resealPinSlot('mine', newPass);
 showNotification(state.language === 'fa' ? 'رمز عبور تغییر کرد' : 'Password changed', 'success');
 document.getElementById('changePasswordSection').classList.add('hidden');
 }

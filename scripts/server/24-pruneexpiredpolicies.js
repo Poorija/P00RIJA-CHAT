@@ -150,7 +150,24 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
   /* Built per row rather than once: each device says which language it reads
      when it subscribes, and one person's phone should not be handed another
      person's language because they share a fingerprint across devices. */
-  const payloadFor = (subscription) => JSON.stringify({
+  /* Web Push and ntfy take about 4 KB. A hint carries one sealed part per device
+     of the recipient, and with three or four devices the payload passed that:
+     the push failed and nothing at all was shown. Parts are dropped from the end
+     until it fits (the device whose part is left out shows the plain line). */
+  const PUSH_PAYLOAD_LIMIT = 3600;
+  const fitHint = (build) => {
+    let current = hint ? { ...hint } : null;
+    let text = build(current);
+    while (current && Buffer.byteLength(text) > PUSH_PAYLOAD_LIMIT) {
+      const longer = ['p', 'n'].find((field) => Array.isArray(current[field]) && current[field].length > 1);
+      if (longer) current = { ...current, [longer]: current[longer].slice(0, -1) };
+      else if (current.p) { const { p: _dropped, ...rest } = current; current = Object.keys(rest).length ? rest : null; }
+      else current = null;
+      text = build(current);
+    }
+    return text;
+  };
+  const payloadFor = (subscription) => fitHint((hintNow) => JSON.stringify({
     title: 'P00RIJA Chat',
     body: pushBodyFor(kind, subscription.lang),
     /* The service worker adds "N unread" when several arrive behind one row,
@@ -164,12 +181,12 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
     url: './index.html#chat',
     /* Opaque to this relay: what the sender encrypted for a device that asked
        for its notifications to say more. Present only then. */
-    ...(hint ? { hint } : {}),
+    ...(hintNow ? { hint: hintNow } : {}),
     data: {
       kind,
       timestamp: Date.now(),
     },
-  });
+  }));
 
   /* A UnifiedPush endpoint takes a plain POST. There is no vendor service in
      front of it and nothing to encrypt to: the distributor app on the phone
@@ -224,6 +241,10 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
           lang: normalizePushLang(subscription.lang),
           ttlSeconds: options.TTL,
           urgent: options.urgency === 'high',
+          /* The same sealed hint the other routes carry (sized to fit): the app
+             opens it with the keys it holds, if the person asked for names or
+             previews (PushService.kt). */
+          hint: JSON.parse(payloadFor(subscription)).hint || null,
         };
         if (subscription.type === 'fcm') await nativePush.sendFcm(subscription.token, notice);
         else await nativePush.sendApns(subscription.token, Boolean(subscription.sandbox), notice);

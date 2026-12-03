@@ -35,9 +35,16 @@ import java.util.concurrent.TimeUnit
  */
 class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        val title = message.notification?.title ?: "P00RIJA Chat"
-        val body = message.notification?.body
-        UnifiedPush.notifyArrival(applicationContext, title, body)
+        /* A data message (scripts/lib/native-push.js): built here, closed app or
+           not, from the same fields an ntfy push carries. */
+        val data = message.data
+        val payload = org.json.JSONObject().apply {
+            put("lang", data["lang"] ?: "")
+            put("body", data["body"] ?: message.notification?.body ?: "")
+            put("data", org.json.JSONObject().put("kind", data["kind"] ?: "chat"))
+            data["hint"]?.let { put("hint", it) }
+        }
+        UnifiedPush.notifyPayload(applicationContext, payload, message.notification?.title)
     }
 
     override fun onNewToken(token: String) {

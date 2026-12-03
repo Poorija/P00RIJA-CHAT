@@ -1,7 +1,7 @@
 {
   "name": "poorija-relay",
-  "version": "2.21.9",
-  "buildTag": "chat-v51",
+  "version": "2.21.10",
+  "buildTag": "chat-v52",
   "description": "Standalone signalling relay for P00RIJA Chat: presence, WebRTC signalling, sealed offline mailboxes and Web Push. Carries no plaintext and holds no keys.",
   "main": "server.js",
   "type": "commonjs",

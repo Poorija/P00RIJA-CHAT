@@ -46,6 +46,8 @@ mod platform {
         /// one because FindClass cannot be used from an attached thread and
         /// each static native method only brings its own.
         poller: GlobalRef,
+        /// NoticeHint, resolved here for the same reason.
+        notice: GlobalRef,
     }
 
     #[no_mangle]
@@ -63,7 +65,9 @@ mod platform {
            nothing from this APK. */
         let Ok(poller_class) = env.find_class("com/p00rija/chat/MailPoller") else { return };
         let Ok(poller) = env.new_global_ref(poller_class) else { return };
-        let _ = BRIDGE.set(Bridge { vm, context, class: class_ref, poller });
+        let Ok(notice_class) = env.find_class("com/p00rija/chat/NoticeHint") else { return };
+        let Ok(notice) = env.new_global_ref(notice_class) else { return };
+        let _ = BRIDGE.set(Bridge { vm, context, class: class_ref, poller, notice });
     }
 
     fn with_poller<T>(
@@ -193,6 +197,30 @@ mod platform {
         call_string("endpoint")
     }
 
+    /* The keys and names notification hints open with (NoticeHint.kt). */
+    pub fn notice_keys_set(json: &str) -> Result<(), String> {
+        let bridge = BRIDGE
+            .get()
+            .ok_or_else(|| "the UnifiedPush bridge was never registered".to_string())?;
+        let mut env = bridge
+            .vm
+            .attach_current_thread()
+            .map_err(|error| format!("attach failed: {error}"))?;
+        let class = <&JClass>::from(bridge.notice.as_obj());
+        let value = env.new_string(json).map_err(|error| error.to_string())?;
+        let result = env.call_static_method(
+            class,
+            "set",
+            "(Landroid/content/Context;Ljava/lang/String;)V",
+            &[JValue::Object(bridge.context.as_obj()), JValue::Object(&value)],
+        );
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+        result.map(|_| ()).map_err(|error| error.to_string())
+    }
+
     /* The FCM token (PushService.kt), or "" without a Firebase configuration. */
     pub fn fcm_token() -> Result<String, String> {
         call_string("fcmToken")
@@ -200,6 +228,14 @@ mod platform {
 
     pub fn distributor() -> Result<String, String> {
         call_string("distributor")
+    }
+
+    pub fn background_allowed() -> Result<String, String> {
+        call_string("backgroundAllowed")
+    }
+
+    pub fn open_background_settings() -> Result<String, String> {
+        call_string("openBackgroundSettings")
     }
 
     /// True when the request reached a distributor. The endpoint itself
@@ -236,6 +272,8 @@ mod platform {
 pub struct UnifiedPushStatus {
     /// This build can speak UnifiedPush at all. False on iOS and on desktop.
     pub supported: bool,
+    /// Android lets the app run when a push comes in (no battery optimisation).
+    pub background: bool,
     /// Distributor apps installed on this phone.
     pub distributors: Vec<String>,
     /// The one currently registered with, empty if none.
@@ -257,6 +295,7 @@ pub fn status() -> UnifiedPushStatus {
                 distributor: String::new(),
                 endpoint: String::new(),
                 polling: false,
+                background: false,
             };
         }
         UnifiedPushStatus {
@@ -265,6 +304,7 @@ pub fn status() -> UnifiedPushStatus {
             distributor: platform::distributor().unwrap_or_default(),
             endpoint: platform::endpoint().unwrap_or_default(),
             polling: platform::poll_enabled(),
+            background: platform::background_allowed().map(|value| value == "yes").unwrap_or(false),
         }
     }
     #[cfg(not(target_os = "android"))]
@@ -278,6 +318,7 @@ pub fn status() -> UnifiedPushStatus {
             distributor: String::new(),
             endpoint: String::new(),
             polling: false,
+            background: false,
         }
     }
 }
@@ -343,5 +384,31 @@ pub fn fcm_token() -> String {
     #[cfg(not(target_os = "android"))]
     {
         String::new()
+    }
+}
+
+/* Android: hands the notification keys to the native side (NoticeHint.kt), so a
+   push opens into the sender's name and line as the person asked. Elsewhere the
+   service worker or nothing does this. */
+pub fn notice_keys_set(_json: &str) -> Result<(), NativeError> {
+    #[cfg(target_os = "android")]
+    {
+        return platform::notice_keys_set(_json).map_err(NativeError::msg);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(())
+    }
+}
+
+/* Opens the system screens that let the app run when a push arrives. */
+pub fn open_background_settings() -> Result<String, NativeError> {
+    #[cfg(target_os = "android")]
+    {
+        return platform::open_background_settings().map_err(NativeError::msg);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(String::new())
     }
 }

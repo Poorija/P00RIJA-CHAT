@@ -45,3 +45,11 @@
 
 # Reached from Rust over JNI (fcmToken) and started by Firebase by class name.
 -keep class com.p00rija.chat.PushService { *; }
+
+# ScreenGuard.apply is called only from Rust (mobile_screen_guard.rs). Without
+# this, R8 removed it from release builds: every switch failed with a cleared
+# NoSuchMethodError and "hide the screen when switching apps" did nothing.
+-keep class com.p00rija.chat.ScreenGuard { *; }
+
+# NoticeHint.set is called from Rust (notice_keys_native_set).
+-keep class com.p00rija.chat.NoticeHint { *; }

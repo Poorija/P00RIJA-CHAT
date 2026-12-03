@@ -19,6 +19,8 @@
          is a normal permission: it is granted at install and never asks. -->
     <!-- Android 13 and later ask before an app may post anything. Without
          it a push arrives and nothing appears at all, silently. -->
+    <!-- Asks to be left out of battery optimisation, so a push (ntfy) can wake the app while it is closed. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.CAMERA" />

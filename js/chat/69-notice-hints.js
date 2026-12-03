@@ -187,6 +187,23 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
   } catch (error) {
     console.warn('[Chat] the notification keys could not be kept for the worker:', error);
   }
+  /* The native Android app has no worker: its notices are made in Kotlin
+     (NoticeHint.kt), which gets the same keys and names here. */
+  try {
+    const native = window.__POORIJA_NATIVE_MOBILE__ && /Android/i.test(navigator.userAgent || '') ? window.PoorijaDesktop : null;
+    if (native?.invoke) {
+      const record = wants.s || wants.p
+        ? JSON.stringify({
+          list: Object.entries(keys.per).map(([id, mine]) => ({ s: mine.s || '', p: mine.p || '', name: noticeSavedName(audience.get(id)) })),
+          show: wants,
+          at: keys.at,
+        })
+        : '';
+      await native.invoke('notice_keys_native_set', { record });
+    }
+  } catch (error) {
+    console.warn('[Chat] the notification keys could not be handed to the app:', error?.message || error);
+  }
   if (changed || redistribute || dropped.length) await giveNoticeKeysToContacts({ revoked: dropped });
 }
 
@@ -254,7 +271,11 @@ async function giveNoticeKeysToContacts({ revoked = [] } = {}) {
     const id = peer.fingerprint || peer.peerId;
     const mine = keys.per[id];
     if (!id || !mine || !reachable(peer)) continue;
-    const tag = `${mine.s.slice(0, 6)}|${mine.p.slice(0, 6)}`;
+    /* Given again once a week as well: a contact whose app lost the keys (before
+       2.21.10 every restart did) gets them back without anybody switching
+       anything off and on. */
+    const week = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000));
+    const tag = `${mine.s.slice(0, 6)}|${mine.p.slice(0, 6)}|${week}`;
     if (given[id] === tag) continue;
     try {
       if (await sendNoticeKeyToPeer(peer, mine)) { given[id] = tag; sent += 1; }
@@ -334,7 +355,10 @@ async function noticeHintFor(peerRecord, message) {
   const names = [];
   const bodies = [];
   try {
-    const name = String(chatState.profile?.name || '').trim().slice(0, 48);
+    /* The receiver shows the name it saved for this contact, not this one, so
+       the part only has to exist: it is made even when this profile has no name
+       (it was skipped, and a receiver with only "show sender" on saw nothing). */
+    const name = String(chatState.profile?.name || '').trim().slice(0, 48) || '-';
     const body = { k: noticeKindOf(entry), t: noticeTextOf(entry) };
     for (const device of devices) {
       if (device.s && name) names.push(await noticeSeal(device.s, { n: name, at: Date.now() }, [NOTICE_NAME_BYTES]));

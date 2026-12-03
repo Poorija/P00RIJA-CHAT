@@ -91,3 +91,10 @@
 @media (prefers-reduced-motion: reduce) {
   .pin-pad, .pin-pad.is-wrong .pin-pad-dots, .pin-pad.is-busy .pin-pad-dots span.is-on { animation: none; }
 }
+
+/* The lock screen: "Unlock with PIN" beside "Unlock" when a PIN is set; the
+   Unlock button alone, full width, when none is. */
+.unlock-row { display: flex; gap: 10px; align-items: stretch; }
+.unlock-row .unlock-main { flex: 1 1 auto; min-width: 0; }
+.unlock-row .unlock-pin { flex: 0 0 auto; padding-inline: 16px; white-space: nowrap; }
+.unlock-row .unlock-pin.hidden { display: none; }

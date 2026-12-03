@@ -23,9 +23,12 @@
 mod platform {
     use jni::objects::{GlobalRef, JClass, JObject, JValue};
     use jni::{JNIEnv, JavaVM};
-    use std::sync::OnceLock;
+    use std::sync::Mutex;
 
-    static BRIDGE: OnceLock<Bridge> = OnceLock::new();
+    /* Replaced at every registration: an Activity recreated while the process
+       lived on registers again, and the flag must go on its window, not on the
+       one that was destroyed. */
+    static BRIDGE: Mutex<Option<Bridge>> = Mutex::new(None);
 
     struct Bridge {
         vm: JavaVM,
@@ -45,12 +48,15 @@ mod platform {
         let Ok(vm) = env.get_java_vm() else { return };
         let Ok(activity) = env.new_global_ref(activity) else { return };
         let Ok(class) = env.new_global_ref(class) else { return };
-        let _ = BRIDGE.set(Bridge { vm, activity, class });
+        if let Ok(mut slot) = BRIDGE.lock() {
+            *slot = Some(Bridge { vm, activity, class });
+        }
     }
 
     pub fn apply(enabled: bool) -> Result<bool, String> {
-        let bridge = BRIDGE
-            .get()
+        let guard = BRIDGE.lock().map_err(|_| "the screen guard bridge is poisoned".to_string())?;
+        let bridge = guard
+            .as_ref()
             .ok_or_else(|| "the screen guard bridge was never registered".to_string())?;
         let mut env = bridge
             .vm
@@ -71,10 +77,83 @@ mod platform {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+/* iOS: the app switcher shows a picture iOS takes as the app goes inactive,
+   before the page hears anything. The native app answers the system's own
+   "will resign active" notice by hiding its view (the window's dark background
+   is what the picture then shows) and shows it again on "did become active". */
+#[cfg(target_os = "ios")]
+mod platform {
+    use objc2::ffi;
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, Sel};
+    use objc2::sel;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Once;
+
+    static ENABLED: AtomicBool = AtomicBool::new(false);
+    static INSTALL: Once = Once::new();
+
+    unsafe fn root_view() -> *mut AnyObject {
+        let Some(app_class) = AnyClass::get(c"UIApplication") else { return std::ptr::null_mut() };
+        let app: *mut AnyObject = msg_send![app_class, sharedApplication];
+        if app.is_null() { return std::ptr::null_mut(); }
+        let mut window: *mut AnyObject = msg_send![&*app, keyWindow];
+        if window.is_null() {
+            let windows: *mut AnyObject = msg_send![&*app, windows];
+            if !windows.is_null() { window = msg_send![&*windows, firstObject]; }
+        }
+        if window.is_null() { return std::ptr::null_mut(); }
+        let controller: *mut AnyObject = msg_send![&*window, rootViewController];
+        if controller.is_null() { return std::ptr::null_mut(); }
+        msg_send![&*controller, view]
+    }
+
+    extern "C-unwind" fn will_resign(_this: &AnyObject, _cmd: Sel, _note: *mut AnyObject) {
+        if !ENABLED.load(Ordering::Relaxed) { return; }
+        unsafe {
+            let view = root_view();
+            if !view.is_null() { let _: () = msg_send![&*view, setHidden: true]; }
+        }
+    }
+
+    extern "C-unwind" fn did_become(_this: &AnyObject, _cmd: Sel, _note: *mut AnyObject) {
+        unsafe {
+            let view = root_view();
+            if !view.is_null() { let _: () = msg_send![&*view, setHidden: false]; }
+        }
+    }
+
+    fn install() {
+        INSTALL.call_once(|| unsafe {
+            let Some(superclass) = AnyClass::get(c"NSObject") else { return };
+            let Some(mut builder) = ClassBuilder::new(c"PoorijaScreenGuardObserver", superclass) else { return };
+            builder.add_method(sel!(willResign:), will_resign as extern "C-unwind" fn(_, _, _));
+            builder.add_method(sel!(didBecome:), did_become as extern "C-unwind" fn(_, _, _));
+            let class = builder.register();
+            let observer: *mut AnyObject = msg_send![class, new];
+            let Some(center_class) = AnyClass::get(c"NSNotificationCenter") else { return };
+            let center: *mut AnyObject = msg_send![center_class, defaultCenter];
+            let Some(string_class) = AnyClass::get(c"NSString") else { return };
+            let resign: *mut AnyObject = msg_send![string_class, stringWithUTF8String: c"UIApplicationWillResignActiveNotification".as_ptr()];
+            let become_: *mut AnyObject = msg_send![string_class, stringWithUTF8String: c"UIApplicationDidBecomeActiveNotification".as_ptr()];
+            let nothing: *mut AnyObject = std::ptr::null_mut();
+            let _: () = msg_send![&*center, addObserver: observer, selector: sel!(willResign:), name: resign, object: nothing];
+            let _: () = msg_send![&*center, addObserver: observer, selector: sel!(didBecome:), name: become_, object: nothing];
+            let _ = ffi::objc_retain(observer);
+        });
+    }
+
+    pub fn apply(enabled: bool) -> Result<bool, String> {
+        ENABLED.store(enabled, Ordering::Relaxed);
+        install();
+        Ok(enabled)
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod platform {
     /// Nothing to switch on this platform from here: the desktop uses the
-    /// window's own content protection (lib.rs), and iOS has no such thing.
+    /// window's own content protection (lib.rs).
     pub fn apply(_enabled: bool) -> Result<bool, String> {
         Ok(false)
     }

@@ -86,6 +86,48 @@ object UnifiedPush {
     }
 
     /** The endpoint the distributor gave us, or empty before one has. */
+    /* Whether Android lets this app run when a push comes in. ntfy wakes the app
+       with a broadcast, and a phone that "optimises" the app's battery, or (on
+       Xiaomi, Oppo, Vivo, Huawei) has not given it autostart, drops that
+       broadcast while the app is closed: notices then came only sometimes. */
+    @JvmStatic
+    fun backgroundAllowed(context: Context): String {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        return if (power?.isIgnoringBatteryOptimizations(context.packageName) == true) "yes" else "no"
+    }
+
+    /* Opens the system screens that give it: the battery exemption request, and
+       the maker's autostart list where there is one. Returns what was opened. */
+    @JvmStatic
+    fun openBackgroundSettings(context: Context): String {
+        val opened = mutableListOf<String>()
+        val start = { intent: Intent ->
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent); true
+            } catch (_: Throwable) { false }
+        }
+        val maker = Build.MANUFACTURER.lowercase()
+        val autostart = listOf(
+            "xiaomi" to android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            "redmi" to android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            "poco" to android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            "oppo" to android.content.ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            "vivo" to android.content.ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            "huawei" to android.content.ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+        ).firstOrNull { maker.contains(it.first) }?.second
+        if (autostart != null && start(Intent().setComponent(autostart))) opened.add("autostart")
+        if (backgroundAllowed(context) != "yes") {
+            val request = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}"))
+            if (start(request)) opened.add("battery")
+            else if (start(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) opened.add("battery-list")
+        }
+        if (opened.isEmpty()) {
+            if (start(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))) opened.add("details")
+        }
+        return opened.joinToString(",")
+    }
+
     /* The FCM token, for Rust (mobile_unifiedpush.rs fcm_token). */
     @JvmStatic
     fun fcmToken(context: Context): String = PushService.token(context)
@@ -181,6 +223,32 @@ object UnifiedPush {
     @JvmStatic
     @JvmOverloads
     internal fun notifyArrival(context: Context, title: String? = null, body: String? = null) {
+        notifyPayload(context, null, title, body)
+    }
+
+    /* A push as the relay sent it: the same JSON ntfy and FCM carry. With the
+       person's switches on and the keys here (NoticeHint.kt) it says who wrote
+       and what, as a messenger's notice does; otherwise a plain "New message",
+       never "open the app". */
+    @JvmStatic
+    fun notifyPayload(context: Context, payload: org.json.JSONObject?, fallbackTitle: String? = null, fallbackBody: String? = null) {
+        val fa = persian(context) || payload?.optString("lang")?.startsWith("fa") == true
+        val kind = payload?.optJSONObject("data")?.optString("kind") ?: payload?.optString("kind").orEmpty()
+        val hint = payload?.opt("hint")?.let { value ->
+            when (value) {
+                is org.json.JSONObject -> value
+                is String -> try { org.json.JSONObject(value) } catch (_: Throwable) { null }
+                else -> null
+            }
+        }
+        val said = try { NoticeHint.read(context, hint, fa) } catch (_: Throwable) { null }
+        val call = kind.startsWith("call") || kind.startsWith("gcall")
+        val plain = if (call) (payload?.optString("body")?.takeIf { it.isNotBlank() } ?: fallbackBody ?: (if (fa) "تماس ورودی" else "Incoming call"))
+            else (if (fa) "پیام جدید" else "New message")
+        show(context, said?.first ?: fallbackTitle ?: "P00RIJA Chat", said?.second ?: plain, said != null, said?.first)
+    }
+
+    private fun show(context: Context, title: String, body: String, revealing: Boolean, who: String?) {
         ensureChannel(context)
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
@@ -191,22 +259,25 @@ object UnifiedPush {
             )
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(title ?: "P00RIJA Chat")
-            .setContentText(body ?: if (persian(context)) "پیام تازه‌ای منتظر است." else "A new message is waiting.")
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            // Nothing on the lock screen: the relay does not know who sent it
-            // and neither does this, so there is nothing to reveal and no
-            // reason to look as though there might be.
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            // A notice that names somebody or quotes them is hidden on the lock
+            // screen until it is unlocked (PRIVATE); a plain one shows as is.
+            .setVisibility(if (revealing) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .apply { if (pending != null) setContentIntent(pending) }
             .build()
         try {
             /* The tag FCM's own notices use too, so a notice from either route
                replaces the other's instead of adding a second. */
-            NotificationManagerCompat.from(context).notify("poorija-chat", 0, notification)
+            /* One notice per contact when the notice names them (as messengers
+               do); one shared notice otherwise, replaced by the next. */
+            NotificationManagerCompat.from(context).notify(if (who.isNullOrBlank()) "poorija-chat" else "poorija-chat:$who", 0, notification)
         } catch (error: Throwable) {
             /* Catching only SecurityException here meant a refused
                POST_NOTIFICATIONS was handled and everything else -- a channel
@@ -255,7 +326,9 @@ class UnifiedPushReceiver : BroadcastReceiver() {
                 }
             }
             UnifiedPush.ACTION_MESSAGE -> {
-                UnifiedPush.notifyArrival(context)
+                val bytes = intent.getByteArrayExtra("bytes")
+                val payload = try { bytes?.let { org.json.JSONObject(String(it, Charsets.UTF_8)) } } catch (_: Throwable) { null }
+                UnifiedPush.notifyPayload(context, payload)
                 UnifiedPush.acknowledge(context, intent.getStringExtra("id").orEmpty())
             }
             UnifiedPush.ACTION_UNREGISTERED,

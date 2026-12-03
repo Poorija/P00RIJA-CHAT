@@ -1274,6 +1274,19 @@ async fn native_push_status() -> mobile_apns::NativePushStatus {
     tauri::async_runtime::spawn_blocking(mobile_apns::status).await.unwrap_or_else(|_| mobile_apns::status_empty())
 }
 
+/// The notification keys for the native side (Android), so pushes can say who
+/// wrote and what when the person asked for that.
+#[tauri::command]
+fn notice_keys_native_set(record: String) -> Result<(), NativeError> {
+    mobile_unifiedpush::notice_keys_set(&record)
+}
+
+/// Android: the battery-exemption and autostart screens (UnifiedPush.kt).
+#[tauri::command]
+fn background_allowance_open() -> Result<String, NativeError> {
+    mobile_unifiedpush::open_background_settings()
+}
+
 /// iOS: asks APNs for a token; it arrives a moment later (native_push_status).
 #[tauri::command]
 fn native_push_register(app: tauri::AppHandle) {
@@ -2316,6 +2329,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             unifiedpush_status,
             native_push_status,
+            notice_keys_native_set,
+            background_allowance_open,
             native_push_register,
             unifiedpush_register,
             unifiedpush_unregister,

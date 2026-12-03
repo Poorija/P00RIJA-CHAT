@@ -6,8 +6,11 @@ app's publisher creates the credentials below; nothing else changes without them
 (Android still has UnifiedPush/ntfy, the browser app still has Web Push).
 
 What the services see: that a notification went to this app on that phone, and
-when. The notification says only "a new message arrived" (or a call), in the
-phone's language. Never the sender, never the text.
+when. The visible fields say only "a new message arrived" (or a call), in the
+phone's language. When the person turned on "Show sender" or "Show message", the
+sender's device also adds a small part sealed with AES-256-GCM under keys only the
+receiving device holds; the app opens it on the phone. Google, Apple and the relay
+cannot read it.
 
 ## 1. Android (FCM)
 

@@ -116,9 +116,13 @@ try {
 
   console.log('\n===== the lock screen =====');
   await lock(page);
-  check('the "Unlock with PIN" button is beside the fingerprint one', await page.evaluate(() => {
+  check('the "Unlock with PIN" button sits beside "Unlock", in one row', await page.evaluate(() => {
     const pin = document.getElementById('pinUnlockBtn');
-    return Boolean(pin) && !pin.classList.contains('hidden') && pin.previousElementSibling?.id === 'passkeyUnlockBtn';
+    const row = document.getElementById('unlockRow');
+    const unlock = row?.querySelector('[data-on-click="a16"]');
+    if (!pin || pin.classList.contains('hidden') || pin.parentElement !== row || !unlock) return false;
+    const a = pin.getBoundingClientRect(); const b = unlock.getBoundingClientRect();
+    return Math.abs(a.top - b.top) < 4 && a.width > 0;
   }));
   await page.click('#pinUnlockBtn');
   await page.waitForTimeout(300);
@@ -171,10 +175,10 @@ try {
     return window.setPanicPassword('panicPasswordInput_dz');
   }, DECOY_PASS);
   await page.waitForTimeout(4000);
-  await answerDialogs(page, { agree: true, answer: DECOY_PASS });
+  await answerDialogs(page, { agree: true, answer: null });
   await page.evaluate(() => window.toggleDecoyPin());
   await page.waitForTimeout(4000);
-  check('the decoy PIN keypad opens after the decoy password and the warning', await padOpen(page));
+  check('the decoy PIN keypad opens without asking for the decoy password again (it was kept when saved)', await padOpen(page) && await page.evaluate(() => !window.__asked.some((item) => item[0] === 'prompt')));
   await tapPin(page, PIN);
   await tapPin(page, PIN);
   check('the decoy PIN may not be the real one', /differ|فرق|یکی/.test((await padText(page)).sub) && await page.evaluate(() => !window.decoyPinEnabled()), JSON.stringify(await padText(page)));
@@ -201,7 +205,14 @@ try {
     const all = lists.flat();
     return { conversations: lists.length, texts: all.filter((e) => e.type === 'text').length, photos: all.filter((e) => e.photo).length, stickers: all.filter((e) => e.type === 'sticker').length };
   });
-  check('and with ordinary conversations of its own', decoyChats.conversations >= 2 && decoyChats.texts >= 6, JSON.stringify(decoyChats));
+  check('and with ordinary conversations of its own, pictures included', decoyChats.conversations >= 4 && decoyChats.texts >= 20 && decoyChats.photos + decoyChats.stickers >= decoyChats.conversations, JSON.stringify(decoyChats));
+  const decoyBook = await page.evaluate(() => ({
+    contacts: (window.chatState.peers || []).filter((peer) => !peer.type).length,
+    talked: (window.chatState.peers || []).filter((peer) => !peer.type && (window.chatState.history[getConversationKey(peer)] || []).length).length,
+    bareIds: (window.chatState.peers || []).filter((peer) => !peer.type && !String(peer.username || peer.name || '').trim()).length,
+    name: window.chatState.profile?.name || '',
+  }));
+  check('every contact of the decoy has a name and a conversation, and the decoy has a name of its own', decoyBook.contacts >= 4 && decoyBook.talked === decoyBook.contacts && decoyBook.bareIds === 0 && decoyBook.name && decoyBook.name !== real.name, JSON.stringify(decoyBook));
   check('the decoy profile has no PIN of its own showing', await page.evaluate(() => window.pinUnlockEnabled() === false));
 
   await lock(page);
@@ -266,7 +277,12 @@ try {
     document.querySelector('[data-on-click="a54"]')?.click();
   }, { current: PASS, next: NEW_PASS });
   await page.waitForTimeout(6000);
-  check('after the password change the PIN is off', await page.evaluate(() => window.pinUnlockEnabled() === false));
+  check('after the password change the PIN stays on', await page.evaluate(() => window.pinUnlockEnabled() === true));
+  await lock(page);
+  await page.click('#pinUnlockBtn');
+  await page.waitForTimeout(300);
+  await tapPin(page, PIN);
+  check('and the same PIN opens the app under the new password', await waitFor(page, () => window.PoorijaApp?.state?.isLocked === false, { timeoutMs: 20000 }));
 
   check('no page error', page.__errors.length === 0, page.__errors.slice(0, 3).join(' | '));
 } catch (error) {

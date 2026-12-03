@@ -230,6 +230,12 @@ legacyKey: String(peer.legacyKey || ''),
 legacyFingerprint: /^[a-f0-9]{64}$/.test(String(peer.legacyFingerprint || '')) ? String(peer.legacyFingerprint) : '',
 legacyUntil: Number.isSafeInteger(Number(peer.legacyUntil)) ? Number(peer.legacyUntil) : 0,
 movedAt: String(peer.movedAt || ''),
+/* The keys this contact gave for their notifications (69-notice-hints.js). They
+   were missing from this list, so every save dropped them: after a restart the
+   sender attached no hint and the contact's notifications never showed a name
+   or a line, whatever their switches said. Only ever set from a sealed message
+   of the contact's own (mergePeerRecord drops them from anything else). */
+...(storedNoticeKeys(peer.noticeKeys) ? { noticeKeys: storedNoticeKeys(peer.noticeKeys) } : {}),
 };
 }
 /* What the address book is allowed to keep.
@@ -396,8 +402,21 @@ function clearSessionKeysFor(peerRecord) {
   saveSessionKeys();
 }
 
+/* A contact's notification keys, as kept: per device, 32-byte base64 keys. */
+function storedNoticeKeys(value) {
+const devices = value?.devices;
+if (!devices || typeof devices !== 'object') return null;
+const ok = (key) => (typeof key === 'string' && /^[A-Za-z0-9+/_-]{43}=?$/.test(key) ? key : '');
+const clean = Object.entries(devices).slice(0, 4).map(([id, entry]) => [String(id).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 64) || 'legacy', { s: ok(entry?.s), p: ok(entry?.p), at: Number(entry?.at) || 0 }])
+.filter(([, entry]) => entry.s || entry.p);
+return clean.length ? { devices: Object.fromEntries(clean) } : null;
+}
 function mergePeerRecord(peer = {}, options = {}) {
 const normalized = normalizePeerRecord(peer);
+/* Presence, a card, another device's copy: none of them may set where this
+   device sends notification hints (a relay could otherwise hand over a key of
+   its own and read every preview). Only this device's own stored record does. */
+if (!options.stored) delete normalized.noticeKeys;
 if (!normalized.peerId || isSelfPeerRecord(normalized)) return null;
 /* A prekey arriving with a record is a candidate. It is lifted out here, so
    that no branch below can file it, and offered to considerPrekey at the end,
@@ -1401,6 +1420,7 @@ Object.defineProperties(globalThis, {
   "noteKeyChangeInThread": { get() { return noteKeyChangeInThread; }, set(value) { noteKeyChangeInThread = value; }, configurable: true },
   "resolveKeyChange": { get() { return resolveKeyChange; }, set(value) { resolveKeyChange = value; }, configurable: true },
   "clearSessionKeysFor": { get() { return clearSessionKeysFor; }, set(value) { clearSessionKeysFor = value; }, configurable: true },
+  "storedNoticeKeys": { get() { return storedNoticeKeys; }, set(value) { storedNoticeKeys = value; }, configurable: true },
   "mergePeerRecord": { get() { return mergePeerRecord; }, set(value) { mergePeerRecord = value; }, configurable: true },
   "findPeerRecordByPeerId": { get() { return findPeerRecordByPeerId; }, set(value) { findPeerRecordByPeerId = value; }, configurable: true },
   "resolveCallPeerRecord": { get() { return resolveCallPeerRecord; }, set(value) { resolveCallPeerRecord = value; }, configurable: true },
