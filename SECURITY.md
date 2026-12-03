@@ -80,6 +80,11 @@ These are known, documented properties, not vulnerabilities:
   stored beside it, so whoever copies the browser's storage can open everything.
   The app then says it enabled a "browser-compatible fallback"; leave quick unlock
   off if that matters.
+  **The optional 6-digit PIN** (off by default) keeps the master password encrypted
+  under a key drawn from the PIN (PBKDF2-SHA-256, 600,000 rounds). Five wrong tries
+  on the lock screen remove it, but whoever copies the device's storage can try all
+  one million PINs offline and so reach the master password. The app shows this
+  before the PIN can be turned on; a new master password turns it off.
 - **Locking hides; it does not erase keys.** A locked app goes on receiving, so
   the key that opens the stored data stays in memory until the tab or the app is
   closed.
@@ -164,6 +169,10 @@ These are known, documented properties, not vulnerabilities:
   و نه large-blob، بازکردن سریع با passkey رمز مستر را با کلیدی که کنارش ذخیره شده رمز می‌کند،
   پس هر که حافظهٔ مرورگر را کپی کند همه‌چیز را باز می‌کند. برنامه در این حالت می‌گوید «fallback سازگار این
   مرورگر» را فعال کرده است؛ اگر مهم است بازکردن سریع را خاموش بگذارید.
+  **پین ۶ رقمی اختیاری** (پیش‌فرض خاموش) رمز مستر را زیر کلیدی که از پین ساخته می‌شود
+  (PBKDF2-SHA-256، ۶۰۰٬۰۰۰ دور) رمز می‌کند. پنج تلاش اشتباه در صفحهٔ ورود آن را حذف می‌کند، اما
+  هر که حافظهٔ دستگاه را کپی کند می‌تواند هر یک میلیون پین را بیرون از برنامه امتحان کند و به رمز
+  مستر برسد. برنامه پیش از روشن کردن پین این را نشان می‌دهد؛ رمز مستر تازه آن را خاموش می‌کند.
 - **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
   کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
 - **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ

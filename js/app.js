@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.21.7';
+const APP_VERSION_SEMVER = '2.21.8';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v49';
+  return 'chat-v50';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -634,6 +634,10 @@ sdReadServerUrl: 'سرور کنترل پیام',
 fontFaDefaultOption: 'Vazirmatn (پیش‌فرض)',
 fontEnDefaultOption: 'Inter (پیش‌فرض)',
 unlockWithPasskey: 'ورود با Passkey / Biometric',
+unlockWithPin: 'ورود با پین',
+pinUnlockPlaceholder: 'پین ۶ رقمی',
+pinUnlockTitle: 'باز کردن با پین ۶ رقمی',
+pinUnlockChange: 'روشن / خاموش',
 securityCenter: 'مرکز سلامت امنیت',
 securityCenterDesc: 'وضعیت فعلی برنامه، کلیدها، گذرواژه‌ها، بکاپ، 2FA و Passkey را یک‌جا بررسی می‌کند.',
 refreshHealth: 'بازخوانی سلامت',
@@ -1356,6 +1360,10 @@ sdReadServerUrl: 'Message control server',
 fontFaDefaultOption: 'Vazirmatn (Default)',
 fontEnDefaultOption: 'Inter (Default)',
 unlockWithPasskey: 'Unlock with Passkey / Biometric',
+unlockWithPin: 'Unlock with PIN',
+pinUnlockPlaceholder: '6-digit PIN',
+pinUnlockTitle: 'Unlock with a 6-digit PIN',
+pinUnlockChange: 'On / off',
 securityCenter: 'Security Center',
 securityCenterDesc: 'Review the current health of the app, keys, passwords, backups, 2FA, and passkey setup in one place.',
 refreshHealth: 'Refresh health',
@@ -2548,6 +2556,9 @@ notifications: true,
    to keep a record to reach it. So it is off until the user is told exactly
    that and says yes, and it expires on a window they choose. */
 push: { enabled: false, ttlDays: 30, asked: false },
+/* Native Android: true once the person disconnected UnifiedPush on purpose, so the
+   app does not register it again on its own. */
+unifiedPushOptOut: false,
 deleteOriginal: false,
 desktopIconProfile: 'poorija-default',
 desktopVaultSync: true,
@@ -4224,14 +4235,51 @@ select.innerHTML = status.distributors
 if (status.distributor) select.value = status.distributor;
 }
 const connected = Boolean(status.endpoint);
+/* "Connected" only when the relay has this endpoint; an endpoint the phone holds
+   but the relay was never given rings nothing. */
+const delivered = connected && unifiedPushRegistered.endpoint === status.endpoint;
 if (disconnect) disconnect.classList.toggle('hidden', !connected);
 if (stateRow) {
-stateRow.textContent = connected
+stateRow.textContent = delivered
 ? (state.language === 'fa' ? 'متصل' : 'connected')
-: getTranslatedText(connected ? 'upConnected' : 'upNotConnected');
+: connected
+? (state.language === 'fa' ? 'در حال ثبت روی رله…' : 'registering with the relay…')
+: getTranslatedText('upNotConnected');
 }
 if (polling) polling.checked = Boolean(status.polling);
 }
+
+/* Which distributor to pick when the person has not picked one. ntfy is the one
+   this project documents and tests against; any other installed distributor is
+   still offered in the list and used when it is the only one. */
+const UNIFIEDPUSH_PREFERRED = ['io.heckel.ntfy'];
+function preferredDistributor(status) {
+const list = Array.isArray(status?.distributors) ? status.distributors : [];
+if (status?.distributor && list.includes(status.distributor)) return status.distributor;
+return list.find((name) => UNIFIEDPUSH_PREFERRED.includes(name)) || list[0] || '';
+}
+
+/* The distributor answers by broadcast after talking to its own server, which on
+   a slow network takes well over the ten seconds this used to wait. Kotlin keeps
+   the endpoint whenever it lands, so the wait only decides whether THIS call
+   registers it; the reconcile below picks up anything that arrives later. */
+async function waitForUnifiedPushEndpoint(timeoutMs = 30000) {
+const until = Date.now() + timeoutMs;
+let status = await unifiedPushStatus();
+while (!status?.endpoint && Date.now() < until) {
+await new Promise((resolve) => setTimeout(resolve, 500));
+status = await unifiedPushStatus();
+}
+return status?.endpoint || '';
+}
+
+/* What the relay was last handed, this session: endpoint + relay origin. A row on
+   the relay expires (30 days by default) and the distributor may rotate the
+   endpoint, so a stale pair is registered again; the relay keys rows by device
+   and by endpoint, so registering the same pair again replaces, never adds. */
+let unifiedPushRegistered = { endpoint: '', origin: '', at: 0 };
+let unifiedPushReconcileInFlight = null;
+const UNIFIEDPUSH_RENEW_MS = 6 * 60 * 60 * 1000;
 
 /** Asks the chosen distributor for an endpoint, then registers it with the relay. */
 async function connectUnifiedPush() {
@@ -4241,27 +4289,30 @@ if (!api) return;
 const button = document.getElementById('upConnect');
 if (button) button.disabled = true;
 try {
-const reached = await api.invoke('unifiedpush_register', { distributor: select?.value || '' });
+/* Android 13 and later show nothing at all until the person allows it, and the
+   receiver that raises the notice cannot ask. This tap is the moment to ask. */
+await ensureDesktopNotificationPermission(true);
+if (state.settings.unifiedPushOptOut) {
+state.settings.unifiedPushOptOut = false;
+saveSettings();
+}
+const status = await unifiedPushStatus();
+const reached = await api.invoke('unifiedpush_register', { distributor: select?.value || preferredDistributor(status) });
 if (!reached) {
 showNotification(getTranslatedText('upNoDistributor'), 'warning');
 return;
 }
-/* The distributor answers by broadcast after talking to its own server.
-   Nothing here can hurry that, so wait for the endpoint to appear rather
-   than reporting success on a request that has not been answered. */
-let endpoint = '';
-for (let attempt = 0; attempt < 20 && !endpoint; attempt += 1) {
-await new Promise((resolve) => setTimeout(resolve, 500));
-endpoint = (await unifiedPushStatus())?.endpoint || '';
-}
+const endpoint = await waitForUnifiedPushEndpoint(30000);
 if (!endpoint) {
+/* Not a failure yet: the reconcile registers it when it arrives. */
 showNotification(getTranslatedText('upNoEndpoint'), 'warning');
+scheduleUnifiedPushFollowUp();
 return;
 }
 await registerUnifiedPushEndpoint(endpoint);
 showNotification(getTranslatedText('upConnectedNow'), 'success');
 } catch (error) {
-showNotification(`${getTranslatedText('upFailed')} — ${error}`, 'error');
+showNotification(`${getTranslatedText('upFailed')} — ${error?.message || error}`, 'error');
 } finally {
 if (button) button.disabled = false;
 await syncUnifiedPushUi();
@@ -4289,14 +4340,103 @@ fingerprint: identity.fingerprint,
 challengeId: challenge.challengeId,
 sig: await identity.prove(challenge),
 subscription: { type: 'unifiedpush', endpoint, lang: state.language },
+/* Same as the browser path: how long the relay keeps the row, the language
+   of the notice, and one row per device so a rotated endpoint replaces the
+   old one instead of ringing the phone twice. */
+ttlDays: pushSettings().ttlDays,
+lang: state.language === 'fa' ? 'fa' : 'en',
+deviceId: await getInstallationBindingHash().catch(() => ''),
 }),
 }).then((r) => readRelayJson(r, 'subscribe'));
 if (!answer?.ok) throw new Error(answer?.reason || 'the relay refused the subscription');
+unifiedPushRegistered = { endpoint, origin: String(origin), at: Date.now() };
 }
+
+/* Keeps the relay's row in step with the phone, without a tap.
+ *
+ * Before this the endpoint reached the relay only from the Connect button, and
+ * only when ntfy answered within ten seconds: a late answer was stored on the
+ * phone and never sent on, the panel said "connected" anyway, and the row that
+ * did reach the relay expired after thirty days with nothing to renew it. So
+ * nothing rang. Now, on unlock, when the relay connects and when the app comes
+ * back to the front: a missing endpoint is asked for (a distributor such as ntfy
+ * is installed, notifications are on, and the person has not disconnected on
+ * purpose), and a present one is handed to the relay when it is new, when the
+ * relay changed, or when the last hand-over is six hours old. */
+async function reconcileUnifiedPush({ reason = 'startup', force = false } = {}) {
+const api = unifiedPushApi();
+if (!api) return { ok: false, reason: 'unsupported' };
+if (unifiedPushReconcileInFlight) return unifiedPushReconcileInFlight;
+unifiedPushReconcileInFlight = (async () => {
+try {
+if (!state.settings?.notifications) return { ok: false, reason: 'notifications-off' };
+if (state.settings.unifiedPushOptOut) return { ok: false, reason: 'opted-out' };
+let status = await unifiedPushStatus();
+if (!status?.supported) return { ok: false, reason: 'unsupported' };
+const origin = chatRelayOriginForPush();
+if (!origin) return { ok: false, reason: 'no-relay' };
+if (!window.PoorijaChat?.identityFingerprint?.()) return { ok: false, reason: 'no-identity' };
+let endpoint = status.endpoint || '';
+if (!endpoint) {
+const distributor = preferredDistributor(status);
+if (!distributor) return { ok: false, reason: 'no-distributor' };
+const reached = await api.invoke('unifiedpush_register', { distributor });
+if (!reached) return { ok: false, reason: 'no-distributor' };
+endpoint = await waitForUnifiedPushEndpoint(30000);
+if (!endpoint) {
+scheduleUnifiedPushFollowUp();
+return { ok: false, reason: 'no-endpoint-yet' };
+}
+}
+const fresh = unifiedPushRegistered.endpoint === endpoint
+&& unifiedPushRegistered.origin === String(origin)
+&& Date.now() - unifiedPushRegistered.at < UNIFIEDPUSH_RENEW_MS;
+if (fresh && !force) return { ok: true, reason: 'fresh' };
+await registerUnifiedPushEndpoint(endpoint);
+return { ok: true, reason };
+} catch (error) {
+console.info('[UnifiedPush] could not reconcile:', error?.message || error);
+return { ok: false, reason: 'error', error: String(error?.message || error) };
+} finally {
+unifiedPushReconcileInFlight = null;
+syncUnifiedPushUi().catch(() => {});
+}
+})();
+return unifiedPushReconcileInFlight;
+}
+window.reconcileUnifiedPush = reconcileUnifiedPush;
+
+/* One more look a minute later, for a distributor that answers slowly. */
+let unifiedPushFollowUpTimer = null;
+function scheduleUnifiedPushFollowUp() {
+if (unifiedPushFollowUpTimer) return;
+unifiedPushFollowUpTimer = setTimeout(() => {
+unifiedPushFollowUpTimer = null;
+reconcileUnifiedPush({ reason: 'follow-up' }).catch(() => {});
+}, 60 * 1000);
+}
+
+window.addEventListener('poorija:unlock', () => {
+/* The relay connection comes up a moment after unlock; the chat module also
+   calls this when it does. */
+setTimeout(() => reconcileUnifiedPush({ reason: 'unlock' }).catch(() => {}), 4000);
+});
+window.addEventListener('poorija:relay-connected', () => {
+reconcileUnifiedPush({ reason: 'relay-connected' }).catch(() => {});
+});
+document.addEventListener('visibilitychange', () => {
+if (document.visibilityState !== 'visible') return;
+reconcileUnifiedPush({ reason: 'foreground' }).catch(() => {});
+});
 
 async function disconnectUnifiedPush() {
 try {
 await unifiedPushApi()?.invoke('unifiedpush_unregister');
+/* On purpose: remembered, so the reconcile does not register again behind
+   the person's back. Connect clears it. */
+state.settings.unifiedPushOptOut = true;
+saveSettings();
+unifiedPushRegistered = { endpoint: '', origin: '', at: 0 };
 showNotification(getTranslatedText('upDisconnected'), 'info');
 } catch (error) {
 showNotification(String(error), 'error');
@@ -5067,7 +5207,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.21.7-chat-v49';
+const reloadKey = 'poorija-sw-reload-2.21.8-chat-v50';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5080,7 +5220,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.21.7-chat-v49', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.21.8-chat-v50', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -5295,6 +5435,7 @@ return false;
 }
 }
 function refreshPasskeyUi() {
+refreshPinUnlockUi();
 /* The phones take the native path, the same as the desktop, because they now
    have what that path needs: a store the operating system guards -- Android
    keeps the key inside the Keystore, iOS keeps the item in the Keychain, and
@@ -6215,6 +6356,277 @@ showPasskeyUnlockError(state.language === 'fa'
 : 'Biometric unlock did not go through. Sign in with your password.');
 }
 }
+/* ---- Unlocking with a six-digit PIN (optional, off by default) ----------------
+ *
+ * A convenience the owner asked for, kept honest about what it costs. The PIN
+ * does not replace the master password as the key to the vault: it seals a copy
+ * of the master password on this device (AES-256-GCM under a key PBKDF2-SHA-256
+ * draws from the PIN, 600,000 rounds, random salt). Typing the PIN opens that
+ * copy and the copy opens the vault, exactly as the passkey's presence strategy
+ * does.
+ *
+ * What that means, said in the dialog before it is turned on: a PIN has a million
+ * possible values. On the lock screen five wrong tries remove the PIN and the
+ * master password is needed again, and every wrong try also counts towards the
+ * lockout the password has. But somebody who copies this device's storage can
+ * try every PIN offline at their own speed, which a long master password does
+ * not allow. So it is off unless the person turns it on, a new master password
+ * turns it off again, and it never works in place of the second step (2FA). */
+const PIN_UNLOCK_STORAGE_KEY = 'poorija_pin_unlock';
+const PIN_UNLOCK_MAX_TRIES = 5;
+const PIN_UNLOCK_ITERATIONS = 600000;
+const PIN_UNLOCK_AAD = 'poorija-pin-unlock-v1';
+
+function getPinUnlockRecord() {
+try {
+const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
+return record && record.v === 1 && record.cipher && record.iv && record.salt ? record : null;
+} catch (_error) {
+return null;
+}
+}
+function setPinUnlockRecord(record) {
+localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(record));
+}
+function removePinUnlockRecord() {
+try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* nothing stored */ }
+}
+function pinUnlockEnabled() {
+return Boolean(getPinUnlockRecord());
+}
+/* Persian and Arabic digits count: a Persian keyboard types ۱۲۳. */
+function normalizePinInput(value) {
+return String(value || '')
+.replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+.replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+.replace(/\D/g, '');
+}
+/* The PINs anyone would try first. */
+function pinIsTooEasy(pin) {
+if (/^(\d)\1{5}$/.test(pin)) return true;
+if ('0123456789012345'.includes(pin) || '9876543210987654'.includes(pin)) return true;
+if (/^(\d\d)\1\1$/.test(pin) || /^(\d{3})\1$/.test(pin)) return true;
+return ['123123', '112233', '121212', '131313', '696969', '159753', '147258', '258369', '000123'].includes(pin);
+}
+async function derivePinUnlockKey(pin, saltB64, iterations) {
+const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+return crypto.subtle.deriveKey(
+{ name: 'PBKDF2', salt: base64ToArrayBuffer(saltB64), iterations, hash: 'SHA-256' },
+material,
+{ name: 'AES-GCM', length: 256 },
+false,
+['encrypt', 'decrypt']
+);
+}
+async function sealPinUnlockRecord(pin, masterPassword) {
+const salt = crypto.getRandomValues(new Uint8Array(16));
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const saltB64 = arrayBufferToBase64(salt.buffer);
+const key = await derivePinUnlockKey(pin, saltB64, PIN_UNLOCK_ITERATIONS);
+const cipher = await crypto.subtle.encrypt(
+{ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD) },
+key,
+new TextEncoder().encode(masterPassword)
+);
+return {
+v: 1,
+kdf: 'PBKDF2-SHA-256',
+iterations: PIN_UNLOCK_ITERATIONS,
+salt: saltB64,
+iv: arrayBufferToBase64(iv.buffer),
+cipher: arrayBufferToBase64(cipher),
+tries: 0,
+createdAt: new Date().toISOString(),
+};
+}
+async function openPinUnlockRecord(record, pin) {
+const key = await derivePinUnlockKey(pin, record.salt, Number(record.iterations) || PIN_UNLOCK_ITERATIONS);
+const plain = await crypto.subtle.decrypt(
+{ name: 'AES-GCM', iv: base64ToArrayBuffer(record.iv), additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD) },
+key,
+base64ToArrayBuffer(record.cipher)
+);
+return new TextDecoder().decode(plain);
+}
+
+function pinUnlockWarningText() {
+return state.language === 'fa'
+? 'هشدار امنیتی دربارهٔ پین:\n\n'
++ '• پین ۶ رقمی فقط یک میلیون حالت دارد؛ رمز اصلی طولانی بسیار قوی‌تر است.\n'
++ '• کسی که از حافظهٔ این دستگاه کپی بگیرد می‌تواند همهٔ پین‌ها را بیرون از برنامه امتحان کند و به رمز اصلی برسد.\n'
++ '• کسی که پین را هنگام وارد کردن ببیند، برنامه را باز می‌کند.\n'
++ '• در صفحهٔ ورود، پس از ۵ تلاش اشتباه پین حذف می‌شود و باید با رمز اصلی وارد شوید.\n'
++ '• با تغییر رمز اصلی، پین خاموش می‌شود. تأیید دو مرحله‌ای همچنان پرسیده می‌شود.\n\n'
++ 'اگر دستگاه ممکن است به دست دیگری بیفتد، پین را روشن نکنید.'
+: 'Security warning about the PIN:\n\n'
++ '• A 6-digit PIN has only one million values; a long master password is far stronger.\n'
++ '• Anyone who copies this device\'s storage can try every PIN outside the app and so reach your master password.\n'
++ '• Anyone who sees you type the PIN can open the app.\n'
++ '• On the lock screen, 5 wrong tries remove the PIN and the master password is needed again.\n'
++ '• Changing the master password turns the PIN off. Two-step verification is still asked for.\n\n'
++ 'If this device may fall into someone else\'s hands, do not turn the PIN on.';
+}
+
+async function enablePinUnlock() {
+const dialogs = window.PoorijaDialogs;
+if (state.isLocked || !state.masterPassword) {
+showNotification(state.language === 'fa' ? 'اول برنامه را با رمز اصلی باز کنید.' : 'Unlock the app with the master password first.', 'warning');
+return false;
+}
+const agreed = await dialogs.confirm(pinUnlockWarningText(), {
+title: state.language === 'fa' ? 'باز کردن با پین ۶ رقمی' : 'Unlock with a 6-digit PIN',
+okLabel: state.language === 'fa' ? 'خطر را می‌پذیرم' : 'I accept the risk',
+danger: true,
+});
+if (!agreed) return false;
+const answer = await dialogs.prompt(
+state.language === 'fa' ? 'یک پین ۶ رقمی انتخاب کنید و دوباره تکرارش کنید.' : 'Choose a 6-digit PIN and enter it again.',
+{
+title: state.language === 'fa' ? 'پین جدید' : 'New PIN',
+password: true,
+confirmPassword: true,
+inputMode: 'numeric',
+placeholder: '••••••',
+}
+);
+if (answer === null || answer === undefined) return false;
+const pin = normalizePinInput(answer);
+if (pin.length !== 6) {
+showNotification(state.language === 'fa' ? 'پین باید دقیقاً ۶ رقم باشد.' : 'The PIN must be exactly 6 digits.', 'error');
+return false;
+}
+if (pinIsTooEasy(pin)) {
+showNotification(state.language === 'fa' ? 'این پین خیلی ساده است (تکراری یا پشت‌سرهم). پین دیگری انتخاب کنید.' : 'That PIN is too easy to guess (repeated or in sequence). Choose another.', 'error');
+return false;
+}
+try {
+setPinUnlockRecord(await sealPinUnlockRecord(pin, state.masterPassword));
+} catch (error) {
+console.error('[pin-unlock] could not be set up:', error);
+showNotification(state.language === 'fa' ? 'پین تنظیم نشد.' : 'The PIN could not be set up.', 'error');
+return false;
+}
+refreshPinUnlockUi();
+showNotification(state.language === 'fa' ? 'باز کردن با پین روشن شد.' : 'PIN unlock is on.', 'success');
+return true;
+}
+async function disablePinUnlock({ silent = false } = {}) {
+removePinUnlockRecord();
+refreshPinUnlockUi();
+if (!silent) showNotification(state.language === 'fa' ? 'باز کردن با پین خاموش شد.' : 'PIN unlock is off.', 'success');
+}
+async function togglePinUnlock() {
+if (pinUnlockEnabled()) {
+const sure = await window.PoorijaDialogs.confirm(
+state.language === 'fa' ? 'پین این دستگاه حذف شود؟ از این پس فقط رمز اصلی برنامه را باز می‌کند.' : 'Remove this device\'s PIN? From now on only the master password opens the app.',
+{ okLabel: state.language === 'fa' ? 'حذف پین' : 'Remove PIN', danger: true }
+);
+if (sure) await disablePinUnlock();
+return;
+}
+await enablePinUnlock();
+}
+/* A new master password makes the sealed copy wrong; it is not re-sealed (that
+   would need the PIN, which this device does not keep), it is removed. */
+function clearPinUnlockForNewPassword({ silent = false } = {}) {
+if (!pinUnlockEnabled()) return;
+removePinUnlockRecord();
+refreshPinUnlockUi();
+if (!silent) showNotification(state.language === 'fa' ? 'رمز اصلی عوض شد؛ پین خاموش شد. در صورت نیاز دوباره روشنش کنید.' : 'The master password changed, so the PIN was turned off. Turn it on again if you want it.', 'info');
+}
+
+function refreshPinUnlockUi() {
+const section = document.getElementById('pinUnlockSection');
+if (section) section.classList.toggle('hidden', !pinUnlockEnabled());
+const status = document.getElementById('pinUnlockStatusText');
+if (status) status.textContent = pinUnlockEnabled() ? getTranslatedText('enabled') : getTranslatedText('disabled');
+}
+function showPinUnlockError(message) {
+const node = document.getElementById('pinUnlockError');
+if (!node) return;
+node.textContent = message || '';
+node.classList.toggle('hidden', !message);
+}
+
+let pinUnlockBusy = false;
+async function unlockWithPin() {
+if (pinUnlockBusy) return;
+const record = getPinUnlockRecord();
+const input = document.getElementById('pinUnlockInput');
+if (!record) { refreshPinUnlockUi(); return; }
+const lockUntil = parseInt(localStorage.getItem('poorija_lock_until') || '0', 10);
+if (Date.now() < lockUntil) { showLockTimer(lockUntil); return; }
+const pin = normalizePinInput(input?.value);
+if (pin.length !== 6) {
+showPinUnlockError(state.language === 'fa' ? 'پین ۶ رقمی را وارد کنید.' : 'Enter the 6-digit PIN.');
+return;
+}
+/* The PIN stands in for the password only: the second step is still asked. */
+if (!verifySecondFactor()) return;
+pinUnlockBusy = true;
+showPinUnlockError('');
+let master = '';
+try {
+master = await openPinUnlockRecord(record, pin);
+} catch (_wrong) {
+master = '';
+}
+try {
+if (!master) {
+const tries = (Number(record.tries) || 0) + 1;
+noteFailedSignIn();
+if (input) input.value = '';
+if (tries >= PIN_UNLOCK_MAX_TRIES) {
+removePinUnlockRecord();
+refreshPinUnlockUi();
+showNotification(state.language === 'fa'
+? `پین ${PIN_UNLOCK_MAX_TRIES} بار اشتباه وارد شد و حذف شد. با رمز اصلی وارد شوید.`
+: `The PIN was wrong ${PIN_UNLOCK_MAX_TRIES} times and has been removed. Sign in with the master password.`, 'error');
+return;
+}
+setPinUnlockRecord({ ...record, tries });
+showPinUnlockError(state.language === 'fa'
+? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.`
+: `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.`);
+return;
+}
+if (!await adoptFromPassword(master)) {
+/* Sealed under a password the vault no longer takes. */
+removePinUnlockRecord();
+refreshPinUnlockUi();
+showNotification(state.language === 'fa' ? 'این پین دیگر معتبر نیست؛ با رمز اصلی وارد شوید.' : 'This PIN is no longer valid; sign in with the master password.', 'error');
+return;
+}
+if (record.tries) setPinUnlockRecord({ ...record, tries: 0 });
+localStorage.setItem('poorija_failed_logins', '0');
+if (input) input.value = '';
+unlockUI();
+} catch (error) {
+console.error('[pin-unlock]', error);
+if (state.isLocked && state.activeProfile) abandonOpenedProfile();
+showPinUnlockError(state.language === 'fa' ? 'باز کردن با پین انجام نشد. با رمز اصلی وارد شوید.' : 'PIN unlock did not go through. Sign in with your password.');
+} finally {
+master = '';
+pinUnlockBusy = false;
+}
+}
+window.togglePinUnlock = togglePinUnlock;
+window.unlockWithPin = unlockWithPin;
+window.pinUnlockEnabled = pinUnlockEnabled;
+document.addEventListener('DOMContentLoaded', () => {
+const input = document.getElementById('pinUnlockInput');
+document.getElementById('pinUnlockBtn')?.addEventListener('click', () => { unlockWithPin().catch(console.error); });
+document.getElementById('pinUnlockToggleBtn')?.addEventListener('click', () => { togglePinUnlock().catch(console.error); });
+input?.addEventListener('input', () => {
+const digits = normalizePinInput(input.value).slice(0, 6);
+if (input.value !== digits) input.value = digits;
+showPinUnlockError('');
+if (digits.length === 6) unlockWithPin().catch(console.error);
+});
+input?.addEventListener('keydown', (event) => { if (event.key === 'Enter') unlockWithPin().catch(console.error); });
+refreshPinUnlockUi();
+});
+
 /* Editable for keyboard purposes: the elements a soft keyboard opens for. */
 function isEditableTarget(node) {
 if (!node || node.nodeType !== 1) return false;
@@ -8056,6 +8468,7 @@ if (state.secureNotes.length > 0) {
 localStorage.setItem(NOTES_STORAGE_KEY, encryptStorageData(state.secureNotes));
 }
 await refreshStoredPasskeyUnlockSecret();
+clearPinUnlockForNewPassword();
 showNotification(state.language === 'fa' ? 'رمز عبور تغییر کرد' : 'Password changed', 'success');
 document.getElementById('changePasswordSection').classList.add('hidden');
 }
@@ -9224,6 +9637,7 @@ if (state.activeProfile) {
   await window.PoorijaVault.createVault(newPass);
   state.masterPassword = newPass;
   try { await refreshStoredPasskeyUnlockSecret(); } catch (error) { console.warn('[Vault] quick unlock was not renewed:', error); }
+  clearPinUnlockForNewPassword({ silent: true });
   state.masterPassword = null;
   window.location.reload();
   return;
@@ -9231,6 +9645,7 @@ if (state.activeProfile) {
 await writeMasterPasswordRecord(newPass);
 state.masterPassword = newPass;
 await refreshStoredPasskeyUnlockSecret();
+clearPinUnlockForNewPassword({ silent: true });
 showNotification(state.language === 'fa' ? 'رمز عبور با موفقیت تغییر کرد!' : 'Password changed successfully!', 'success');
 // Re-enable inputs for future
 document.getElementById('resetA1').disabled = false;

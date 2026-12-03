@@ -89,7 +89,7 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024 * 1024;
  * of a file is about 1.34x its size. */
 const MAX_OFFLINE_FILE_BYTES = 200 * 1024 * 1024;
 /* Above this a received file is handed over as a download instead of being
-   kept in the on-device vault, whose whole budget is 512 MB. */
+   kept in the on-device vault (its budget is most of the browser's quota, at least 512 MB). */
 const MEDIA_VAULT_MAX_FILE_BYTES = 64 * 1024 * 1024;
 /* How much may sit unsent in the data channel before the sender waits. Chrome
    starts dropping or closing somewhere past 16 MB; staying an order of

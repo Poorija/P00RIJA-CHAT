@@ -291,12 +291,28 @@ function appendFileRows() {
 
 /* ---- small pictures ---------------------------------------------------- */
 
+/* fileThumbs holds finished pictures only. A tile asked for before the file list
+   had been read (which on a phone with a lot of media takes a while) used to be
+   marked '' straight away; the first attempt found no file, the '' stayed, and
+   every later attempt was refused because the id was "already known" — so the
+   conversation's photo grid showed nothing but icons for the whole session. Now a
+   picture in progress is tracked apart, and one that could not be made is tried
+   once more (on the next render) before it is given up on. */
 let fileThumbChain = Promise.resolve();
+const fileThumbPending = new Set();
+const fileThumbFailures = new Map();
 function queueFileThumb(id) {
-  if (!id || fileThumbs.has(id)) return;
-  fileThumbs.set(id, '');
+  if (!id || fileThumbs.get(id) || fileThumbPending.has(id)) return;
+  if ((fileThumbFailures.get(id) || 0) >= 2) return;
+  fileThumbPending.add(id);
   /* One at a time: each reads and decodes a whole file. */
-  fileThumbChain = fileThumbChain.then(() => makeFileThumb(id)).catch(() => {});
+  fileThumbChain = fileThumbChain
+    .then(() => makeFileThumb(id))
+    .catch(() => '')
+    .then((thumb) => {
+      fileThumbPending.delete(id);
+      if (!thumb) fileThumbFailures.set(id, (fileThumbFailures.get(id) || 0) + 1);
+    });
 }
 function drawThumb(source, width, height) {
   const side = 96;
@@ -322,22 +338,53 @@ function videoFrame(blob) {
     video.src = url;
   });
 }
+/* An <img> decodes what createImageBitmap will not (HEIC on Apple systems, some
+   progressive JPEGs, very large photos on a phone short of memory). */
+function imageElementThumb(blob) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    const done = (value) => { URL.revokeObjectURL(url); resolve(value); };
+    const timer = window.setTimeout(() => done(''), 8000);
+    image.onload = () => {
+      window.clearTimeout(timer);
+      try { done(drawThumb(image, image.naturalWidth || 96, image.naturalHeight || 96)); } catch (_error) { done(''); }
+    };
+    image.onerror = () => { window.clearTimeout(timer); done(''); };
+    image.decoding = 'async';
+    image.src = url;
+  });
+}
+async function imageThumb(blob) {
+  if (typeof createImageBitmap === 'function') {
+    /* Decoded straight to a small size where the engine allows it: a 12-megapixel
+       photo decoded whole is ~48 MB of pixels for a 96-pixel square. */
+    const bitmap = await createImageBitmap(blob, { resizeWidth: 192, resizeQuality: 'medium' })
+      .catch(() => createImageBitmap(blob).catch(() => null));
+    if (bitmap) {
+      try { return drawThumb(bitmap, bitmap.width, bitmap.height); } catch (_error) { /* try the element */ } finally { bitmap.close?.(); }
+    }
+  }
+  return imageElementThumb(blob);
+}
 async function makeFileThumb(id) {
   const file = findLocalFile(id);
-  if (!file) return;
   let blob = null;
-  if (file.source === 'pack') blob = chatState.stickerPacks.find((pack) => pack.id === id)?.stickers?.[0]?.blob || null;
-  else if (file.source === 'vault' && ['image', 'video', 'sticker'].includes(file.category)) blob = (await readMessageMedia(id).catch(() => null))?.blob || null;
-  if (!blob) return;
-  let thumb = '';
-  if (String(blob.type).startsWith('video/')) thumb = await videoFrame(blob);
-  else if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(blob).catch(() => null);
-    if (bitmap) { thumb = drawThumb(bitmap, bitmap.width, bitmap.height); bitmap.close?.(); }
+  if (file?.source === 'pack') blob = chatState.stickerPacks.find((pack) => pack.id === id)?.stickers?.[0]?.blob || null;
+  /* A message's media is kept under the message's id, so a tile does not need the
+     file list to have been read to find its picture. */
+  else if (!file || (file.source === 'vault' && ['image', 'video', 'sticker'].includes(file.category))) {
+    blob = (await readMessageMedia(id).catch(() => null))?.blob || null;
   }
+  if (!blob) return '';
+  const type = String(blob.type || file?.mime || '');
+  if (file === null && type && !/^(image|video)\//.test(type)) return '';
+  let thumb = '';
+  if (type.startsWith('video/')) thumb = await videoFrame(blob);
+  else thumb = await imageThumb(blob);
+  if (!thumb) return '';
   fileThumbs.set(id, thumb);
   while (fileThumbs.size > 600) fileThumbs.delete(fileThumbs.keys().next().value);
-  if (!thumb) return;
   document.querySelectorAll(`[data-ci-thumb="${CSS.escape(id)}"]`).forEach((node) => {
     node.removeAttribute('data-ci-thumb');
     node.querySelector(':scope > i')?.remove();
@@ -348,6 +395,7 @@ async function makeFileThumb(id) {
     node.querySelector('i:not(.fm-thumb-play)')?.remove();
     if (!node.querySelector('img')) node.insertAdjacentHTML('afterbegin', `<img src="${thumb}" alt="">`);
   });
+  return thumb;
 }
 
 /* ---- looking at one ---------------------------------------------------- */
@@ -503,7 +551,7 @@ document.addEventListener('click', async (event) => {
     document.getElementById('content-vault')?.scrollIntoView({ block: 'start' });
     return;
   }
-  if (pick('[data-files-refresh]')) { fileThumbs.clear(); await renderFileManager(); return; }
+  if (pick('[data-files-refresh]')) { fileThumbs.clear(); fileThumbFailures.clear(); await renderFileManager(); return; }
   if (pick('[data-files-clear-category]')) { await clearFileCategory(pick('[data-files-clear-category]').dataset.filesClearCategory); return; }
   if (pick('[data-files-bulk]')) { await runFileBulk(pick('[data-files-bulk]').dataset.filesBulk); return; }
   if (pick('[data-file-open]')) { await viewLocalFile(pick('[data-file-open]').dataset.fileOpen); return; }
@@ -568,9 +616,13 @@ Object.defineProperties(globalThis, {
   "watchFileRows": { get() { return watchFileRows; }, set(value) { watchFileRows = value; }, configurable: true },
   "appendFileRows": { get() { return appendFileRows; }, set(value) { appendFileRows = value; }, configurable: true },
   "fileThumbChain": { get() { return fileThumbChain; }, set(value) { fileThumbChain = value; }, configurable: true },
+  "fileThumbPending": { get() { return fileThumbPending; }, set() { throw new TypeError('Assignment to constant variable fileThumbPending.'); }, configurable: true },
+  "fileThumbFailures": { get() { return fileThumbFailures; }, set() { throw new TypeError('Assignment to constant variable fileThumbFailures.'); }, configurable: true },
   "queueFileThumb": { get() { return queueFileThumb; }, set(value) { queueFileThumb = value; }, configurable: true },
   "drawThumb": { get() { return drawThumb; }, set(value) { drawThumb = value; }, configurable: true },
   "videoFrame": { get() { return videoFrame; }, set(value) { videoFrame = value; }, configurable: true },
+  "imageElementThumb": { get() { return imageElementThumb; }, set(value) { imageElementThumb = value; }, configurable: true },
+  "imageThumb": { get() { return imageThumb; }, set(value) { imageThumb = value; }, configurable: true },
   "makeFileThumb": { get() { return makeFileThumb; }, set(value) { makeFileThumb = value; }, configurable: true },
   "closeFileViewer": { get() { return closeFileViewer; }, set(value) { closeFileViewer = value; }, configurable: true },
   "viewLocalFile": { get() { return viewLocalFile; }, set(value) { viewLocalFile = value; }, configurable: true },

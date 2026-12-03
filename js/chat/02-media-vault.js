@@ -206,7 +206,7 @@ function isMediaEntry(entry) {
    able to hold up delivery or throw into the message pipeline. */
 function persistMessageMedia(conversationId, entry, blob) {
   if (!entry?.id || !blob || !isMediaEntry(entry)) return Promise.resolve(false);
-  /* The vault holds 512 MB in total and encrypts each entry in one piece, so a
+  /* The vault encrypts each entry in one piece (and has a budget), so a
      single large file would both spike memory and evict every other
      attachment. Above the cap the message keeps its object URL for this
      session and the user is offered the download instead. */
@@ -229,7 +229,7 @@ function persistMessageMedia(conversationId, entry, blob) {
       createdAt: entry.createdAt || new Date().toISOString(),
       lastUsedAt: Date.now(),
     }));
-    enforceMediaBudget().catch(() => {});
+    scheduleMediaBudgetCheck();
     return true;
   })().catch((error) => {
     console.warn('[Media] could not store attachment', entry?.id, error);
@@ -389,6 +389,63 @@ async function mediaStorageStats() {
 
 /* Oldest-touched records go first once the vault passes its budget, so the
    thread the user is actually in keeps its attachments. */
+/* How much the vault may hold.
+ *
+ * It was a fixed 512 MB, on every device, whatever the browser actually grants:
+ * past it the oldest attachments were deleted, so a conversation full of photos
+ * silently lost its older pictures however much room the phone had. The vault
+ * now grows to most of what the browser has granted this app (three quarters of
+ * the quota, which persistent storage makes the device's free space rather than
+ * a share of it), and 512 MB stays as the floor where the browser will not say. */
+async function mediaBudgetBytes() {
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    const quota = Number(estimate?.quota || 0);
+    if (quota > 0) return Math.max(MEDIA_BUDGET_BYTES, Math.floor(quota * 0.75));
+  } catch (_error) { /* no estimate here: the floor */ }
+  return MEDIA_BUDGET_BYTES;
+}
+
+/* Asks the browser to keep this app's storage instead of clearing it under
+   pressure ("best-effort" storage is what a browser deletes first, and its quota
+   is a small share of the disk). Installed apps and apps with a home-screen icon
+   are granted it without a prompt on Chrome, Edge and Safari; elsewhere the
+   answer is kept as it is. Asked once per session. */
+let persistentStorageAsked = null;
+function ensurePersistentStorage() {
+  if (persistentStorageAsked) return persistentStorageAsked;
+  persistentStorageAsked = (async () => {
+    try {
+      if (!navigator.storage?.persist) return false;
+      if (await navigator.storage.persisted?.()) return true;
+      return Boolean(await navigator.storage.persist());
+    } catch (_error) {
+      return false;
+    }
+  })();
+  return persistentStorageAsked;
+}
+window.addEventListener('poorija:unlock', () => { ensurePersistentStorage().catch(() => {}); });
+
+/* The budget check walks every record, and a record's value is its ciphertext:
+   run after each save, a device sync of a few hundred photos read the whole
+   vault a few hundred times over and the browser ran out of memory. Now it runs
+   at most once a minute, and not at all while the browser's own figure for
+   everything this app stores is below the budget. */
+let mediaBudgetTimer = null;
+function scheduleMediaBudgetCheck() {
+  if (mediaBudgetTimer) return;
+  mediaBudgetTimer = setTimeout(async () => {
+    mediaBudgetTimer = null;
+    try {
+      const limit = await mediaBudgetBytes();
+      const estimate = await navigator.storage?.estimate?.().catch(() => null);
+      if (estimate?.usage && estimate.usage < limit) return;
+      await enforceMediaBudget(limit);
+    } catch (_error) { /* checked again after the next save */ }
+  }, 60 * 1000);
+}
+
 async function enforceMediaBudget(limit = MEDIA_BUDGET_BYTES) {
   const db = await openMediaDb();
   const rows = [];
@@ -483,6 +540,11 @@ Object.defineProperties(globalThis, {
   "hydrateConversationMedia": { get() { return hydrateConversationMedia; }, set(value) { hydrateConversationMedia = value; }, configurable: true },
   "mediaVaultIds": { get() { return mediaVaultIds; }, set(value) { mediaVaultIds = value; }, configurable: true },
   "mediaStorageStats": { get() { return mediaStorageStats; }, set(value) { mediaStorageStats = value; }, configurable: true },
+  "mediaBudgetBytes": { get() { return mediaBudgetBytes; }, set(value) { mediaBudgetBytes = value; }, configurable: true },
+  "persistentStorageAsked": { get() { return persistentStorageAsked; }, set(value) { persistentStorageAsked = value; }, configurable: true },
+  "ensurePersistentStorage": { get() { return ensurePersistentStorage; }, set(value) { ensurePersistentStorage = value; }, configurable: true },
+  "mediaBudgetTimer": { get() { return mediaBudgetTimer; }, set(value) { mediaBudgetTimer = value; }, configurable: true },
+  "scheduleMediaBudgetCheck": { get() { return scheduleMediaBudgetCheck; }, set(value) { scheduleMediaBudgetCheck = value; }, configurable: true },
   "enforceMediaBudget": { get() { return enforceMediaBudget; }, set(value) { enforceMediaBudget = value; }, configurable: true },
   "clearMediaVault": { get() { return clearMediaVault; }, set(value) { clearMediaVault = value; }, configurable: true },
 });

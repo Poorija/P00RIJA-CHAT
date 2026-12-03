@@ -1,3 +1,76 @@
+# P00RIJA Chat 2.21.8
+
+Version 2.21.8 · build chat-v50
+
+**Fixed — notifications on the Android app (ntfy / UnifiedPush)**
+
+- The endpoint ntfy hands out reached the relay only when the Connect button was
+  pressed and ntfy answered within ten seconds; a later answer was kept on the phone
+  and never sent on, while the panel said "connected", and the relay's record
+  expired after thirty days with nothing to renew it. Now, with ntfy (or another
+  distributor) installed and notifications on, the app registers by itself on
+  unlock, when the relay connects and when it comes back to the front, renews the
+  record every six hours, and the panel says "connected" only once the relay has it.
+- Connect now asks for Android's notification permission, the request carries the
+  UnifiedPush AND_3 identity current ntfy versions expect, each message is
+  acknowledged to the distributor, and the notice is in Persian on a Persian phone.
+- Disconnecting is remembered: the app does not register again behind your back.
+
+**Fixed — the Android app connecting slowly, or saying "Secure chat is off"**
+
+- Entering and saving a relay address on a new installation stored it but never
+  switched the messenger on, so the app kept saying "Secure chat is off" with
+  Connect greyed out. Saving a usable address (or pressing Connect) now switches it
+  on and connects. Saving the profile no longer drops that switch either.
+- The relay check asked for its three documents one after another, sometimes two or
+  three times in a row; they are now asked for together, once, and the relay lets
+  the app skip the extra CORS round trip for ten minutes. A dead relay is now
+  retried three times, as intended.
+
+**Fixed — the conversation list after signing in**
+
+- Statuses (online, newest messages) could take tens of seconds to appear after
+  signing in: the first questions were spent before the connection was open. The
+  list is now asked about as soon as the relay answers, and "Updating
+  conversations…" with a spinner shows beside the title until it is current.
+
+**Fixed — photos in a conversation's files showed no thumbnails**
+
+- Opening a chat's photos before the device's file list had been read (slow with a
+  lot of media) left every tile on its icon for the whole session. The tiles now
+  find their picture directly, try again once, and also decode formats
+  createImageBitmap refuses.
+
+**Fixed — storage errors with many files, stickers or chats, and during device sync**
+
+- The app now asks the browser for persistent storage, so it is not cleared under
+  pressure and gets the device's room rather than a small share.
+- The on-device media vault grows to three quarters of what the browser grants
+  (it was capped at 512 MB and quietly deleted older photos beyond that), and its
+  size check no longer reads every stored file after each save.
+- When the small browser store that holds the newest messages is full, the older
+  messages move into the database and the write is tried again, instead of failing
+  with an error on every new message and every synced batch.
+
+**New — unlock with a 6-digit PIN (optional, off by default)**
+
+- Privacy & security › Unlocking. It is shown with a warning first: a PIN is far
+  weaker than the master password, and whoever copies the device's storage can try
+  every PIN offline. Five wrong tries remove it; the two-step code is still asked;
+  a new master password turns it off.
+
+**Security**
+
+- The relay's WebSocket library is updated to ws 8.23.1, which fixes a memory
+  exhaustion through unbounded automatic pong replies (GHSA-37g9-w4hg-h9qr) in the
+  version the relay and the group-call server used.
+
+**Changed**
+
+- The app icon follows the Android adaptive-icon safe zone on its own dark
+  background (it was cropped on a white one), and the iOS icon set, which still
+  held the template's logo, now carries the app's icon.
+
 # P00RIJA Chat 2.21.7
 
 Version 2.21.7 · build chat-v49

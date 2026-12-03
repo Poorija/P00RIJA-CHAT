@@ -697,8 +697,13 @@ if (typeof presenceAnsweredElsewhere === 'function' && presenceAnsweredElsewhere
 peer.status = 'offline';
 });
 	/* Every record is checked against its own key before it is believed. */
+	const tableFor = chatState.identity?.fingerprint || '';
 	Promise.all((message.peers || []).map((peer) => withVerifiedFingerprint(peer)))
 	.then((verified) => {
+	/* Checked asynchronously, so the identity may have been replaced meanwhile (a
+	   revoked device starting over, a reset): a table that arrived for the old one
+	   is not merged into the new one, or it adds back the contacts just removed. */
+	if ((chatState.identity?.fingerprint || '') !== tableFor) return;
 	/* Other machines holding this same identity are family, not contacts. The
 	   fingerprint half of isSelfPeerRecord still drops them from chatState.peers
 	   below — correctly, or every device would list its siblings as contacts —
@@ -758,6 +763,9 @@ verified.forEach((peer) => mergePeerRecord({ ...peer, avatarData: '' }, { online
 	});
 	renderPeers();
 	renderActivePeer();
+	/* The list is current: the relay's table is in and the far relays have been
+	   asked (their answers land within a second or two). */
+	if (chatState.chatListSyncing && typeof setChatListSyncing === 'function') setTimeout(() => setChatListSyncing(false), 1200);
 	/* The live device list just changed: the strip count follows it, an
 	   open devices pane redraws so the list stays current while watched,
 	   and a sibling appearing is the moment to offer them the history. */
@@ -1559,7 +1567,10 @@ return;
 	const stablePeerId = chatState.profile.peerIdSuffix ? devicePeerId(accountPeerId) : accountPeerId;
 	chatState.profile.stablePeerId = chatState.profile.stablePeerId || accountPeerId;
 	saveEncrypted(CHAT_PROFILE_STORAGE_KEY, chatState.profile);
-// Add a small delay to ensure identity and other async states are fully hydrated
+// Add a small delay to ensure identity and other async states are fully hydrated.
+/* Kept: without it the socket opens while an identity move to v4 is still
+   settling, the relay's identity challenge goes unanswered and every request
+   after it is refused ("identity-unverified"; release36 shows it). */
 if (chatState.reconnectAttempt === 0) {
 await new Promise(r => setTimeout(r, 500));
 }

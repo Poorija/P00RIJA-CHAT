@@ -658,7 +658,11 @@ try { storeHistory(); } catch (_error) { /* persisted on the next change */ }
 return merged;
 }
 async function saveProfile() {
-const profile = buildProfileDraft();
+/* Laid over the profile, not in place of it: the draft carries only what the form
+   shows, and replacing the profile with it dropped chatEnabled, turnOrigin,
+   peerIdSuffix and the rest, so the app said "Secure chat is off" right after
+   the person pressed Save. */
+const profile = { ...chatState.profile, ...buildProfileDraft() };
 if (chatState.pendingAvatarData) {
 /* Redrawn first, the same as the avatar's own Save: the pending picture may
    still be the chosen original, EXIF and all (cleanAvatarImage). */
@@ -714,6 +718,7 @@ const CONNECTING_LABEL = /(?<!dis)connect|restor|reclaim|updat|در حال|به�
    "disconnected" beside a green dot. A plain string is still accepted, for a
    label that is rebuilt by its own code on a switch (the restriction one). */
 function setConnectionState(connected, label) {
+const wasConnected = chatState.connected === true;
 chatState.connected = connected;
 chatState.connectionLabel = label;
 const text = Array.isArray(label) ? t(label[0], label[1]) : String(label || '');
@@ -721,6 +726,8 @@ const dot = document.getElementById('chatConnectionDot');
 const status = document.getElementById('chatConnectionStatus');
 const state = connected ? 'online' : (CONNECTING_LABEL.test(text) ? 'connecting' : 'offline');
 chatState.connectionState = state;
+/* Nothing more is coming while the relay cannot be reached. */
+if (state === 'offline' && chatState.chatListSyncing) setChatListSyncing(false);
 if (dot) {
 dot.style.background = '';
 dot.style.boxShadow = '';
@@ -744,7 +751,34 @@ status.title = text;
 if (typeof renderProfileSummary === 'function') renderProfileSummary();
 /* Tells the Settings pages, which draw a copy of this state, to draw it again. */
 try { window.dispatchEvent(new Event('poorija:chat-live')); } catch (_error) { /* nothing is listening */ }
+/* The moment the relay first answers: the push registration (native Android)
+   and the chat list's first presence sweep wait for this, not for a timer. */
+if (connected && !wasConnected) {
+try { window.dispatchEvent(new Event('poorija:relay-connected')); } catch (_error) { /* nothing is listening */ }
 }
+}
+/* "The list is still being brought up to date."
+ *
+ * After unlock the conversation list shows what was stored, and the statuses
+ * (who is online, the newest messages) arrive from the relay a moment later.
+ * Until then the head of the list says so, beside its title, so a stale "offline"
+ * is not read as the truth. On from unlock and from each (re)connect; off with
+ * the relay's first presence table, when the relay cannot be reached, or after
+ * twenty seconds at most. */
+let chatListSyncTimer = null;
+function setChatListSyncing(on) {
+const syncing = Boolean(on);
+if (chatListSyncTimer) { clearTimeout(chatListSyncTimer); chatListSyncTimer = null; }
+if (syncing) chatListSyncTimer = setTimeout(() => setChatListSyncing(false), 20000);
+if (chatState.chatListSyncing === syncing) return;
+chatState.chatListSyncing = syncing;
+try { window.dispatchEvent(new CustomEvent('poorija:chatlist-sync', { detail: { syncing } })); } catch (_error) { /* nothing is listening */ }
+}
+window.addEventListener('poorija:unlock', () => {
+if (chatState.profile?.chatEnabled === true && isUsableRelayOrigin(chatState.profile?.serverUrl)) setChatListSyncing(true);
+});
+window.addEventListener('poorija:relay-connected', () => setChatListSyncing(true));
+window.addEventListener('poorija:lock', () => setChatListSyncing(false));
 /* The same state, said again in the language now in force. */
 function relabelConnectionState() {
 if (chatState.serverRestriction && typeof renderRestrictionStatus === 'function') {
@@ -1237,6 +1271,8 @@ Object.defineProperties(globalThis, {
   "sessionSecurityText": { get() { return sessionSecurityText; }, set(value) { sessionSecurityText = value; }, configurable: true },
   "CONNECTING_LABEL": { get() { return CONNECTING_LABEL; }, set() { throw new TypeError('Assignment to constant variable CONNECTING_LABEL.'); }, configurable: true },
   "setConnectionState": { get() { return setConnectionState; }, set(value) { setConnectionState = value; }, configurable: true },
+  "chatListSyncTimer": { get() { return chatListSyncTimer; }, set(value) { chatListSyncTimer = value; }, configurable: true },
+  "setChatListSyncing": { get() { return setChatListSyncing; }, set(value) { setChatListSyncing = value; }, configurable: true },
   "relabelConnectionState": { get() { return relabelConnectionState; }, set(value) { relabelConnectionState = value; }, configurable: true },
   "syncComposerDirection": { get() { return syncComposerDirection; }, set(value) { syncComposerDirection = value; }, configurable: true },
   "composerFocusGraceTimer": { get() { return composerFocusGraceTimer; }, set(value) { composerFocusGraceTimer = value; }, configurable: true },

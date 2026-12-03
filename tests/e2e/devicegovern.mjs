@@ -260,7 +260,11 @@ try {
     fingerprint: chatState.identity?.fingerprint || '',
     deviceId: getDeviceId(),
     conversations: Object.keys(chatState.history || {}).length,
-    contacts: (chatState.peers || []).filter((peer) => peer.fingerprint === fp).length,
+    /* A contact of the old account, i.e. a conversation the list would show. The relay's presence table names every
+       proven client on it, and the app keeps each as a hidden record (shown only once there is something between
+       them); the new identity, still on the same relay, sees the old contact that way within seconds. Counting
+       those made this check pass only while the reconnect was slower than the sampling. */
+    contacts: (chatState.peers || []).filter((peer) => peer.fingerprint === fp && shouldShowConversation(peer)).length,
     roster: currentRoster()?.primary?.d === getDeviceId(),
   }), fpSara);
   check('the revoked device removes the account from itself and carries on with its own identity', ali2Left === true && ali2After.conversations === 0 && ali2After.contacts === 0 && ali2After.deviceId !== ali2Id, JSON.stringify(ali2After));

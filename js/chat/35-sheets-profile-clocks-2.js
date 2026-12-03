@@ -516,6 +516,12 @@ document.getElementById('chatCreateGroupBtn')?.addEventListener('click', () => c
    relay address and pressed connect watches the old one be dialed instead. */
 function commitServerFieldAndSave() {
 syncProfileDraftFromInputs();
+/* Pressing Connect with a usable address means "on". */
+if (chatState.profile.chatEnabled !== true && isUsableRelayOrigin(chatState.profile.serverUrl)) {
+chatState.profile.chatEnabled = true;
+chatState.manualOffline = false;
+chatState.shouldReconnect = true;
+}
 saveEncrypted(CHAT_PROFILE_STORAGE_KEY, chatState.profile);
 }
 document.getElementById('chatReconnectBtn')?.addEventListener('click', async () => {

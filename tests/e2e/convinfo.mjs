@@ -106,6 +106,27 @@ try {
   await B.waitForTimeout(800);
   check('and each can be shown in the chat', await B.evaluate(() => !document.querySelector('#chatFullSheet:not(.hidden)') && Boolean(document.querySelector('#chatMessages .fsearch-ring'))));
 
+  /* The photo grid asked for before the device's file list has been read (a phone with a lot of media): the tiles
+     used to be marked done with no picture and stayed icons for the whole session. */
+  await B.evaluate(() => {
+    fileThumbs.clear();
+    fileThumbFailures.clear();
+    chatState.fileManagerCache = [];
+    window.__slowCollect = window.collectLocalFiles;
+    window.collectLocalFiles = async () => { await new Promise((resolve) => setTimeout(resolve, 2500)); return window.__slowCollect(); };
+  });
+  await B.click('#chatActivePeerName');
+  await B.waitForTimeout(300);
+  await B.click('[data-ci-category="photos"]');
+  await B.waitForTimeout(5000);
+  const lateGrid = await B.evaluate(() => ({ tiles: document.querySelectorAll('.ci-tile').length, pictures: document.querySelectorAll('.ci-tile img').length }));
+  check('the photo grid gets its pictures even when opened before the file list is read', lateGrid.tiles === 2 && lateGrid.pictures === 2, JSON.stringify(lateGrid));
+  await B.evaluate(() => { window.collectLocalFiles = window.__slowCollect; });
+  await B.click('#chatFullSheet [data-fullsheet-close]').catch(() => {});
+  await B.waitForTimeout(300);
+  await B.click('#chatFullSheet [data-fullsheet-close]').catch(() => {});
+  await B.waitForTimeout(400);
+
   const before = await bubbleColour(B);
   await B.click('#chatActiveAvatar');
   await B.waitForTimeout(900);

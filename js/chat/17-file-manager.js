@@ -678,7 +678,14 @@ if (isUnlocked()) return true;
 const st = appState();
 return Boolean(st && st.activeProfile && !chatState?.wiped);
 }
-function saveEncrypted(key, value) {
+function isStorageQuotaError(error) {
+return Boolean(error) && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+|| error.code === 22 || error.code === 1014);
+}
+/* `quiet`: the caller has a way out when the write is refused (the history moves
+   its older part into IndexedDB and tries again), so a refusal is not yet worth
+   telling the person about. */
+function saveEncrypted(key, value, { quiet = false } = {}) {
 const address = chatStorageAddress(key);
 if (unreadableChatStores.has(address)) return false;
 encryptedStoreCache.set(address, { value, dirty: true });
@@ -693,7 +700,7 @@ if (entry) entry.dirty = false;
 return true;
 } catch (error) {
 console.error(`[chat] failed to save ${key}:`, error);
-reportChatStorageFailure(key);
+if (!(quiet && isStorageQuotaError(error))) reportChatStorageFailure(key);
 return false;
 }
 }
@@ -1935,11 +1942,35 @@ console.log(`[Discovery] Native probe failed for ${origin}:`, error?.message || 
 return null;
 }
 }
-async function probeRelayOrigin(origin) {
+/* One probe per relay at a time, and its answer reused for a few seconds. Saving an
+   address, pressing Connect and the unlock sequence each asked for the same three
+   documents, one after the other, so a first connect on a phone waited for two or
+   three identical probes in a row. */
+const relayProbeInFlight = new Map();
+const relayProbeRecent = new Map();
+const RELAY_PROBE_REUSE_MS = 5000;
+function probeRelayOrigin(origin) {
+const key = normalizeRelayOrigin(origin);
+const recent = relayProbeRecent.get(key);
+if (recent && Date.now() - recent.at < RELAY_PROBE_REUSE_MS) return Promise.resolve(recent.result);
+if (relayProbeInFlight.has(key)) return relayProbeInFlight.get(key);
+const running = probeRelayOriginOnce(origin).then((result) => {
+if (result) relayProbeRecent.set(key, { at: Date.now(), result });
+return result;
+}).finally(() => relayProbeInFlight.delete(key));
+relayProbeInFlight.set(key, running);
+return running;
+}
+async function probeRelayOriginOnce(origin) {
 const normalizedOrigin = normalizeRelayOrigin(origin);
 console.log(`[Discovery] Probing: ${normalizedOrigin}`);
 try {
 const healthUrl = new URL('/chat-health', normalizedOrigin);
+/* The three documents are asked for together, not one after the other: on a
+   mobile link each round trip is hundreds of milliseconds and a timeout was 4 s,
+   so the serial chain alone could cost twelve seconds before the socket opened. */
+const turnEarly = fetchRelayJson(new URL('/turn-config', normalizedOrigin), 4000).catch((error) => ({ ok: false, status: 0, error }));
+const identityEarly = fetchRelayJson(new URL('/relay-identity', normalizedOrigin), 4000).catch((error) => ({ ok: false, status: 0, error }));
 const healthResponse = await fetchRelayJson(healthUrl, 4000);
 if (!healthResponse.ok && healthResponse.status === 0) return null; // Blocked or failed
 if (await restrictedResponseToState(healthResponse)) {
@@ -1958,8 +1989,8 @@ return null;
 console.log(`[Discovery] Found Poorija Relay at ${normalizedOrigin}`);
 let turnConfig = null;
 try {
-const turnUrl = new URL('/turn-config', normalizedOrigin);
-const turnResponse = await fetchRelayJson(turnUrl, 4000);
+const turnResponse = await turnEarly;
+if (turnResponse.error) throw turnResponse.error;
 if (turnResponse.ok) {
 turnConfig = await turnResponse.json();
 console.log(`[Discovery] TURN configuration loaded from ${normalizedOrigin}`);
@@ -1978,8 +2009,7 @@ if (nativeResult?.turnConfig) return nativeResult;
    carries on without one: an older relay is not a broken relay. */
 let relayIdentity = null;
 try {
-const identityUrl = new URL('/relay-identity', normalizedOrigin);
-const identityResponse = await fetchRelayJson(identityUrl, 4000);
+const identityResponse = await identityEarly;
 if (identityResponse.ok) {
 relayIdentity = await verifiedRelayIdentity(await identityResponse.json(), health);
 }
@@ -2707,11 +2737,14 @@ if (discoveryResult) { relayRedialStep = 0; return true; }
    a momentary network hiccup or a relay restart must not surface as
    "enter a valid address" when nothing is wrong with the address. The
    entire probe-and-discover cycle runs three times before the message. */
-if (!ensureChatTransportRetried) {
+/* The counter is checked, not its truthiness: `if (!counter)` let exactly one
+   retry through, so the "three times" never happened. */
+if ((ensureChatTransportRetried || 0) < 3) {
   ensureChatTransportRetried = (ensureChatTransportRetried || 0) + 1;
-  if (ensureChatTransportRetried <= 3) {
-    console.log(`[Transport] relay probe failed (attempt ${ensureChatTransportRetried}/3) — retrying in 2s`);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+  {
+    console.log(`[Transport] relay probe failed (attempt ${ensureChatTransportRetried}/3) — retrying in 1.5s`);
+    relayProbeRecent.delete(normalizeRelayOrigin(chatServerOrigin()));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     /* By name: arguments.callee is a TypeError in a module (strict mode). */
     return await ensureRelayTransportReady(...arguments);
   }
@@ -3049,7 +3082,16 @@ chatState.profile = {
 };
 if (turnEdited) chatState.profile.turnOrigin = TURN_ORIGIN_MANUAL;
 if (serverUrlChanged && chatState.profile.serverUrl) {
+/* Entering and saving a relay address is the person asking to use it. A fresh
+   native profile starts with the messenger OFF (no relay yet), and nothing ever
+   turned it on again: the address was stored, the relay's settings were fetched,
+   and the app went on saying "Secure chat is off" with Connect greyed out. */
+if (chatState.profile.chatEnabled !== true && isUsableRelayOrigin(chatState.profile.serverUrl)
+&& typeof isUnlocked === 'function' && isUnlocked()) {
+applyChatEnabled(true, { silent: true });
+} else {
 hydrateRelayTurnConfig().catch(console.error);
+}
 }
 }
 function syncChatToggleStates() {
@@ -3153,6 +3195,7 @@ Object.defineProperties(globalThis, {
   "chatStorageAddress": { get() { return chatStorageAddress; }, set(value) { chatStorageAddress = value; }, configurable: true },
   "reportChatStorageFailure": { get() { return reportChatStorageFailure; }, set(value) { reportChatStorageFailure = value; }, configurable: true },
   "vaultCanWrite": { get() { return vaultCanWrite; }, set(value) { vaultCanWrite = value; }, configurable: true },
+  "isStorageQuotaError": { get() { return isStorageQuotaError; }, set(value) { isStorageQuotaError = value; }, configurable: true },
   "saveEncrypted": { get() { return saveEncrypted; }, set(value) { saveEncrypted = value; }, configurable: true },
   "forgetEncrypted": { get() { return forgetEncrypted; }, set(value) { forgetEncrypted = value; }, configurable: true },
   "loadEncrypted": { get() { return loadEncrypted; }, set(value) { loadEncrypted = value; }, configurable: true },
@@ -3212,7 +3255,11 @@ Object.defineProperties(globalThis, {
   "isPrivateIpv4": { get() { return isPrivateIpv4; }, set(value) { isPrivateIpv4 = value; }, configurable: true },
   "fetchRelayJson": { get() { return fetchRelayJson; }, set(value) { fetchRelayJson = value; }, configurable: true },
   "probeRelayOriginNatively": { get() { return probeRelayOriginNatively; }, set(value) { probeRelayOriginNatively = value; }, configurable: true },
+  "relayProbeInFlight": { get() { return relayProbeInFlight; }, set() { throw new TypeError('Assignment to constant variable relayProbeInFlight.'); }, configurable: true },
+  "relayProbeRecent": { get() { return relayProbeRecent; }, set() { throw new TypeError('Assignment to constant variable relayProbeRecent.'); }, configurable: true },
+  "RELAY_PROBE_REUSE_MS": { get() { return RELAY_PROBE_REUSE_MS; }, set() { throw new TypeError('Assignment to constant variable RELAY_PROBE_REUSE_MS.'); }, configurable: true },
   "probeRelayOrigin": { get() { return probeRelayOrigin; }, set(value) { probeRelayOrigin = value; }, configurable: true },
+  "probeRelayOriginOnce": { get() { return probeRelayOriginOnce; }, set(value) { probeRelayOriginOnce = value; }, configurable: true },
   "isLocalRelayOrigin": { get() { return isLocalRelayOrigin; }, set(value) { isLocalRelayOrigin = value; }, configurable: true },
   "isPlaintextPublicRelay": { get() { return isPlaintextPublicRelay; }, set(value) { isPlaintextPublicRelay = value; }, configurable: true },
   "localDiscoveryCandidates": { get() { return localDiscoveryCandidates; }, set(value) { localDiscoveryCandidates = value; }, configurable: true },

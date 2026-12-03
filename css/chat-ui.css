@@ -699,6 +699,31 @@ html.msgr .ui-head-status {
 html.msgr .ui-head-status.online, html.msgr .ui-head-status.is-online {
   background: var(--green) !important;
 }
+html.msgr .ui-head-sync {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-top: 6px !important;
+  font-size: calc(13px * var(--fs, 1)) !important;
+  font-weight: 500 !important;
+  color: var(--secondary-label, var(--gray)) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.msgr .ui-head-sync.hidden {
+  display: none !important;
+}
+html.msgr .ui-head-sync i {
+  color: var(--tint, var(--blue)) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+html.msgr .ui-head-sync i {
+  animation: none !important;
+}
+ }
 html.msgr .ui-head-actions {
   margin-inline-start: auto !important;
   display: flex !important;

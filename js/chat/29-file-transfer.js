@@ -1452,6 +1452,11 @@ function askIfPeerIsThere(peerRecord, { force = false } = {}) {
   if (!fingerprint) return false;
   const last = presenceAsked.get(fingerprint) || 0;
   if (!force && Date.now() - last < PRESENCE_ASK_MIN_MS) return false;
+  /* A question asked before the relay socket is open is dropped, and stamping it
+     anyway kept the contact from being asked again for twelve seconds: right
+     after unlock the list sat on stale statuses for tens of seconds. The sweep
+     that runs when the relay connects asks properly. */
+  if (!force && chatState.ws?.readyState !== 1) return false;
   presenceAsked.set(fingerprint, Date.now());
   keepAskingAboutTheOpenConversation();
   /* And hand them ours, asking for theirs, when something is missing. Opening a
@@ -1497,6 +1502,40 @@ function askAboutTheVisibleContacts() {
   }
   return asked;
 }
+
+/* The first time the relay answers after an unlock, the list is asked about at
+ * once rather than at the interval's next tick, which is what left statuses
+ * stale for tens of seconds after signing in. Only then: a connection that comes
+ * back later, or one that follows an identity being replaced (a revoked device
+ * starting over), keeps the ordinary pace, so nobody the reset just dropped is
+ * asked about — and so re-added — by the new identity. */
+let presenceSweepAfterUnlock = false;
+window.addEventListener('poorija:unlock', () => { presenceSweepAfterUnlock = true; });
+window.addEventListener('poorija:lock', () => { presenceSweepAfterUnlock = false; });
+window.addEventListener('poorija:relay-connected', () => {
+  if (!presenceSweepAfterUnlock) return;
+  presenceSweepAfterUnlock = false;
+  const asking = chatState.identity?.fingerprint || '';
+  /* Not on the socket's opening: the relay refuses anything sent before it has
+     checked the identity ("identity-unverified", shown as "the server does not
+     accept this version"). It lists only checked sockets in its presence table,
+     so the sweep waits until this device's own client id is in it (ten seconds
+     at most; the interval takes over after that). */
+  const started = Date.now();
+  const tryNow = () => {
+    if (!asking || (chatState.identity?.fingerprint || '') !== asking) return;
+    const proven = chatState.clientId && chatState.presenceTable instanceof Map && chatState.presenceTable.has(chatState.clientId);
+    if (!proven) {
+      if (Date.now() - started < 10000) setTimeout(tryNow, 250);
+      return;
+    }
+    try {
+      askAboutTheVisibleContacts();
+      keepAskingAboutTheOpenConversation();
+    } catch (error) { console.warn('[presence] first sweep failed:', error); }
+  };
+  setTimeout(tryNow, 250);
+});
 
 /* A conversation that stays open is asked about again, slowly.
  *
@@ -4039,6 +4078,7 @@ Object.defineProperties(globalThis, {
   "presenceAsked": { get() { return presenceAsked; }, set() { throw new TypeError('Assignment to constant variable presenceAsked.'); }, configurable: true },
   "askIfPeerIsThere": { get() { return askIfPeerIsThere; }, set(value) { askIfPeerIsThere = value; }, configurable: true },
   "askAboutTheVisibleContacts": { get() { return askAboutTheVisibleContacts; }, set(value) { askAboutTheVisibleContacts = value; }, configurable: true },
+  "presenceSweepAfterUnlock": { get() { return presenceSweepAfterUnlock; }, set(value) { presenceSweepAfterUnlock = value; }, configurable: true },
   "presenceTimer": { get() { return presenceTimer; }, set(value) { presenceTimer = value; }, configurable: true },
   "keepAskingAboutTheOpenConversation": { get() { return keepAskingAboutTheOpenConversation; }, set(value) { keepAskingAboutTheOpenConversation = value; }, configurable: true },
   "profileCardVersionSent": { get() { return profileCardVersionSent; }, set() { throw new TypeError('Assignment to constant variable profileCardVersionSent.'); }, configurable: true },

@@ -849,6 +849,9 @@
        screen reads it with none. Namespaced, the locked reader misses it
        and biometric unlock dies right after the fingerprint succeeds. */
     'poorija_passkey_local_wrap',
+    /* The optional six-digit PIN (js/app.js): the lock screen reads it with no
+       profile open, so it lives beside the passkey record. */
+    'poorija_pin_unlock',
     'poorija_desktop_biometric_prompted',
     /* The screen guard (js/screen-guard.js) covers the lock screen too, so the
        lock screen has to be able to read it. It says only that the switch is

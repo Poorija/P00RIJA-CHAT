@@ -75,6 +75,24 @@ html.msgr .ui-head-status {
   margin-top: 6px;
 }
 html.msgr .ui-head-status.online, html.msgr .ui-head-status.is-online { background: var(--green); }
+/* "Updating conversations…" beside the title while the statuses arrive. */
+html.msgr .ui-head-sync {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: calc(13px * var(--fs, 1));
+  font-weight: 500;
+  color: var(--secondary-label, var(--gray));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.msgr .ui-head-sync.hidden { display: none; }
+html.msgr .ui-head-sync i { color: var(--tint, var(--blue)); }
+@media (prefers-reduced-motion: reduce) { html.msgr .ui-head-sync i { animation: none; } }
 html.msgr .ui-head-actions { margin-inline-start: auto; display: flex; gap: 8px; }
 html.msgr .ui-circle-btn {
   display: inline-flex;

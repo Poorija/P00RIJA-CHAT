@@ -193,6 +193,11 @@ app.use((req, res, next) => {
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, X-P00RIJA-Fingerprint, X-P00RIJA-Peer-Id, X-P00RIJA-Client-Id, X-P00RIJA-Username');
+  /* The app in a native shell (tauri.localhost) is cross-origin to every relay and
+     sends the X-P00RIJA-* headers, so each request was preceded by an OPTIONS
+     round trip. Ten minutes of preflight cache turns a cold connect's six round
+     trips into three on a slow mobile link. */
+  res.setHeader('Access-Control-Max-Age', '600');
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return;

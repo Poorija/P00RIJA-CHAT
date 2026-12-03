@@ -58,6 +58,7 @@ object UnifiedPush {
     const val ACTION_REGISTRATION_FAILED = "org.unifiedpush.android.connector.REGISTRATION_FAILED"
     private const val ACTION_REGISTER = "org.unifiedpush.android.distributor.REGISTER"
     private const val ACTION_UNREGISTER = "org.unifiedpush.android.distributor.UNREGISTER"
+    private const val ACTION_MESSAGE_ACK = "org.unifiedpush.android.distributor.MESSAGE_ACK"
 
     /** Hands the virtual machine and the Activity to Rust, once. Same reason
      *  as SecureStore: nothing on the Rust side can find them by itself. */
@@ -111,6 +112,10 @@ object UnifiedPush {
             `package` = target
             putExtra("token", INSTANCE)
             putExtra("application", context.packageName)
+            /* UnifiedPush AND_3: the distributor learns which app is asking from
+               this PendingIntent's creator instead of trusting the "application"
+               string. Current ntfy releases want it; older ones ignore it. */
+            putExtra("pi", appIdentity(context))
         }
         context.sendBroadcast(intent)
         return true
@@ -124,10 +129,32 @@ object UnifiedPush {
             context.sendBroadcast(Intent(ACTION_UNREGISTER).apply {
                 `package` = target
                 putExtra("token", INSTANCE)
+                putExtra("pi", appIdentity(context))
             })
         }
         prefs(context).edit().remove(KEY_ENDPOINT).remove(KEY_DISTRIBUTOR).apply()
     }
+
+    /** The AND_3 proof of who is asking: a PendingIntent only this app can create. */
+    private fun appIdentity(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, 0, Intent("org.unifiedpush.dummy_app"),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /** AND_3: tell the distributor the message arrived, so it does not resend it. */
+    internal fun acknowledge(context: Context, id: String) {
+        val target = distributor(context)
+        if (target.isEmpty() || id.isEmpty()) return
+        context.sendBroadcast(Intent(ACTION_MESSAGE_ACK).apply {
+            `package` = target
+            putExtra("token", INSTANCE)
+            putExtra("id", id)
+        })
+    }
+
+    private fun persian(context: Context): Boolean =
+        context.resources.configuration.locales.get(0)?.language == "fa"
 
     internal fun storeEndpoint(context: Context, endpoint: String) {
         prefs(context).edit().putString(KEY_ENDPOINT, endpoint).apply()
@@ -157,7 +184,7 @@ object UnifiedPush {
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle("P00RIJA Chat")
-            .setContentText("A new message is waiting.")
+            .setContentText(if (persian(context)) "پیام تازه‌ای منتظر است." else "A new message is waiting.")
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -214,7 +241,10 @@ class UnifiedPushReceiver : BroadcastReceiver() {
                        it here, since the process may have no window at all. */
                 }
             }
-            UnifiedPush.ACTION_MESSAGE -> UnifiedPush.notifyArrival(context)
+            UnifiedPush.ACTION_MESSAGE -> {
+                UnifiedPush.notifyArrival(context)
+                UnifiedPush.acknowledge(context, intent.getStringExtra("id").orEmpty())
+            }
             UnifiedPush.ACTION_UNREGISTERED,
             UnifiedPush.ACTION_REGISTRATION_FAILED -> UnifiedPush.clearEndpoint(context)
         }

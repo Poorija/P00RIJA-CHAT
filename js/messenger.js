@@ -392,6 +392,14 @@
       const icon = compose.querySelector('i');
       if (icon) icon.className = `fas ${id === 'groups' ? 'fa-users' : 'fa-pen-to-square'}`;
     }
+    /* Beside the title while the list is still being brought up to date. */
+    const sync = head.querySelector('#uiHeadSync');
+    if (sync) {
+      const syncing = (typeof chatState === 'object' && chatState ? Boolean(chatState.chatListSyncing) : false) && id === 'chats';
+      sync.classList.toggle('hidden', !syncing);
+      const label = sync.querySelector('span');
+      if (label) label.textContent = t('در حال دریافت وضعیت گفتگوها…', 'Updating conversations…');
+    }
     const dot = head.querySelector('#uiHeadStatus');
     const source = el('chatConnectionDot');
     if (dot && source) {
@@ -778,6 +786,7 @@
         <button id="msgrLockLogo" type="button" class="msgr-lock-logo"><img src="assets/pwa-icons/icon-192.png" alt="" draggable="false"></button>
         <h1 id="uiHeadTitle" class="ui-head-title"></h1>
         <span id="uiHeadStatus" class="ui-head-status" aria-hidden="true"></span>
+        <span id="uiHeadSync" class="ui-head-sync hidden" role="status" aria-live="polite"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span></span></span>
         <div class="ui-head-actions">
           <button id="uiHeadMore" type="button" class="ui-circle-btn" aria-haspopup="true"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
           <button id="uiHeadNew" type="button" class="ui-circle-btn is-tint"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>
@@ -1012,6 +1021,8 @@
       sync();
     });
     global.addEventListener('poorija:unlock', () => setTimeout(sync, 0));
+    /* The list's "updating" sign beside the title comes and goes on its own. */
+    global.addEventListener('poorija:chatlist-sync', () => renderHead());
     /* The connection dot changes without the view changing. */
     const dot = el('chatConnectionDot');
     if (dot && typeof MutationObserver === 'function') {

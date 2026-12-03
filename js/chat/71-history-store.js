@@ -32,12 +32,24 @@ const HISTORY_SEGMENT = 200;
 /* A large history is written at most this often while the app is in front. */
 const HISTORY_WRITE_GAP_MS = 600;
 
+/* Fewest newest messages per conversation kept in the old place when it is full. */
+const HISTORY_KEEP_MIN = 20;
+
+/* `keep` and `pressure`: localStorage is a few megabytes whatever the browser's
+   quota says (the "browser quota" the storage page shows is IndexedDB's), and it
+   fills long before 1500 messages when they carry pictures sent inline, or with
+   many conversations at 200 each, or during a device sync. A refused write used
+   to change nothing — the same too-large write was tried on every message and
+   every one failed with a toast. Now a refusal turns archiving on whatever the
+   count, and halves how many of each conversation's newest messages stay in the
+   old place, until the write fits; the rest go to IndexedDB, which has room. */
 const historyArchive = {
   owner: '', loaded: false, loading: null, written: new Map(), forgotten: new Set(), writing: Promise.resolve(), lastWrite: 0, timer: null,
+  keep: HISTORY_KEEP, pressure: false, whole: false,
 };
 
 function resetHistoryArchive(owner) {
-  Object.assign(historyArchive, { owner, loaded: false, loading: null, written: new Map(), forgotten: new Set() });
+  Object.assign(historyArchive, { owner, loaded: false, loading: null, written: new Map(), forgotten: new Set(), keep: HISTORY_KEEP, pressure: false, whole: false });
 }
 
 function openHistoryDb() {
@@ -138,9 +150,13 @@ const historyStoredEntry = (key, value) => (key === 'downloadUrl' && typeof valu
 /* What goes to the old place now, and what the pieces should hold. `whole`:
    every message goes into the pieces, the newest too, for when the old place
    has refused the write. */
-function planHistory(history, owner, { whole = false } = {}) {
+function planHistory(history, owner, { whole: wholeAsked = false } = {}) {
   if (historyArchive.owner !== owner) resetHistoryArchive(owner);
-  const archiving = historyTotal(history) > HISTORY_ARCHIVE_AFTER || historyArchive.written.size > 0;
+  /* The last step under pressure: every message goes into the pieces and the old
+     place keeps only what a written piece does not yet hold (pieces are 200
+     messages, so halving `keep` alone never moves a shorter conversation). */
+  const whole = wholeAsked || historyArchive.whole;
+  const archiving = historyTotal(history) > HISTORY_ARCHIVE_AFTER || historyArchive.written.size > 0 || historyArchive.pressure;
   /* Before the pieces have been read, nothing is moved and nothing removed. */
   if (!archiving || !historyArchive.loaded) return { persist: history, want: null };
   const persist = {};
@@ -148,7 +164,7 @@ function planHistory(history, owner, { whole = false } = {}) {
   Object.entries(history).forEach(([conversationId, list]) => {
     if (!Array.isArray(list)) return;
     const full = whole ? Math.ceil(list.length / HISTORY_SEGMENT)
-      : Math.max(0, Math.floor((list.length - HISTORY_KEEP) / HISTORY_SEGMENT));
+      : Math.max(0, Math.floor((list.length - historyArchive.keep) / HISTORY_SEGMENT));
     let safe = 0;
     for (let n = 0; n < full; n += 1) {
       const entries = list.slice(n * HISTORY_SEGMENT, (n + 1) * HISTORY_SEGMENT);
@@ -194,12 +210,27 @@ function storePlannedSegments(want, owner) {
 function writeHistoryNow(owner) {
   const { persist, want } = planHistory(chatState.history, owner);
   historyArchive.lastWrite = Date.now();
-  const kept = saveEncrypted(CHAT_HISTORY_STORAGE_KEY, persist);
+  /* Quiet while there is still room to move messages out; the last resort
+     (everything already as small as it goes) reports as before. */
+  const canShrink = !historyArchive.loaded || !historyArchive.whole;
+  const kept = saveEncrypted(CHAT_HISTORY_STORAGE_KEY, persist, { quiet: canShrink });
   /* A history that could not be read is left exactly as it is. */
   if (unreadableChatStores.has(owner)) return kept;
+  if (!kept && canShrink) {
+    if (historyArchive.pressure && historyArchive.loaded) {
+      if (historyArchive.keep > HISTORY_KEEP_MIN) historyArchive.keep = Math.max(HISTORY_KEEP_MIN, Math.floor(historyArchive.keep / 2));
+      else historyArchive.whole = true;
+    }
+    historyArchive.pressure = true;
+    if (!historyArchive.loaded) {
+      /* Read the pieces first (nothing moves before that); the load writes again. */
+      loadHistoryArchive().catch(() => {});
+      return kept;
+    }
+  }
   /* Refused (the old place is full): what it would have kept may be about to
      leave a piece, so all of it goes into the pieces first. */
-  if (want) storePlannedSegments(kept ? want : planHistory(chatState.history, owner, { whole: true }).want, owner);
+  if (want || (!kept && historyArchive.loaded)) storePlannedSegments(kept ? want : planHistory(chatState.history, owner, { whole: true }).want, owner);
   else if (historyTotal(chatState.history) > HISTORY_ARCHIVE_AFTER && !historyArchive.loaded) loadHistoryArchive().catch(() => {});
   return kept;
 }
@@ -275,7 +306,7 @@ function loadHistoryArchive() {
       renderPeers();
       renderMessages();
     }
-    if (rows.length || historyTotal(chatState.history) > HISTORY_ARCHIVE_AFTER) scheduleHistoryWrite();
+    if (rows.length || historyArchive.pressure || historyTotal(chatState.history) > HISTORY_ARCHIVE_AFTER) scheduleHistoryWrite();
     return true;
   })().catch((error) => {
     console.warn('[History] older messages could not be read; they are kept as they are:', error?.message || error);
@@ -292,6 +323,7 @@ Object.defineProperties(globalThis, {
   "HISTORY_KEEP": { get() { return HISTORY_KEEP; }, set() { throw new TypeError('Assignment to constant variable HISTORY_KEEP.'); }, configurable: true },
   "HISTORY_SEGMENT": { get() { return HISTORY_SEGMENT; }, set() { throw new TypeError('Assignment to constant variable HISTORY_SEGMENT.'); }, configurable: true },
   "HISTORY_WRITE_GAP_MS": { get() { return HISTORY_WRITE_GAP_MS; }, set() { throw new TypeError('Assignment to constant variable HISTORY_WRITE_GAP_MS.'); }, configurable: true },
+  "HISTORY_KEEP_MIN": { get() { return HISTORY_KEEP_MIN; }, set() { throw new TypeError('Assignment to constant variable HISTORY_KEEP_MIN.'); }, configurable: true },
   "historyArchive": { get() { return historyArchive; }, set() { throw new TypeError('Assignment to constant variable historyArchive.'); }, configurable: true },
   "resetHistoryArchive": { get() { return resetHistoryArchive; }, set(value) { resetHistoryArchive = value; }, configurable: true },
   "openHistoryDb": { get() { return openHistoryDb; }, set(value) { openHistoryDb = value; }, configurable: true },

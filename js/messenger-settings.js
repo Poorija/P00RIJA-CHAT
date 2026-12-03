@@ -500,8 +500,9 @@
           ], t('برنامه با رمز اصلی‌تان باز می‌شود. قفل خودکار آن را بعد از مدتی دوباره می‌بندد.', 'The app opens with your master password. Auto-lock closes it again after a while.'))
             + group(t('باز کردن قفل', 'Unlocking'), [
               row({ icon: 'fa-fingerprint', tile: '#0a84ff', label: t('بایومتریک / Passkey', 'Biometrics / passkey'), value: onoff(passkeyOn), arrow: true, fn: () => { global.togglePasskeyQuickUnlock?.(); setTimeout(refresh, 600); } }),
+              row({ icon: 'fa-table-cells', tile: '#ff9500', label: t('باز کردن با پین ۶ رقمی', 'Unlock with a 6-digit PIN'), value: onoff(Boolean(global.pinUnlockEnabled?.())), arrow: true, fn: () => { Promise.resolve(global.togglePinUnlock?.()).finally(() => setTimeout(refresh, 300)); } }),
               row({ icon: 'fa-shield-halved', tile: '#34c759', label: t('تأیید دو مرحله‌ای', 'Two-step verification'), value: onoff(twofaOn), arrow: true, fn: () => { global.toggle2FA?.(); setTimeout(refresh, 600); } }),
-            ])
+            ], t('پین اختیاری است و پیش‌فرض خاموش است. از رمز اصلی ضعیف‌تر است: پیش از روشن کردن، هشدار آن را بخوانید.', 'The PIN is optional and off by default. It is weaker than the master password: read its warning before turning it on.'))
             + group(t('رمز اصلی', 'Master password'), [
               row({ icon: 'fa-key', tile: '#ff9500', label: t('تغییر رمز اصلی', 'Change master password'), go: 'password' }),
               row({ icon: 'fa-circle-question', tile: '#8e8e93', label: t('سؤال‌های بازیابی', 'Recovery questions'), go: 'recovery' }),
