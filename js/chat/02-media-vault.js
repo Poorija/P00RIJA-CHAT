@@ -52,6 +52,32 @@ const MEDIA_KEY_STORAGE_KEY = 'poorija_chat_media_key';
 const MEDIA_BUDGET_BYTES = 512 * 1024 * 1024;
 const MEDIA_TYPES = new Set(['file', 'voice', 'sticker', 'stickerpack']);
 
+/* Which profile is open, for the databases every profile of this browser shares
+   (this vault, the sticker packs, the wallpapers). Rows carry their owner's
+   profile id; rows written before that carry none and belong to the primary
+   profile (js/vault-profiles.js isPrimaryProfile). Before this the decoy
+   profile listed, counted, cleared and evicted the real profile's rows. */
+function profileOwnerId() {
+  return String(appState()?.activeProfile?.pid || '');
+}
+let profilePrimaryCache = { pid: '', primary: true };
+function profileIsPrimary() {
+  const profile = appState()?.activeProfile;
+  if (!profile?.pid) return true;
+  if (profilePrimaryCache.pid !== profile.pid) {
+    let primary = true;
+    try { primary = window.PoorijaVault?.isPrimaryProfile ? window.PoorijaVault.isPrimaryProfile(profile) : true; } catch (_error) { primary = true; }
+    profilePrimaryCache = { pid: profile.pid, primary };
+  }
+  return profilePrimaryCache.primary;
+}
+/* A row's owner: its own, or the primary profile for a row that names none. */
+function rowBelongsHere(row) {
+  if (!row) return false;
+  if (row.owner) return row.owner === profileOwnerId();
+  return profileIsPrimary();
+}
+
 let mediaDbPromise = null;
 let mediaKeyPromise = null;
 let mediaKeyOwner = "";
@@ -228,6 +254,7 @@ function persistMessageMedia(conversationId, entry, blob) {
       cipher,
       createdAt: entry.createdAt || new Date().toISOString(),
       lastUsedAt: Date.now(),
+      owner: profileOwnerId(),
     }));
     scheduleMediaBudgetCheck();
     return true;
@@ -240,7 +267,9 @@ function persistMessageMedia(conversationId, entry, blob) {
 async function readMessageMedia(messageId) {
   if (!messageId) return null;
   const record = await mediaTx('readonly', (store) => store.get(messageId));
-  if (!record?.cipher) return null;
+  /* A sticker message keeps no copy of its own: read it through its name
+     (77-sticker-library.js). */
+  if (!record?.cipher) return typeof readStickerOfMessage === 'function' && !String(messageId).startsWith('stk_') ? readStickerOfMessage(messageId) : null;
   const key = await ensureMediaKey();
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: base64ToBytes(record.iv) }, key, record.cipher,
@@ -272,6 +301,7 @@ function dropConversationMedia(conversationId) {
       cursorRequest.onsuccess = () => {
         const cursor = cursorRequest.result;
         if (!cursor) return;
+        if (!rowBelongsHere(cursor.value)) { cursor.continue(); return; }
         const url = chatState.mediaUrls.get(cursor.value.id);
         if (url) {
           URL.revokeObjectURL(url);
@@ -304,6 +334,7 @@ document.addEventListener('error', (event) => {
   const entry = (chatState.history[conversationId] || []).find((item) => item.id === id);
   if (!entry || entry.downloadUrl !== src || entry.viewOnce || mediaReloadTried.has(id)) return;
   mediaReloadTried.add(id);
+  if (entry.stickerHash && stickerUrlByHash.get(entry.stickerHash) === src) stickerUrlByHash.delete(entry.stickerHash);
   if (chatState.mediaUrls.get(id) === src) chatState.mediaUrls.delete(id);
   entry.downloadUrl = '';
   hydrateConversationMedia(conversationId).catch((error) => console.warn('[Media] reloading from the vault failed', error));
@@ -332,6 +363,22 @@ async function hydrateConversationMedia(conversationId, only = null) {
         restored += 1;
         continue;
       }
+      if (entry.stickerHash && typeof readStickerByHash === 'function') {
+        let shared = stickerUrlByHash.get(entry.stickerHash);
+        if (!shared) {
+          const found = await readStickerByHash(entry.stickerHash).catch(() => null);
+          if (found?.blob) {
+            shared = URL.createObjectURL(found.blob);
+            stickerUrlByHash.set(entry.stickerHash, shared);
+          }
+        }
+        if (shared) {
+          entry.downloadUrl = shared;
+          entry.mediaMissing = false;
+          restored += 1;
+          continue;
+        }
+      }
       const found = await readMessageMedia(entry.id).catch(() => null);
       if (!found) {
         entry.mediaMissing = true;
@@ -354,13 +401,25 @@ async function hydrateConversationMedia(conversationId, only = null) {
   if (restored) renderPeers();
 }
 
+/* One URL per sticker, however many messages show it. */
+const stickerUrlByHash = new Map();
+
 /* Which messages have their file here — ids only, no bytes read. */
 async function mediaVaultIds() {
   const db = await openMediaDb();
   return new Promise((resolve) => {
-    const request = db.transaction(MEDIA_STORE, 'readonly').objectStore(MEDIA_STORE).getAllKeys();
-    request.onsuccess = () => resolve(new Set(request.result || []));
-    request.onerror = () => resolve(new Set());
+    /* Ids only for this profile's rows (the key cursor would not say whose). */
+    const ids = new Set();
+    const tx = db.transaction(MEDIA_STORE, 'readonly');
+    const request = tx.objectStore(MEDIA_STORE).openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      if (rowBelongsHere(cursor.value)) ids.add(cursor.value.id);
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve(ids);
+    tx.onabort = () => resolve(ids);
   });
 }
 
@@ -374,6 +433,7 @@ async function mediaStorageStats() {
       cursorRequest.onsuccess = () => {
         const cursor = cursorRequest.result;
         if (!cursor) return;
+        if (!rowBelongsHere(cursor.value)) { cursor.continue(); return; }
         stats.count += 1;
         stats.bytes += Number(cursor.value.size || cursor.value.cipher?.byteLength || 0);
         const stamp = Date.parse(cursor.value.createdAt || '') || cursor.value.lastUsedAt || 0;
@@ -455,6 +515,7 @@ async function enforceMediaBudget(limit = MEDIA_BUDGET_BYTES) {
     cursorRequest.onsuccess = () => {
       const cursor = cursorRequest.result;
       if (!cursor) return;
+      if (!rowBelongsHere(cursor.value)) { cursor.continue(); return; }
       rows.push({ id: cursor.value.id, size: Number(cursor.value.size || 0), lastUsedAt: Number(cursor.value.lastUsedAt || 0) });
       cursor.continue();
     };
@@ -484,6 +545,7 @@ async function clearMediaVault({ olderThanDays = 0 } = {}) {
     cursorRequest.onsuccess = () => {
       const cursor = cursorRequest.result;
       if (!cursor) return;
+      if (!rowBelongsHere(cursor.value)) { cursor.continue(); return; }
       const stamp = Date.parse(cursor.value.createdAt || '') || Number(cursor.value.lastUsedAt || 0);
       if (!cutoff || stamp < cutoff) {
         const url = chatState.mediaUrls.get(cursor.value.id);
@@ -522,6 +584,10 @@ Object.defineProperties(globalThis, {
   "MEDIA_KEY_STORAGE_KEY": { get() { return MEDIA_KEY_STORAGE_KEY; }, set() { throw new TypeError('Assignment to constant variable MEDIA_KEY_STORAGE_KEY.'); }, configurable: true },
   "MEDIA_BUDGET_BYTES": { get() { return MEDIA_BUDGET_BYTES; }, set() { throw new TypeError('Assignment to constant variable MEDIA_BUDGET_BYTES.'); }, configurable: true },
   "MEDIA_TYPES": { get() { return MEDIA_TYPES; }, set() { throw new TypeError('Assignment to constant variable MEDIA_TYPES.'); }, configurable: true },
+  "profileOwnerId": { get() { return profileOwnerId; }, set(value) { profileOwnerId = value; }, configurable: true },
+  "profilePrimaryCache": { get() { return profilePrimaryCache; }, set(value) { profilePrimaryCache = value; }, configurable: true },
+  "profileIsPrimary": { get() { return profileIsPrimary; }, set(value) { profileIsPrimary = value; }, configurable: true },
+  "rowBelongsHere": { get() { return rowBelongsHere; }, set(value) { rowBelongsHere = value; }, configurable: true },
   "mediaDbPromise": { get() { return mediaDbPromise; }, set(value) { mediaDbPromise = value; }, configurable: true },
   "mediaKeyPromise": { get() { return mediaKeyPromise; }, set(value) { mediaKeyPromise = value; }, configurable: true },
   "mediaKeyOwner": { get() { return mediaKeyOwner; }, set(value) { mediaKeyOwner = value; }, configurable: true },
@@ -538,6 +604,7 @@ Object.defineProperties(globalThis, {
   "dropConversationMedia": { get() { return dropConversationMedia; }, set(value) { dropConversationMedia = value; }, configurable: true },
   "mediaReloadTried": { get() { return mediaReloadTried; }, set() { throw new TypeError('Assignment to constant variable mediaReloadTried.'); }, configurable: true },
   "hydrateConversationMedia": { get() { return hydrateConversationMedia; }, set(value) { hydrateConversationMedia = value; }, configurable: true },
+  "stickerUrlByHash": { get() { return stickerUrlByHash; }, set() { throw new TypeError('Assignment to constant variable stickerUrlByHash.'); }, configurable: true },
   "mediaVaultIds": { get() { return mediaVaultIds; }, set(value) { mediaVaultIds = value; }, configurable: true },
   "mediaStorageStats": { get() { return mediaStorageStats; }, set(value) { mediaStorageStats = value; }, configurable: true },
   "mediaBudgetBytes": { get() { return mediaBudgetBytes; }, set(value) { mediaBudgetBytes = value; }, configurable: true },

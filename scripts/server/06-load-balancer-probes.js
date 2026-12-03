@@ -380,6 +380,11 @@ app.get('/cert-status', (_req, res) => {
   }
 });
 
+/* Which push routes for installed apps this relay can use (scripts/lib/native-push.js):
+   an app registers its FCM or APNs token only where it would be used. */
+app.get('/push/native', (_req, res) => {
+  res.json({ ok: true, ...nativePush.status() });
+});
 app.get('/push/vapid-public-key', (_req, res) => {
   res.json({
     enabled: true,

@@ -189,6 +189,19 @@ ok(noKeys.ok === false, 'a browser subscription with no keys is still refused');
 const notHttp = await proveAndSubscribe(SIGNAL_PORT, recipient, { type: 'unifiedpush', endpoint: 'javascript:alert(1)' });
 ok(notHttp.ok === false, 'an endpoint that is not http(s) is refused');
 
+// ---- the installed app's own routes: FCM and APNs (scripts/lib/native-push.js) ----
+const native = await fetch(`http://127.0.0.1:${SIGNAL_PORT}/push/native`).then((r) => r.json()).catch(() => null);
+ok(native?.ok === true && native.fcm === false && native.apns === false, 'a relay without FCM or APNs credentials says so, so no app registers for them');
+const phone = relayTestIdentity();
+const fcmRow = await proveAndSubscribe(SIGNAL_PORT, phone, { type: 'fcm', token: `fcm-token-${'x'.repeat(40)}`, lang: 'fa' });
+ok(fcmRow.ok === true, 'an FCM token is taken with the same proof of identity');
+const apnsRow = await proveAndSubscribe(SIGNAL_PORT, phone, { type: 'apns', token: 'a'.repeat(64), sandbox: true, lang: 'en' });
+ok(apnsRow.ok === true, 'so is an APNs token');
+const badFcm = await proveAndSubscribe(SIGNAL_PORT, phone, { type: 'fcm', token: 'short' });
+ok(badFcm.ok === false, 'a token that is not one is refused');
+const badApns = await proveAndSubscribe(SIGNAL_PORT, phone, { type: 'apns', token: '<script>' });
+ok(badApns.ok === false, 'and so is an APNs token that is not hex');
+
 // ---- the real path: relay a message to somebody who is not here ----------
 const socket = await connect(sender);
 /* persist is what turns "they are not here" into "queue it and wake them";

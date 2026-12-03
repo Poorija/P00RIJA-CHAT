@@ -1,6 +1,6 @@
 [package]
 name = "p00rija-chat"
-version = "2.21.8"
+version = "2.21.9"
 description = "P00RIJA Chat native desktop and Android shell"
 authors = ["P00RIJA"]
 license = "AGPL-3.0-only"
@@ -74,6 +74,9 @@ jni = "0.21"
 # entry points, and objc2-core-foundation carries the dictionaries they take.
 [target.'cfg(target_os = "ios")'.dependencies]
 security-framework = "3.7"
+# APNs registration (src/mobile_apns.rs): two app-delegate methods added through
+# the Objective-C runtime; the same crate the macOS code already uses.
+objc2 = "0.6.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6.2"

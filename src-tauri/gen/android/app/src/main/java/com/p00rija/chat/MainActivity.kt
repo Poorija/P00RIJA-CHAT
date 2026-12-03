@@ -33,6 +33,11 @@ class MainActivity : TauriActivity() {
       android.util.Log.w("P00RIJA", "secure store unavailable: ${error.message}")
     }
     try {
+      UnifiedPush.ensureChannel(applicationContext)
+    } catch (error: Throwable) {
+      android.util.Log.w("P00RIJA", "notification channel unavailable: ${error.message}")
+    }
+    try {
       UnifiedPush.nativeRegister(applicationContext)
     } catch (error: Throwable) {
       android.util.Log.w("P00RIJA", "UnifiedPush unavailable: ${error.message}")

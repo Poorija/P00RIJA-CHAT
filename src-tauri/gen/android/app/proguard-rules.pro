@@ -42,3 +42,6 @@
 # Reached from Rust over JNI, and instantiated by WorkManager by class name.
 # R8 can see neither.
 -keep class com.p00rija.chat.MailPoller { *; }
+
+# Reached from Rust over JNI (fcmToken) and started by Firebase by class name.
+-keep class com.p00rija.chat.PushService { *; }

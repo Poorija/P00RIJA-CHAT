@@ -20,6 +20,7 @@ const express = require('express');
 const { ExpressPeerServer } = require('peer');
 const webpush = require('web-push');
 const { pushKindFor, pushBodyFor, pushTagFor, normalizePushLang, pushSendOptions, sanitizeNoticeHint } = require('./lib/push-wording.js');
+const { createNativePush, sanitizeNativeToken } = require('./lib/native-push.js');
 const { loadOrCreateRelayIdentity, publicRelayIdentity, formatRelayId, relayPqPrivateKey, relayIdFor } = require('./lib/relay-identity.js');
 const { createRelayPeers, parseTransitPeers, makeIdentityFetcher } = require('./lib/relay-peers.js');
 const { openTransit, transitFacts, sealTransit } = require('./lib/relay-transit.js');
@@ -134,6 +135,9 @@ const defaultDataDir = fs.existsSync('/data') && (function() { try { fs.accessSy
   : path.join(__dirname, '..', 'data', 'chat-signal');
 
 const PUSH_STORE_PATH = process.env.CHAT_PUSH_STORE_PATH || path.join(defaultDataDir, 'push-subscriptions.json');
+/* FCM and APNs, for the installed apps while they are closed (scripts/lib/native-push.js):
+   off until their credentials are put in <data>/push/. */
+const nativePush = createNativePush({ pushDir: process.env.CHAT_PUSH_CREDENTIALS_DIR || path.join(defaultDataDir, 'push') });
 const OFFLINE_STORE_PATH = process.env.CHAT_OFFLINE_STORE_PATH || path.join(defaultDataDir, 'offline-messages.json');
 /* The relay's state in one SQLite database (roadmap 2.4; scripts/lib/state-db.js).
    Beside the stores it replaces, so a test bed that points them into its own

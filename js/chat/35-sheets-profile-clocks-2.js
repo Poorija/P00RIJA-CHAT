@@ -2222,6 +2222,11 @@ window.addEventListener('poorija:lock', () => {
    and, while the lock screen is up, announced with a bare "new message"
    that names no sender and no words (see appendHistory). */
 });
+/* Another profile is being opened (js/app.js handOffIfOtherProfile): this one's
+   connection goes before the page reloads, so its identity is not left online. */
+window.addEventListener('poorija:profile-leaving', () => {
+try { disconnectChat(); } catch (_error) { /* the reload ends it anyway */ }
+});
 window.addEventListener('poorija:language-changed', () => {
 renderStaticUi();
 renderPeers();

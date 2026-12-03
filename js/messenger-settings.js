@@ -664,8 +664,21 @@
       groups: [{ header: ['رمز طعمه', 'Decoy password'], rows: [{ label: ['رمز تازه', 'New'], id: 'panicPasswordInput_dz', eye: true }, { label: ['تکرار', 'Again'], id: 'panicPasswordConfirm_dz', eye: true }],
         footer: ['این رمز در صفحهٔ ورود یک پروفایل طعمهٔ کامل باز می‌کند. داده‌های اصلی دست‌نخورده می‌مانند و چیزی پاک نمی‌شود.', 'Entered at the login screen, this password opens a complete decoy profile. Your real data is left untouched; nothing is erased.'] }],
       action: 'button[data-on-click="a94"]',
-    }) }],
+    }) },
+    /* The decoy's own PIN: typed on the lock screen it opens the decoy profile,
+       as the decoy password does (js/app.js toggleDecoyPin). */
+    {
+      native: () => {
+        if (!global.toggleDecoyPin) return '';
+        const on = Boolean(global.decoyPinEnabled?.());
+        return group(t('پین پروفایل طعمه', 'Decoy profile PIN'), [
+          row({ icon: 'fa-table-cells', tile: '#5e5ce6', label: t('پین ۶ رقمی طعمه', '6-digit decoy PIN'), value: on ? t('روشن', 'On') : t('خاموش', 'Off'), arrow: true, fn: () => { Promise.resolve(global.toggleDecoyPin()).finally(() => setTimeout(refresh, 300)); } }),
+        ], t('در صفحهٔ ورود، دکمهٔ «ورود با پین» و این پین پروفایل طعمه را باز می‌کند. رمز طعمه پرسیده می‌شود و باید با پین خودتان فرق داشته باشد.',
+          'On the lock screen, "Unlock with PIN" and this PIN open the decoy profile. The decoy password is asked for, and the PIN must differ from your own.'));
+      },
+    }],
   });
+  global.addEventListener('poorija:pin-changed', () => { try { refresh(); } catch (_error) { /* settings not open */ } });
 
   /* -- data and storage -- */
   definePage('data', {

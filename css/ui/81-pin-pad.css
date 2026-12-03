@@ -1,0 +1,93 @@
+/* The six-digit PIN pad (js/app.js openPinPad): the lock screen's "Unlock with PIN"
+   and the PIN setup. A keypad of its own, so no system keyboard opens and no more
+   than six digits can be typed; a hardware keyboard's digits (Latin, Persian,
+   Arabic) work too. Not scoped to html.msgr: it is shown on the lock screen. */
+.pin-pad {
+  position: fixed;
+  inset: 0;
+  z-index: 100010;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: rgba(9, 13, 26, 0.97);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  color: #f1f5f9;
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  animation: pin-pad-in 0.18s ease-out;
+}
+@keyframes pin-pad-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+.pin-pad-close {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  inset-inline-end: 16px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.14);
+  color: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.pin-pad-icon { width: 64px; height: 64px; border-radius: 16px; }
+.pin-pad-title { margin: 0; font-size: 20px; font-weight: 700; text-align: center; }
+.pin-pad-sub { margin: -12px 0 0; min-height: 20px; font-size: 14px; color: #94a3b8; text-align: center; }
+.pin-pad-sub.is-error { color: #f87171; }
+.pin-pad-dots { display: flex; gap: 16px; direction: ltr; }
+.pin-pad-dots span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #94a3b8;
+  transition: background 0.12s, border-color 0.12s, transform 0.12s;
+}
+.pin-pad-dots span.is-on { background: #38bdf8; border-color: #38bdf8; transform: scale(1.08); }
+.pin-pad.is-busy .pin-pad-dots span.is-on { animation: pin-pad-pulse 0.9s ease-in-out infinite; }
+@keyframes pin-pad-pulse { 50% { opacity: 0.35; } }
+.pin-pad.is-wrong .pin-pad-dots { animation: pin-pad-shake 0.42s; }
+.pin-pad.is-wrong .pin-pad-dots span { border-color: #f87171; }
+@keyframes pin-pad-shake {
+  20%, 60% { transform: translateX(-10px); }
+  40%, 80% { transform: translateX(10px); }
+}
+.pin-pad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 76px);
+  gap: 16px 26px;
+  direction: ltr;
+}
+.pin-pad-keys button {
+  width: 76px;
+  height: 76px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.14);
+  color: inherit;
+  font: inherit;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s, transform 0.1s;
+}
+.pin-pad-keys button:active { background: rgba(148, 163, 184, 0.32); transform: scale(0.95); }
+.pin-pad-keys button.is-plain { background: transparent; font-size: 22px; }
+.pin-pad-keys button:disabled { visibility: hidden; }
+.pin-pad-hint { margin: 0; max-width: 320px; font-size: 12px; color: #64748b; text-align: center; line-height: 1.6; }
+@media (max-height: 640px) {
+  .pin-pad { gap: 14px; }
+  .pin-pad-keys { grid-template-columns: repeat(3, 64px); gap: 10px 22px; }
+  .pin-pad-keys button { width: 64px; height: 64px; font-size: 26px; }
+  .pin-pad-icon { width: 48px; height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-pad, .pin-pad.is-wrong .pin-pad-dots, .pin-pad.is-busy .pin-pad-dots span.is-on { animation: none; }
+}

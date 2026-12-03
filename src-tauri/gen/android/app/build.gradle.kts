@@ -6,6 +6,15 @@ plugins {
     id("rust")
 }
 
+/* FCM, for notifications while the app is closed (PushService.kt). Only with
+   the publisher's Firebase file: scripts/build-android.sh copies it here from
+   ~/.p00rija-android-signing/google-services.json (or P00RIJA_GOOGLE_SERVICES_JSON)
+   for the build and removes it after; it is never committed. Without it the app
+   is built as before and FCM simply reports itself unavailable. */
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val tauriProperties = Properties().apply {
     val propFile = file("tauri.properties")
     if (propFile.exists()) {
@@ -112,6 +121,10 @@ dependencies {
     // under Doze rather less, which is why it is the fallback and not the
     // plan.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Notifications while the app is closed, on phones that stop a closed
+    // app's receivers (UnifiedPush cannot reach those). Inert without the
+    // Firebase file; see the note at the top.
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

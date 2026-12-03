@@ -116,5 +116,21 @@
             </intent-filter>
         </receiver>
 
+        <!-- FCM, for notifications while the app is closed (PushService.kt).
+             Not exported: Firebase delivers to it inside this app. -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="poorija_messages" />
+        <!-- No Firebase analytics, ever: only the messaging token is used. -->
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+
     </application>
 </manifest>

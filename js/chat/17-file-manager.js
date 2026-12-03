@@ -65,6 +65,7 @@ async function mediaVaultIndex() {
         const cursor = request.result;
         if (!cursor) return;
         const value = cursor.value;
+        if (!rowBelongsHere(value)) { cursor.continue(); return; }
         files.push({
           id: value.id,
           source: 'vault',
@@ -83,6 +84,19 @@ async function mediaVaultIndex() {
     });
   } catch (error) {
     console.warn('[Files] could not index the vault', error);
+  }
+  /* A sticker kept once (77-sticker-library.js) belongs to no single message:
+     it is listed under the conversation that used it last. */
+  const library = files.filter((file) => !file.conversationId && typeof isStickerLibraryId === 'function' && isStickerLibraryId(file.id));
+  if (library.length) {
+    const lastUse = new Map();
+    Object.entries(chatState.history || {}).forEach(([conversationId, list]) => {
+      (list || []).forEach((entry) => { if (entry?.stickerHash) lastUse.set(stickerLibraryId(entry.stickerHash), { conversationId, entry }); });
+    });
+    library.forEach((file) => {
+      const use = lastUse.get(file.id);
+      if (use) { file.conversationId = use.conversationId; file.usedBy = use.entry.id; }
+    });
   }
   return files;
 }

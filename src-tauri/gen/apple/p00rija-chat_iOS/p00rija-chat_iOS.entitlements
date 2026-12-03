@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<dict/>
+<dict>
+	<!-- Push notifications through APNs (src/mobile_apns.rs). Xcode writes
+	     "production" in its place when the app is exported for the App Store. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
 </plist>

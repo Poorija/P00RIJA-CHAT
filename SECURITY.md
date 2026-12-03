@@ -84,7 +84,15 @@ These are known, documented properties, not vulnerabilities:
   under a key drawn from the PIN (PBKDF2-SHA-256, 600,000 rounds). Five wrong tries
   on the lock screen remove it, but whoever copies the device's storage can try all
   one million PINs offline and so reach the master password. The app shows this
-  before the PIN can be turned on; a new master password turns it off.
+  before the PIN can be turned on; a new master password turns it off. The same
+  applies to a decoy profile's PIN, which seals the decoy password the same way;
+  the record always holds two slots of one size, whether one, two or no PIN is
+  set behind them.
+- **Notifications through Google or Apple.** Where the relay has FCM or APNs
+  credentials (docs/PUSH-SETUP.md), the installed app registers its token there
+  so it can be woken while closed. Google or Apple then learn that a notice went
+  to this app on that phone, and when; the notice carries no sender and no text.
+  It can be turned off in the notification settings.
 - **Locking hides; it does not erase keys.** A locked app goes on receiving, so
   the key that opens the stored data stays in memory until the tab or the app is
   closed.
@@ -173,6 +181,12 @@ These are known, documented properties, not vulnerabilities:
   (PBKDF2-SHA-256، ۶۰۰٬۰۰۰ دور) رمز می‌کند. پنج تلاش اشتباه در صفحهٔ ورود آن را حذف می‌کند، اما
   هر که حافظهٔ دستگاه را کپی کند می‌تواند هر یک میلیون پین را بیرون از برنامه امتحان کند و به رمز
   مستر برسد. برنامه پیش از روشن کردن پین این را نشان می‌دهد؛ رمز مستر تازه آن را خاموش می‌کند.
+  همین دربارهٔ پین پروفایل طعمه هم صادق است که رمز طعمه را به همین شکل رمز می‌کند؛ رکورد پین
+  همیشه دو خانهٔ هم‌اندازه دارد، چه پشت آن یک، دو یا هیچ پینی تنظیم شده باشد.
+- **اعلان از راه گوگل یا اپل.** جایی که رله کلیدهای FCM یا APNs را دارد (docs/PUSH-SETUP.md)،
+  برنامهٔ نصب‌شده توکنش را آن‌جا ثبت می‌کند تا وقتی بسته است هم بیدار شود. گوگل یا اپل می‌فهمند که
+  اعلانی برای این برنامه روی آن گوشی رفته و کی؛ اعلان نه فرستنده دارد نه متن. در تنظیمات اعلان
+  می‌شود خاموشش کرد.
 - **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
   کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
 - **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ

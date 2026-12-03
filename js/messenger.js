@@ -398,7 +398,8 @@
       const syncing = (typeof chatState === 'object' && chatState ? Boolean(chatState.chatListSyncing) : false) && id === 'chats';
       sync.classList.toggle('hidden', !syncing);
       const label = sync.querySelector('span');
-      if (label) label.textContent = t('در حال دریافت وضعیت گفتگوها…', 'Updating conversations…');
+      if (label) label.textContent = t('به‌روزرسانی', 'Updating');
+      sync.title = t('در حال به‌روزرسانی وضعیت گفتگوها', 'Updating the conversations');
     }
     const dot = head.querySelector('#uiHeadStatus');
     const source = el('chatConnectionDot');
@@ -786,7 +787,7 @@
         <button id="msgrLockLogo" type="button" class="msgr-lock-logo"><img src="assets/pwa-icons/icon-192.png" alt="" draggable="false"></button>
         <h1 id="uiHeadTitle" class="ui-head-title"></h1>
         <span id="uiHeadStatus" class="ui-head-status" aria-hidden="true"></span>
-        <span id="uiHeadSync" class="ui-head-sync hidden" role="status" aria-live="polite"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span></span></span>
+        <span id="uiHeadSync" class="ui-head-sync hidden" role="status" aria-live="polite"><svg class="ui-head-sync-mark" viewBox="0 0 48 24" aria-hidden="true"><path class="ui-head-sync-track" d="M24 12c-4-5-7.5-8-11.5-8a8 8 0 0 0 0 16c4 0 7.5-3 11.5-8s7.5-8 11.5-8a8 8 0 0 1 0 16c-4 0-7.5-3-11.5-8z"/><path class="ui-head-sync-run" pathLength="100" d="M24 12c-4-5-7.5-8-11.5-8a8 8 0 0 0 0 16c4 0 7.5-3 11.5-8s7.5-8 11.5-8a8 8 0 0 1 0 16c-4 0-7.5-3-11.5-8z"/></svg><span></span></span>
         <div class="ui-head-actions">
           <button id="uiHeadMore" type="button" class="ui-circle-btn" aria-haspopup="true"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
           <button id="uiHeadNew" type="button" class="ui-circle-btn is-tint"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>

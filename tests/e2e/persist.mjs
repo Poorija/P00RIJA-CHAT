@@ -182,7 +182,14 @@ const atRest = await A.evaluate(async () => {
   });
 });
 console.log('  vault rows:', JSON.stringify(atRest));
-check('vault holds one row per attachment', atRest.length >= 3, String(atRest.length));
+/* The file and the voice note have a row each; the pack sticker is read from its pack and keeps no copy of its own
+   (js/chat/77-sticker-library.js), so it adds none. */
+const stickerFromPack = await A.evaluate(async () => {
+  const entry = Object.values(chatState.history).flat().find((item) => item.type === 'sticker' && item.direction === 'out');
+  const found = entry?.stickerHash ? await readStickerByHash(entry.stickerHash) : null;
+  return Boolean(found?.blob);
+});
+check('vault holds one row per file and voice attachment, and the pack sticker is read from its pack', atRest.length >= 2 && stickerFromPack, `${atRest.length} rows, sticker ${stickerFromPack}`);
 check('every row carries its own IV', atRest.every(r=>r.hasIv));
 check('no row starts with a recognisable file header', atRest.every(r=>!r.plaintextHeader));
 check('ciphertext is longer than plaintext (GCM tag present)', atRest.every(r=>r.cipherBytes > r.size), JSON.stringify(atRest.map(r=>[r.size,r.cipherBytes])));

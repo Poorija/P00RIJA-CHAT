@@ -645,7 +645,7 @@ function gifLibraryRecords() {
 function ensureGifLibrary() {
   if (!chatState.gifLibrary) {
     chatState.gifLibrary = {
-      id: GIF_LIBRARY_ID,
+      id: gifLibraryId(),
       title: 'GIFs',
       author: '',
       source: 'gif-library',

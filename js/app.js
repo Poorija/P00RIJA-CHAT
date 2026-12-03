@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.21.8';
+const APP_VERSION_SEMVER = '2.21.9';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v50';
+  return 'chat-v51';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -635,7 +635,6 @@ fontFaDefaultOption: 'Vazirmatn (پیش‌فرض)',
 fontEnDefaultOption: 'Inter (پیش‌فرض)',
 unlockWithPasskey: 'ورود با Passkey / Biometric',
 unlockWithPin: 'ورود با پین',
-pinUnlockPlaceholder: 'پین ۶ رقمی',
 pinUnlockTitle: 'باز کردن با پین ۶ رقمی',
 pinUnlockChange: 'روشن / خاموش',
 securityCenter: 'مرکز سلامت امنیت',
@@ -666,6 +665,8 @@ updateCheckNow: 'بررسی به‌روزرسانی',
 updateCheckAuto: 'بررسی خودکار هنگام اجرا',
 updateCheckNote: 'این تنها درخواستی است که برنامه بدون خواست شما به اینترنت می‌زند. فقط شمارهٔ آخرین نسخه را از گیت‌هاب می‌پرسد و هیچ چیزی دربارهٔ شما نمی‌فرستد.',
 upTitle: 'اعلان بدون گوگل (UnifiedPush)',
+npTitle: 'اعلان وقتی برنامه بسته است',
+npDesc: 'از راه سرویس اعلان گوشی (FCM در اندروید، APNs در iOS) تا برنامه بسته هم باشد خبر بدهد. فقط «پیام تازه‌ای رسید» فرستاده می‌شود، نه فرستنده و نه متن.',
 upDesc: 'یک اپ توزیع‌کننده که خودتان نصب و انتخاب می‌کنید سوکت را نگه می‌دارد و رله به آدرسی که آن می‌دهد پیام می‌فرستد. گوگل در مسیر نیست.',
 upConnect: 'اتصال',
 upDisconnect: 'قطع اتصال',
@@ -1361,7 +1362,6 @@ fontFaDefaultOption: 'Vazirmatn (Default)',
 fontEnDefaultOption: 'Inter (Default)',
 unlockWithPasskey: 'Unlock with Passkey / Biometric',
 unlockWithPin: 'Unlock with PIN',
-pinUnlockPlaceholder: '6-digit PIN',
 pinUnlockTitle: 'Unlock with a 6-digit PIN',
 pinUnlockChange: 'On / off',
 securityCenter: 'Security Center',
@@ -1392,6 +1392,8 @@ updateCheckNow: 'Check for updates',
 updateCheckAuto: 'Check automatically at launch',
 updateCheckNote: 'This is the only request the app makes without you asking. It asks GitHub for the latest version number and sends nothing about you.',
 upTitle: 'Notifications without Google (UnifiedPush)',
+npTitle: 'Notifications while the app is closed',
+npDesc: 'Through the phone\'s own notification service (FCM on Android, APNs on iOS), so a closed app still hears about it. Only "a new message arrived" is sent: never who sent it or what it says.',
 upDesc: 'A distributor app you install and choose holds the socket, and the relay posts to the address it hands out. Google is not in the path.',
 upConnect: 'Connect',
 upDisconnect: 'Disconnect',
@@ -2559,6 +2561,8 @@ push: { enabled: false, ttlDays: 30, asked: false },
 /* Native Android: true once the person disconnected UnifiedPush on purpose, so the
    app does not register it again on its own. */
 unifiedPushOptOut: false,
+/* The installed app's FCM / APNs route (reconcileNativePush): on unless turned off. */
+nativePushOptOut: false,
 deleteOriginal: false,
 desktopIconProfile: 'poorija-default',
 desktopVaultSync: true,
@@ -4211,6 +4215,7 @@ return null;
 }
 
 async function syncUnifiedPushUi() {
+syncNativePushUi();
 const card = document.getElementById('unifiedPushCard');
 if (!card) return;
 const status = await unifiedPushStatus();
@@ -4427,6 +4432,152 @@ reconcileUnifiedPush({ reason: 'relay-connected' }).catch(() => {});
 document.addEventListener('visibilitychange', () => {
 if (document.visibilityState !== 'visible') return;
 reconcileUnifiedPush({ reason: 'foreground' }).catch(() => {});
+});
+
+/* ---- notifications while the installed app is closed: FCM / APNs --------------
+ *
+ * UnifiedPush (above) keeps Google out of the path, but phone makers such as
+ * Xiaomi stop a closed app's receivers, so a closed app was never woken there;
+ * and on iOS there is no route but APNs. The phone's own service is the one
+ * thing those phones deliver to a closed app. The app asks the system for its
+ * token (Rust: native_push_status / native_push_register) and hands it to the
+ * relay with the same proof of identity every subscription needs; the relay
+ * sends through FCM or APNs once its operator has given it the credentials
+ * (scripts/lib/native-push.js, which /push/native reports on). The notice says
+ * only that something arrived. On unlock, when the relay connects and when the
+ * app comes back to the front; renewed every six hours; off with its switch. */
+let nativePushRegistered = { token: '', origin: '', at: 0 };
+let nativePushInFlight = null;
+const NATIVE_PUSH_RENEW_MS = 6 * 60 * 60 * 1000;
+function nativePushApi() {
+return isNativeMobileShell() ? window.PoorijaDesktop : null;
+}
+async function relayNativePushSupport(origin) {
+try {
+const answer = await fetch(new URL('/push/native', origin), { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null));
+return { fcm: Boolean(answer?.fcm), apns: Boolean(answer?.apns) };
+} catch (_error) {
+return { fcm: false, apns: false };
+}
+}
+async function nativePushToken(api, platform, wantToken) {
+let status = await api.invoke('native_push_status').catch(() => null);
+if (status?.token || platform !== 'ios' || !wantToken) return status;
+await api.invoke('native_push_register').catch(() => {});
+for (let i = 0; i < 20 && !status?.token; i += 1) {
+await new Promise((resolve) => setTimeout(resolve, 500));
+status = await api.invoke('native_push_status').catch(() => null);
+}
+return status;
+}
+async function reconcileNativePush({ reason = 'startup', force = false } = {}) {
+const api = nativePushApi();
+if (!api) return { ok: false, reason: 'unsupported' };
+if (nativePushInFlight) return nativePushInFlight;
+nativePushInFlight = (async () => {
+try {
+if (!state.settings?.notifications || state.settings.nativePushOptOut) return { ok: false, reason: 'off' };
+const origin = chatRelayOriginForPush();
+if (!origin || !window.PoorijaChat?.identityFingerprint?.()) return { ok: false, reason: 'not-ready' };
+const support = await relayNativePushSupport(origin);
+const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+const platform = ios ? 'ios' : 'android';
+const usable = ios ? support.apns : support.fcm;
+state.nativePush = { ...(state.nativePush || {}), relay: support, platform };
+if (!usable) return { ok: false, reason: 'relay-not-configured' };
+/* The system's permission first: without it nothing is shown at all. */
+const permission = await ensureDesktopNotificationPermission(false).catch(() => ({ granted: false }));
+if (!permission?.granted) return { ok: false, reason: 'permission' };
+const status = await nativePushToken(api, platform, true);
+const token = String(status?.token || '');
+if (!token) {
+state.nativePush = { ...state.nativePush, error: String(status?.error || '') };
+return { ok: false, reason: 'no-token' };
+}
+const fresh = nativePushRegistered.token === token && nativePushRegistered.origin === String(origin)
+&& Date.now() - nativePushRegistered.at < NATIVE_PUSH_RENEW_MS;
+if (fresh && !force) return { ok: true, reason: 'fresh' };
+const identity = await window.PoorijaChat?.identityProof?.();
+if (!identity) return { ok: false, reason: 'no-identity' };
+const challenge = await fetch(new URL('/push/challenge', origin), {
+method: 'POST',
+headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ fingerprint: identity.fingerprint, publicKeyData: identity.publicKeyData }),
+}).then((r) => readRelayJson(r, 'challenge'));
+if (!challenge?.ok) throw new Error(challenge?.reason || 'the relay refused a challenge');
+const answer = await fetch(new URL('/push/subscribe', origin), {
+method: 'POST',
+headers: { 'content-type': 'application/json' },
+body: JSON.stringify({
+fingerprint: identity.fingerprint,
+challengeId: challenge.challengeId,
+sig: await identity.prove(challenge),
+subscription: { type: ios ? 'apns' : 'fcm', token, sandbox: Boolean(status?.sandbox), lang: state.language },
+ttlDays: pushSettings().ttlDays,
+lang: state.language === 'fa' ? 'fa' : 'en',
+deviceId: await getInstallationBindingHash().catch(() => ''),
+}),
+}).then((r) => readRelayJson(r, 'subscribe'));
+if (!answer?.ok) throw new Error(answer?.reason || 'the relay refused the subscription');
+nativePushRegistered = { token, origin: String(origin), at: Date.now() };
+return { ok: true, reason };
+} catch (error) {
+console.info('[NativePush] could not register:', error?.message || error);
+return { ok: false, reason: 'error', error: String(error?.message || error) };
+} finally {
+nativePushInFlight = null;
+syncNativePushUi();
+}
+})();
+return nativePushInFlight;
+}
+window.reconcileNativePush = reconcileNativePush;
+function syncNativePushUi() {
+const card = document.getElementById('nativePushCard');
+if (!card) return;
+card.classList.toggle('hidden', !nativePushApi());
+const toggle = document.getElementById('nativePushToggle');
+if (toggle) toggle.checked = !state.settings?.nativePushOptOut;
+const line = document.getElementById('npState');
+if (!line) return;
+const fa = state.language === 'fa';
+const relay = state.nativePush?.relay;
+line.textContent = state.settings?.nativePushOptOut ? (fa ? 'خاموش' : 'Off')
+: nativePushRegistered.token ? (fa ? 'فعال: این گوشی روی رله ثبت شده است' : 'On: this phone is registered with the relay')
+: relay && !(state.nativePush.platform === 'ios' ? relay.apns : relay.fcm) ? (fa ? 'رلهٔ شما هنوز برای این سرویس تنظیم نشده است' : 'Your relay is not set up for this service yet')
+: (fa ? 'در انتظار ثبت…' : 'Waiting to register…');
+}
+async function unregisterNativePush() {
+const origin = chatRelayOriginForPush();
+const fingerprint = window.PoorijaChat?.identityFingerprint?.() || '';
+const token = nativePushRegistered.token;
+nativePushRegistered = { token: '', origin: '', at: 0 };
+if (!origin || !fingerprint || !token) return;
+const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+await fetch(new URL('/push/unsubscribe', origin), {
+method: 'POST',
+headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ fingerprint, endpoint: ios ? `apns:${state.nativePush?.sandbox ? 'sandbox' : 'production'}:${token}` : `fcm:${token}` }),
+}).catch(() => {});
+}
+document.addEventListener('DOMContentLoaded', () => {
+document.getElementById('nativePushToggle')?.addEventListener('change', async (event) => {
+state.settings.nativePushOptOut = !event.target.checked;
+saveSettings();
+if (state.settings.nativePushOptOut) await unregisterNativePush();
+else await ensureDesktopNotificationPermission(true).catch(() => {});
+await reconcileNativePush({ reason: 'switch', force: true });
+});
+syncNativePushUi();
+});
+window.addEventListener('poorija:unlock', () => {
+setTimeout(() => reconcileNativePush({ reason: 'unlock' }).catch(() => {}), 5000);
+});
+window.addEventListener('poorija:relay-connected', () => {
+reconcileNativePush({ reason: 'relay-connected' }).catch(() => {});
+});
+document.addEventListener('visibilitychange', () => {
+if (document.visibilityState === 'visible') reconcileNativePush({ reason: 'foreground' }).catch(() => {});
 });
 
 async function disconnectUnifiedPush() {
@@ -5207,7 +5358,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.21.8-chat-v50';
+const reloadKey = 'poorija-sw-reload-2.21.9-chat-v51';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5220,7 +5371,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.21.8-chat-v50', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.21.9-chat-v51', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -6358,32 +6509,44 @@ showPasskeyUnlockError(state.language === 'fa'
 }
 /* ---- Unlocking with a six-digit PIN (optional, off by default) ----------------
  *
- * A convenience the owner asked for, kept honest about what it costs. The PIN
- * does not replace the master password as the key to the vault: it seals a copy
- * of the master password on this device (AES-256-GCM under a key PBKDF2-SHA-256
- * draws from the PIN, 600,000 rounds, random salt). Typing the PIN opens that
- * copy and the copy opens the vault, exactly as the passkey's presence strategy
- * does.
+ * The PIN does not replace the master password as the key to the vault: it seals
+ * a copy of a profile's password on this device (AES-256-GCM under a key
+ * PBKDF2-SHA-256 draws from the PIN, 600,000 rounds, random salt). Typing the PIN
+ * opens that copy and the copy opens the vault, as the passkey's presence
+ * strategy does.
  *
- * What that means, said in the dialog before it is turned on: a PIN has a million
- * possible values. On the lock screen five wrong tries remove the PIN and the
- * master password is needed again, and every wrong try also counts towards the
- * lockout the password has. But somebody who copies this device's storage can
- * try every PIN offline at their own speed, which a long master password does
- * not allow. So it is off unless the person turns it on, a new master password
- * turns it off again, and it never works in place of the second step (2FA). */
+ * Two slots, always. One can hold the real profile's PIN, the other the decoy
+ * profile's (Settings › Privacy › Decoy profile); an unused slot is random
+ * bytes of the same size, and every slot holds the same padded length, so the
+ * record never says how many PINs exist or which is which. The PIN typed on the
+ * lock screen is tried against both; whichever opens decides the profile. Which
+ * slot is a profile's own is remembered inside that profile's own storage.
+ *
+ * Said in the warning before it is turned on: a PIN has a million values. Five
+ * wrong tries on the lock screen remove the PIN record and every wrong try also
+ * counts towards the password's lockout; but somebody who copies this device's
+ * storage can try every PIN offline. It is off unless turned on, a new master
+ * password turns it off, and the second step (2FA) is still asked. */
 const PIN_UNLOCK_STORAGE_KEY = 'poorija_pin_unlock';
+/* Namespaced per profile (not on GLOBAL_KEYS): which slot is this profile's. */
+const PIN_SLOT_LOCAL_KEY = 'poorija_pin_slot';
 const PIN_UNLOCK_MAX_TRIES = 5;
 const PIN_UNLOCK_ITERATIONS = 600000;
-const PIN_UNLOCK_AAD = 'poorija-pin-unlock-v1';
+const PIN_UNLOCK_AAD_V1 = 'poorija-pin-unlock-v1';
+const PIN_UNLOCK_AAD = 'poorija-pin-unlock-v2';
+const PIN_PLAIN_BYTES = 256;
+const PIN_SLOT_COUNT = 2;
 
 function getPinUnlockRecord() {
 try {
 const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
-return record && record.v === 1 && record.cipher && record.iv && record.salt ? record : null;
-} catch (_error) {
-return null;
+if (record?.v === 2 && Array.isArray(record.slots) && record.slots.length === PIN_SLOT_COUNT) return record;
+/* 2.21.9 kept one slot, the password unpadded: read as slot 0 of two. */
+if (record?.v === 1 && record.cipher && record.iv && record.salt) {
+return { v: 2, iterations: record.iterations, tries: record.tries || 0, slots: [{ salt: record.salt, iv: record.iv, cipher: record.cipher, legacy: true }, pinFillerSlot()] };
 }
+} catch (_error) { /* unreadable: none */ }
+return null;
 }
 function setPinUnlockRecord(record) {
 localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(record));
@@ -6391,8 +6554,32 @@ localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(record));
 function removePinUnlockRecord() {
 try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* nothing stored */ }
 }
-function pinUnlockEnabled() {
+function pinLocalSlots() {
+let local = {};
+try { local = JSON.parse(localStorage.getItem(PIN_SLOT_LOCAL_KEY) || '{}') || {}; } catch (_error) { local = {}; }
+/* A 2.21.9 record (one slot, read as slot 0) belongs to the profile that set it,
+   which in practice is the primary one. */
+if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) {
+try { if (JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null')?.v === 1 && profileIsPrimaryHere()) local = { mine: 0 }; } catch (_error) { /* none */ }
+}
+return local;
+}
+function setPinLocalSlots(value) {
+try {
+if (value && (Number.isInteger(value.mine) || Number.isInteger(value.decoy))) localStorage.setItem(PIN_SLOT_LOCAL_KEY, JSON.stringify(value));
+else localStorage.removeItem(PIN_SLOT_LOCAL_KEY);
+} catch (_error) { /* next time */ }
+}
+/* The lock screen's question: is there a PIN record at all. */
+function pinRecordExists() {
 return Boolean(getPinUnlockRecord());
+}
+/* The settings' question: does this profile have a PIN of its own. */
+function pinUnlockEnabled() {
+return pinRecordExists() && Number.isInteger(pinLocalSlots().mine);
+}
+function decoyPinEnabled() {
+return pinRecordExists() && Number.isInteger(pinLocalSlots().decoy);
 }
 /* Persian and Arabic digits count: a Persian keyboard types ۱۲۳. */
 function normalizePinInput(value) {
@@ -6408,6 +6595,18 @@ if ('0123456789012345'.includes(pin) || '9876543210987654'.includes(pin)) return
 if (/^(\d\d)\1\1$/.test(pin) || /^(\d{3})\1$/.test(pin)) return true;
 return ['123123', '112233', '121212', '131313', '696969', '159753', '147258', '258369', '000123'].includes(pin);
 }
+function pinB64(bytes) { return arrayBufferToBase64(bytes instanceof ArrayBuffer ? bytes : bytes.buffer); }
+/* A slot holding nothing: random bytes the size a real one has. */
+function pinFillerSlot() {
+return {
+salt: pinB64(crypto.getRandomValues(new Uint8Array(16))),
+iv: pinB64(crypto.getRandomValues(new Uint8Array(12))),
+cipher: pinB64(crypto.getRandomValues(new Uint8Array(PIN_PLAIN_BYTES + 16))),
+};
+}
+function newPinRecord() {
+return { v: 2, iterations: PIN_UNLOCK_ITERATIONS, tries: 0, slots: [pinFillerSlot(), pinFillerSlot()] };
+}
 async function derivePinUnlockKey(pin, saltB64, iterations) {
 const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
 return crypto.subtle.deriveKey(
@@ -6418,107 +6617,275 @@ false,
 ['encrypt', 'decrypt']
 );
 }
-async function sealPinUnlockRecord(pin, masterPassword) {
+async function sealPinSlot(pin, password) {
+const encoded = new TextEncoder().encode(String(password));
+if (encoded.length > PIN_PLAIN_BYTES - 2) throw new Error('password too long for the PIN record');
+const plain = new Uint8Array(PIN_PLAIN_BYTES);
+crypto.getRandomValues(plain);
+plain[0] = encoded.length >> 8;
+plain[1] = encoded.length & 0xff;
+plain.set(encoded, 2);
 const salt = crypto.getRandomValues(new Uint8Array(16));
 const iv = crypto.getRandomValues(new Uint8Array(12));
-const saltB64 = arrayBufferToBase64(salt.buffer);
-const key = await derivePinUnlockKey(pin, saltB64, PIN_UNLOCK_ITERATIONS);
-const cipher = await crypto.subtle.encrypt(
-{ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD) },
-key,
-new TextEncoder().encode(masterPassword)
-);
-return {
-v: 1,
-kdf: 'PBKDF2-SHA-256',
-iterations: PIN_UNLOCK_ITERATIONS,
-salt: saltB64,
-iv: arrayBufferToBase64(iv.buffer),
-cipher: arrayBufferToBase64(cipher),
-tries: 0,
-createdAt: new Date().toISOString(),
-};
+const key = await derivePinUnlockKey(pin, pinB64(salt), PIN_UNLOCK_ITERATIONS);
+const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD) }, key, plain);
+return { salt: pinB64(salt), iv: pinB64(iv), cipher: pinB64(cipher) };
 }
-async function openPinUnlockRecord(record, pin) {
-const key = await derivePinUnlockKey(pin, record.salt, Number(record.iterations) || PIN_UNLOCK_ITERATIONS);
-const plain = await crypto.subtle.decrypt(
-{ name: 'AES-GCM', iv: base64ToArrayBuffer(record.iv), additionalData: new TextEncoder().encode(PIN_UNLOCK_AAD) },
+async function openPinSlot(slot, pin, iterations) {
+const key = await derivePinUnlockKey(pin, slot.salt, Number(iterations) || PIN_UNLOCK_ITERATIONS);
+const plain = new Uint8Array(await crypto.subtle.decrypt(
+{ name: 'AES-GCM', iv: base64ToArrayBuffer(slot.iv), additionalData: new TextEncoder().encode(slot.legacy ? PIN_UNLOCK_AAD_V1 : PIN_UNLOCK_AAD) },
 key,
-base64ToArrayBuffer(record.cipher)
-);
-return new TextDecoder().decode(plain);
+base64ToArrayBuffer(slot.cipher)
+));
+if (slot.legacy) return new TextDecoder().decode(plain);
+const length = (plain[0] << 8) | plain[1];
+return new TextDecoder().decode(plain.slice(2, 2 + length));
+}
+/* Every slot is tried, whichever opens: the time taken does not say which. */
+async function openPinRecord(record, pin) {
+let found = null;
+for (let index = 0; index < record.slots.length; index += 1) {
+try {
+const password = await openPinSlot(record.slots[index], pin, record.iterations);
+if (!found) found = { password, index };
+} catch (_wrong) { /* not this slot */ }
+}
+return found;
+}
+/* Writes `password` sealed under `pin` into this profile's slot ('mine') or,
+   from the primary profile, the decoy's ('decoy'). */
+async function writePinSlot(which, pin, password) {
+const record = getPinUnlockRecord() || newPinRecord();
+const local = pinLocalSlots();
+const other = which === 'mine' ? local.decoy : local.mine;
+let index = Number.isInteger(local[which]) ? local[which] : null;
+if (index === null) {
+const free = [0, 1].filter((n) => n !== other);
+index = free[crypto.getRandomValues(new Uint8Array(1))[0] % free.length];
+}
+const slots = record.slots.slice();
+slots[index] = await sealPinSlot(pin, password);
+setPinUnlockRecord({ v: 2, iterations: PIN_UNLOCK_ITERATIONS, tries: 0, slots });
+setPinLocalSlots({ ...local, [which]: index });
+}
+function clearPinSlot(which) {
+const record = getPinUnlockRecord();
+const local = pinLocalSlots();
+const index = local[which];
+delete local[which];
+setPinLocalSlots(local);
+if (!record) return;
+const slots = record.slots.slice();
+if (Number.isInteger(index) && slots[index]) slots[index] = pinFillerSlot();
+/* The primary profile knows both slots: with neither left, the record goes.
+   Another profile cannot see the primary's slot, so it only blanks its own. */
+if (profileIsPrimaryHere() && !Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) { removePinUnlockRecord(); return; }
+setPinUnlockRecord({ v: 2, iterations: record.iterations || PIN_UNLOCK_ITERATIONS, tries: 0, slots });
+}
+function profileIsPrimaryHere() {
+try { return !state.activeProfile || window.PoorijaVault.isPrimaryProfile(state.activeProfile); } catch (_error) { return true; }
 }
 
 function pinUnlockWarningText() {
 return state.language === 'fa'
 ? 'هشدار امنیتی دربارهٔ پین:\n\n'
 + '• پین ۶ رقمی فقط یک میلیون حالت دارد؛ رمز اصلی طولانی بسیار قوی‌تر است.\n'
-+ '• کسی که از حافظهٔ این دستگاه کپی بگیرد می‌تواند همهٔ پین‌ها را بیرون از برنامه امتحان کند و به رمز اصلی برسد.\n'
++ '• کسی که از حافظهٔ این دستگاه کپی بگیرد می‌تواند همهٔ پین‌ها را بیرون از برنامه امتحان کند و به رمز برسد.\n'
 + '• کسی که پین را هنگام وارد کردن ببیند، برنامه را باز می‌کند.\n'
-+ '• در صفحهٔ ورود، پس از ۵ تلاش اشتباه پین حذف می‌شود و باید با رمز اصلی وارد شوید.\n'
-+ '• با تغییر رمز اصلی، پین خاموش می‌شود. تأیید دو مرحله‌ای همچنان پرسیده می‌شود.\n\n'
++ '• در صفحهٔ ورود، پس از ۵ تلاش اشتباه پین حذف می‌شود و باید با رمز وارد شوید.\n'
++ '• با تغییر رمز، پین خاموش می‌شود. تأیید دو مرحله‌ای همچنان پرسیده می‌شود.\n\n'
 + 'اگر دستگاه ممکن است به دست دیگری بیفتد، پین را روشن نکنید.'
 : 'Security warning about the PIN:\n\n'
 + '• A 6-digit PIN has only one million values; a long master password is far stronger.\n'
-+ '• Anyone who copies this device\'s storage can try every PIN outside the app and so reach your master password.\n'
++ '• Anyone who copies this device\'s storage can try every PIN outside the app and so reach the password.\n'
 + '• Anyone who sees you type the PIN can open the app.\n'
-+ '• On the lock screen, 5 wrong tries remove the PIN and the master password is needed again.\n'
-+ '• Changing the master password turns the PIN off. Two-step verification is still asked for.\n\n'
++ '• On the lock screen, 5 wrong tries remove the PIN and the password is needed again.\n'
++ '• Changing the password turns the PIN off. Two-step verification is still asked for.\n\n'
 + 'If this device may fall into someone else\'s hands, do not turn the PIN on.';
 }
 
+/* ---- the pad ------------------------------------------------------------------
+   One full-screen keypad for every PIN question, like a phone's: six dots, the
+   digits 0-9 and a delete key. No system keyboard opens, so nothing past six
+   digits can be typed and no letter ever can; a hardware keyboard's digits work
+   too, Latin, Persian or Arabic. `onComplete(pin)` answers each six-digit entry:
+   'ok' closes the pad, 'retry' (with a message) shakes it and clears it,
+   'next' (with a new title) clears it for the next step. */
+let pinPadOpen = null;
+function closePinPad() {
+if (!pinPadOpen) return;
+const { node, onKey } = pinPadOpen;
+document.removeEventListener('keydown', onKey, true);
+node.remove();
+pinPadOpen = null;
+}
+function openPinPad({ title, subtitle = '', hint = '', onComplete, onCancel }) {
+closePinPad();
+const fa = state.language === 'fa';
+const digits = fa ? '۰۱۲۳۴۵۶۷۸۹' : '0123456789';
+const node = document.createElement('div');
+node.className = 'pin-pad';
+node.setAttribute('role', 'dialog');
+node.setAttribute('aria-modal', 'true');
+node.dir = fa ? 'rtl' : 'ltr';
+/* Built from elements, not markup: nothing here is HTML to parse. */
+const make = (tag, className = '', text = '') => {
+const element = document.createElement(tag);
+if (className) element.className = className;
+if (text) element.textContent = text;
+return element;
+};
+const icon = (name) => { const i = make('i', `fas ${name}`); i.setAttribute('aria-hidden', 'true'); return i; };
+const close = make('button', 'pin-pad-close');
+close.type = 'button';
+close.dataset.pinClose = '1';
+close.setAttribute('aria-label', fa ? 'بستن' : 'Close');
+close.append(icon('fa-xmark'));
+const logo = make('img', 'pin-pad-icon');
+logo.src = 'assets/pwa-icons/icon-192.png';
+logo.alt = '';
+const dotsRow = make('div', 'pin-pad-dots');
+dotsRow.setAttribute('aria-hidden', 'true');
+for (let i = 0; i < 6; i += 1) dotsRow.append(make('span'));
+const keypad = make('div', 'pin-pad-keys');
+const key = (value, label, className = '') => {
+const button = make('button', className, label);
+button.type = 'button';
+if (value) button.dataset.pinKey = value;
+return button;
+};
+[1, 2, 3, 4, 5, 6, 7, 8, 9].forEach((n) => keypad.append(key(String(n), digits[n])));
+const blank = key('', '', 'is-plain');
+blank.disabled = true;
+blank.setAttribute('aria-hidden', 'true');
+const back = key('back', '', 'is-plain');
+back.setAttribute('aria-label', fa ? 'پاک کردن' : 'Delete');
+back.append(icon('fa-delete-left'));
+keypad.append(blank, key('0', digits[0]), back);
+const sub = make('p', 'pin-pad-sub');
+sub.setAttribute('aria-live', 'polite');
+node.append(close, logo, make('h2', 'pin-pad-title'), sub, dotsRow, keypad, make('p', 'pin-pad-hint'));
+const titleEl = node.querySelector('.pin-pad-title');
+const subEl = node.querySelector('.pin-pad-sub');
+const hintEl = node.querySelector('.pin-pad-hint');
+const dots = [...node.querySelectorAll('.pin-pad-dots span')];
+let entered = '';
+let busy = false;
+const paint = () => dots.forEach((dot, index) => dot.classList.toggle('is-on', index < entered.length));
+const say = (text, error = false) => { subEl.textContent = text || ''; subEl.classList.toggle('is-error', Boolean(error)); };
+titleEl.textContent = title;
+say(subtitle);
+hintEl.textContent = hint;
+const submit = async () => {
+busy = true;
+node.classList.add('is-busy');
+let answer = null;
+try { answer = await onComplete(entered); } catch (error) { answer = { result: 'retry', message: String(error?.message || error) }; }
+node.classList.remove('is-busy');
+busy = false;
+if (!pinPadOpen || pinPadOpen.node !== node) return;
+if (!answer || answer.result === 'ok') { closePinPad(); return; }
+entered = '';
+paint();
+if (answer.result === 'next') {
+titleEl.textContent = answer.title || title;
+say(answer.message || '');
+return;
+}
+say(answer.message || '', true);
+node.classList.remove('is-wrong');
+void node.offsetWidth;
+node.classList.add('is-wrong');
+if (navigator.vibrate) { try { navigator.vibrate(120); } catch (_error) { /* no vibration */ } }
+if (answer.result === 'close') setTimeout(closePinPad, 1400);
+};
+const press = (key) => {
+if (busy) return;
+if (key === 'back') { entered = entered.slice(0, -1); paint(); return; }
+if (!/^\d$/.test(key) || entered.length >= 6) return;
+entered += key;
+node.classList.remove('is-wrong');
+paint();
+if (entered.length === 6) setTimeout(submit, 90);
+};
+node.addEventListener('click', (event) => {
+if (event.target.closest('[data-pin-close]')) { closePinPad(); onCancel?.(); return; }
+const button = event.target.closest('[data-pin-key]');
+if (button) press(button.dataset.pinKey);
+});
+const onKey = (event) => {
+if (!pinPadOpen) return;
+if (event.key === 'Backspace') { event.preventDefault(); press('back'); return; }
+if (event.key === 'Enter') { event.preventDefault(); return; }
+const digit = normalizePinInput(event.key);
+if (digit.length === 1) { event.preventDefault(); event.stopPropagation(); press(digit); }
+};
+document.addEventListener('keydown', onKey, true);
+document.body.appendChild(node);
+pinPadOpen = { node, onKey };
+node.querySelector('[data-pin-key="1"]')?.focus({ preventScroll: true });
+return node;
+}
+
+/* The two-step question for a new PIN: choose, then repeat. */
+function askNewPin({ title, onChosen }) {
+const fa = state.language === 'fa';
+let first = '';
+openPinPad({
+title,
+subtitle: fa ? 'یک پین ۶ رقمی وارد کنید' : 'Enter a 6-digit PIN',
+onComplete: async (pin) => {
+if (!first) {
+if (pinIsTooEasy(pin)) {
+return { result: 'retry', message: fa ? 'این پین خیلی ساده است (تکراری یا پشت‌سرهم)' : 'Too easy to guess (repeated or in sequence)' };
+}
+first = pin;
+return { result: 'next', title: fa ? 'تکرار پین' : 'Repeat the PIN', message: fa ? 'همان پین را دوباره وارد کنید' : 'Enter the same PIN again' };
+}
+if (pin !== first) {
+first = '';
+return { result: 'retry', message: fa ? 'دو پین یکی نبودند؛ از نو وارد کنید' : 'The two PINs did not match; start again' };
+}
+await onChosen(pin);
+return { result: 'ok' };
+},
+});
+}
+
 async function enablePinUnlock() {
-const dialogs = window.PoorijaDialogs;
+const fa = state.language === 'fa';
 if (state.isLocked || !state.masterPassword) {
-showNotification(state.language === 'fa' ? 'اول برنامه را با رمز اصلی باز کنید.' : 'Unlock the app with the master password first.', 'warning');
+showNotification(fa ? 'اول برنامه را با رمز باز کنید.' : 'Unlock the app with the password first.', 'warning');
 return false;
 }
-const agreed = await dialogs.confirm(pinUnlockWarningText(), {
-title: state.language === 'fa' ? 'باز کردن با پین ۶ رقمی' : 'Unlock with a 6-digit PIN',
-okLabel: state.language === 'fa' ? 'خطر را می‌پذیرم' : 'I accept the risk',
+const agreed = await window.PoorijaDialogs.confirm(pinUnlockWarningText(), {
+title: fa ? 'باز کردن با پین ۶ رقمی' : 'Unlock with a 6-digit PIN',
+okLabel: fa ? 'خطر را می‌پذیرم' : 'I accept the risk',
 danger: true,
 });
 if (!agreed) return false;
-const answer = await dialogs.prompt(
-state.language === 'fa' ? 'یک پین ۶ رقمی انتخاب کنید و دوباره تکرارش کنید.' : 'Choose a 6-digit PIN and enter it again.',
-{
-title: state.language === 'fa' ? 'پین جدید' : 'New PIN',
-password: true,
-confirmPassword: true,
-inputMode: 'numeric',
-placeholder: '••••••',
-}
-);
-if (answer === null || answer === undefined) return false;
-const pin = normalizePinInput(answer);
-if (pin.length !== 6) {
-showNotification(state.language === 'fa' ? 'پین باید دقیقاً ۶ رقم باشد.' : 'The PIN must be exactly 6 digits.', 'error');
-return false;
-}
-if (pinIsTooEasy(pin)) {
-showNotification(state.language === 'fa' ? 'این پین خیلی ساده است (تکراری یا پشت‌سرهم). پین دیگری انتخاب کنید.' : 'That PIN is too easy to guess (repeated or in sequence). Choose another.', 'error');
-return false;
-}
-try {
-setPinUnlockRecord(await sealPinUnlockRecord(pin, state.masterPassword));
-} catch (error) {
-console.error('[pin-unlock] could not be set up:', error);
-showNotification(state.language === 'fa' ? 'پین تنظیم نشد.' : 'The PIN could not be set up.', 'error');
-return false;
-}
+askNewPin({
+title: fa ? 'پین جدید' : 'New PIN',
+onChosen: async (pin) => {
+await writePinSlot('mine', pin, state.masterPassword);
 refreshPinUnlockUi();
-showNotification(state.language === 'fa' ? 'باز کردن با پین روشن شد.' : 'PIN unlock is on.', 'success');
+showNotification(fa ? 'باز کردن با پین روشن شد.' : 'PIN unlock is on.', 'success');
+window.dispatchEvent(new CustomEvent('poorija:pin-changed'));
+},
+});
 return true;
 }
 async function disablePinUnlock({ silent = false } = {}) {
-removePinUnlockRecord();
+clearPinSlot('mine');
 refreshPinUnlockUi();
+window.dispatchEvent(new CustomEvent('poorija:pin-changed'));
 if (!silent) showNotification(state.language === 'fa' ? 'باز کردن با پین خاموش شد.' : 'PIN unlock is off.', 'success');
 }
 async function togglePinUnlock() {
 if (pinUnlockEnabled()) {
 const sure = await window.PoorijaDialogs.confirm(
-state.language === 'fa' ? 'پین این دستگاه حذف شود؟ از این پس فقط رمز اصلی برنامه را باز می‌کند.' : 'Remove this device\'s PIN? From now on only the master password opens the app.',
+state.language === 'fa' ? 'پین این دستگاه حذف شود؟ از این پس فقط رمز برنامه را باز می‌کند.' : 'Remove this device\'s PIN? From now on only the password opens the app.',
 { okLabel: state.language === 'fa' ? 'حذف پین' : 'Remove PIN', danger: true }
 );
 if (sure) await disablePinUnlock();
@@ -6526,104 +6893,165 @@ return;
 }
 await enablePinUnlock();
 }
-/* A new master password makes the sealed copy wrong; it is not re-sealed (that
-   would need the PIN, which this device does not keep), it is removed. */
+
+/* The decoy profile's own PIN, set from the real profile: typed on the lock
+   screen it opens the decoy, as the decoy password does. Needs the decoy
+   password, which this profile does not keep. */
+async function toggleDecoyPin() {
+const fa = state.language === 'fa';
+if (!profileIsPrimaryHere()) return;
+if (decoyPinEnabled()) {
+const sure = await window.PoorijaDialogs.confirm(fa ? 'پین پروفایل طعمه حذف شود؟' : 'Remove the decoy profile\'s PIN?', { okLabel: fa ? 'حذف' : 'Remove', danger: true });
+if (sure) {
+clearPinSlot('decoy');
+refreshPinUnlockUi();
+window.dispatchEvent(new CustomEvent('poorija:pin-changed'));
+showNotification(fa ? 'پین طعمه حذف شد.' : 'Decoy PIN removed.', 'success');
+}
+return;
+}
+const password = await window.PoorijaDialogs.prompt(
+fa ? 'رمز پروفایل طعمه را وارد کنید. پین طعمه همان پروفایل را باز می‌کند.' : 'Enter the decoy profile\'s password. The decoy PIN opens that profile.',
+{ title: fa ? 'پین پروفایل طعمه' : 'Decoy profile PIN', password: true }
+);
+if (!password) return;
+let opened = null;
+try { opened = await window.PoorijaVault.openVault(password); } catch (_error) { opened = null; }
+if (!opened || opened.pid === state.activeProfile?.pid) {
+showNotification(fa ? 'این رمز پروفایل طعمه را باز نمی‌کند. اول رمز طعمه را تنظیم کنید.' : 'That password does not open the decoy profile. Set the decoy password first.', 'error');
+return;
+}
+const agreed = await window.PoorijaDialogs.confirm(pinUnlockWarningText(), {
+title: fa ? 'پین پروفایل طعمه' : 'Decoy profile PIN',
+okLabel: fa ? 'خطر را می‌پذیرم' : 'I accept the risk',
+danger: true,
+});
+if (!agreed) return;
+askNewPin({
+title: fa ? 'پین طعمه' : 'Decoy PIN',
+onChosen: async (pin) => {
+const record = getPinUnlockRecord();
+const mine = pinLocalSlots().mine;
+if (record && Number.isInteger(mine)) {
+const clash = await openPinRecord({ ...record, slots: [record.slots[mine]] }, pin).catch(() => null);
+if (clash) throw new Error(fa ? 'پین طعمه نباید با پین اصلی یکی باشد' : 'The decoy PIN must differ from your own PIN');
+}
+await writePinSlot('decoy', pin, password);
+refreshPinUnlockUi();
+window.dispatchEvent(new CustomEvent('poorija:pin-changed'));
+showNotification(fa ? 'پین طعمه تنظیم شد.' : 'Decoy PIN set.', 'success');
+},
+});
+}
+/* A new master password makes this profile's sealed copy wrong; it is not
+   re-sealed (that would need the PIN, which is not kept), it is removed. */
 function clearPinUnlockForNewPassword({ silent = false } = {}) {
 if (!pinUnlockEnabled()) return;
-removePinUnlockRecord();
+clearPinSlot('mine');
 refreshPinUnlockUi();
-if (!silent) showNotification(state.language === 'fa' ? 'رمز اصلی عوض شد؛ پین خاموش شد. در صورت نیاز دوباره روشنش کنید.' : 'The master password changed, so the PIN was turned off. Turn it on again if you want it.', 'info');
+if (!silent) showNotification(state.language === 'fa' ? 'رمز عوض شد؛ پین خاموش شد. در صورت نیاز دوباره روشنش کنید.' : 'The password changed, so the PIN was turned off. Turn it on again if you want it.', 'info');
+}
+/* The decoy password changed or was cleared: its PIN opens nothing now. */
+function clearDecoyPinForNewPassword() {
+if (decoyPinEnabled()) clearPinSlot('decoy');
+refreshPinUnlockUi();
 }
 
 function refreshPinUnlockUi() {
-const section = document.getElementById('pinUnlockSection');
-if (section) section.classList.toggle('hidden', !pinUnlockEnabled());
+const button = document.getElementById('pinUnlockBtn');
+if (button) button.classList.toggle('hidden', !pinRecordExists());
 const status = document.getElementById('pinUnlockStatusText');
 if (status) status.textContent = pinUnlockEnabled() ? getTranslatedText('enabled') : getTranslatedText('disabled');
 }
-function showPinUnlockError(message) {
-const node = document.getElementById('pinUnlockError');
-if (!node) return;
-node.textContent = message || '';
-node.classList.toggle('hidden', !message);
-}
 
 let pinUnlockBusy = false;
-async function unlockWithPin() {
-if (pinUnlockBusy) return;
-const record = getPinUnlockRecord();
-const input = document.getElementById('pinUnlockInput');
-if (!record) { refreshPinUnlockUi(); return; }
+function openPinUnlockPad() {
+const fa = state.language === 'fa';
+if (!getPinUnlockRecord()) { refreshPinUnlockUi(); return; }
 const lockUntil = parseInt(localStorage.getItem('poorija_lock_until') || '0', 10);
 if (Date.now() < lockUntil) { showLockTimer(lockUntil); return; }
-const pin = normalizePinInput(input?.value);
-if (pin.length !== 6) {
-showPinUnlockError(state.language === 'fa' ? 'پین ۶ رقمی را وارد کنید.' : 'Enter the 6-digit PIN.');
-return;
+openPinPad({
+title: fa ? 'پین را وارد کنید' : 'Enter your PIN',
+hint: state.twoFA?.enabled ? (fa ? 'کد تأیید دو مرحله‌ای را هم در صفحهٔ ورود وارد کنید.' : 'Enter the two-step code on the sign-in screen too.') : '',
+onComplete: (pin) => unlockWithPin(pin),
+});
 }
+async function unlockWithPin(pinInput) {
+const fa = state.language === 'fa';
+if (pinUnlockBusy) return { result: 'retry', message: '' };
+const record = getPinUnlockRecord();
+if (!record) { refreshPinUnlockUi(); return { result: 'close', message: fa ? 'پینی تنظیم نشده است' : 'No PIN is set' }; }
+const lockUntil = parseInt(localStorage.getItem('poorija_lock_until') || '0', 10);
+if (Date.now() < lockUntil) { closePinPad(); showLockTimer(lockUntil); return { result: 'ok' }; }
+const pin = normalizePinInput(pinInput);
+if (pin.length !== 6) return { result: 'retry', message: fa ? 'پین ۶ رقمی را وارد کنید' : 'Enter the 6-digit PIN' };
 /* The PIN stands in for the password only: the second step is still asked. */
-if (!verifySecondFactor()) return;
+if (!verifySecondFactor()) return { result: 'close', message: fa ? 'کد تأیید دو مرحله‌ای را در صفحهٔ ورود وارد کنید' : 'Enter the two-step code on the sign-in screen' };
 pinUnlockBusy = true;
-showPinUnlockError('');
-let master = '';
 try {
-master = await openPinUnlockRecord(record, pin);
-} catch (_wrong) {
-master = '';
-}
-try {
-if (!master) {
+const found = await openPinRecord(record, pin);
+if (!found) {
 const tries = (Number(record.tries) || 0) + 1;
 noteFailedSignIn();
-if (input) input.value = '';
 if (tries >= PIN_UNLOCK_MAX_TRIES) {
 removePinUnlockRecord();
 refreshPinUnlockUi();
-showNotification(state.language === 'fa'
-? `پین ${PIN_UNLOCK_MAX_TRIES} بار اشتباه وارد شد و حذف شد. با رمز اصلی وارد شوید.`
-: `The PIN was wrong ${PIN_UNLOCK_MAX_TRIES} times and has been removed. Sign in with the master password.`, 'error');
-return;
+return { result: 'close', message: fa ? `پین ${PIN_UNLOCK_MAX_TRIES} بار اشتباه بود و حذف شد. با رمز وارد شوید.` : `Wrong ${PIN_UNLOCK_MAX_TRIES} times: the PIN was removed. Sign in with your password.` };
 }
-setPinUnlockRecord({ ...record, tries });
-showPinUnlockError(state.language === 'fa'
-? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.`
-: `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.`);
-return;
+const stored = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
+try { const raw = JSON.parse(stored || '{}'); raw.tries = tries; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* counted next time */ }
+return { result: 'retry', message: fa ? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.` : `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.` };
 }
-if (!await adoptFromPassword(master)) {
-/* Sealed under a password the vault no longer takes. */
+/* 2.21.9's single unpadded slot becomes a padded one now that the PIN is known. */
+const legacy = record.slots[found.index]?.legacy;
+pendingPinSlot = { index: found.index, pin: legacy ? pin : '', toast: true };
+const opened = await adoptFromPassword(found.password);
+if (!opened) {
 removePinUnlockRecord();
+pendingPinSlot = null;
 refreshPinUnlockUi();
-showNotification(state.language === 'fa' ? 'این پین دیگر معتبر نیست؛ با رمز اصلی وارد شوید.' : 'This PIN is no longer valid; sign in with the master password.', 'error');
-return;
+return { result: 'close', message: fa ? 'این پین دیگر معتبر نیست؛ با رمز وارد شوید.' : 'This PIN is no longer valid; sign in with your password.' };
 }
-if (record.tries) setPinUnlockRecord({ ...record, tries: 0 });
+/* adoptFromPassword reloads the page to open another profile; then the rest
+   runs after the reload (afterPinUnlock, from the hand-off). */
+if (handingOff) return { result: 'ok' };
 localStorage.setItem('poorija_failed_logins', '0');
-if (input) input.value = '';
+afterPinUnlock(pendingPinSlot, found.password);
+pendingPinSlot = null;
 unlockUI();
+return { result: 'ok' };
 } catch (error) {
 console.error('[pin-unlock]', error);
-if (state.isLocked && state.activeProfile) abandonOpenedProfile();
-showPinUnlockError(state.language === 'fa' ? 'باز کردن با پین انجام نشد. با رمز اصلی وارد شوید.' : 'PIN unlock did not go through. Sign in with your password.');
+if (state.isLocked && state.activeProfile && !handingOff) abandonOpenedProfile();
+return { result: 'close', message: fa ? 'باز کردن با پین انجام نشد. با رمز وارد شوید.' : 'PIN unlock did not go through. Sign in with your password.' };
 } finally {
-master = '';
 pinUnlockBusy = false;
 }
 }
+/* What follows a PIN unlock, in the profile it opened: the slot is noted as
+   this profile's, a legacy slot is resealed, the counter cleared, and the same
+   kind of notice a fingerprint unlock gives. */
+let pendingPinSlot = null;
+function afterPinUnlock(slot, password = state.masterPassword) {
+if (!slot) return;
+const local = pinLocalSlots();
+if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) setPinLocalSlots({ ...local, mine: slot.index });
+else if (!Number.isInteger(local.mine) && local.decoy !== slot.index) setPinLocalSlots({ ...local, mine: slot.index });
+const record = getPinUnlockRecord();
+if (record?.tries) { try { const raw = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || '{}'); raw.tries = 0; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* next time */ } }
+if (slot.pin && password) writePinSlot('mine', slot.pin, password).catch(() => {});
+if (slot.toast) showNotification(state.language === 'fa' ? 'برنامه با پین باز شد' : 'Unlocked with PIN', 'success');
+}
 window.togglePinUnlock = togglePinUnlock;
+window.toggleDecoyPin = toggleDecoyPin;
 window.unlockWithPin = unlockWithPin;
+window.openPinUnlockPad = openPinUnlockPad;
 window.pinUnlockEnabled = pinUnlockEnabled;
+window.decoyPinEnabled = decoyPinEnabled;
+window.pinRecordExists = pinRecordExists;
 document.addEventListener('DOMContentLoaded', () => {
-const input = document.getElementById('pinUnlockInput');
-document.getElementById('pinUnlockBtn')?.addEventListener('click', () => { unlockWithPin().catch(console.error); });
+document.getElementById('pinUnlockBtn')?.addEventListener('click', () => openPinUnlockPad());
 document.getElementById('pinUnlockToggleBtn')?.addEventListener('click', () => { togglePinUnlock().catch(console.error); });
-input?.addEventListener('input', () => {
-const digits = normalizePinInput(input.value).slice(0, 6);
-if (input.value !== digits) input.value = digits;
-showPinUnlockError('');
-if (digits.length === 6) unlockWithPin().catch(console.error);
-});
-input?.addEventListener('keydown', (event) => { if (event.key === 'Enter') unlockWithPin().catch(console.error); });
 refreshPinUnlockUi();
 });
 
@@ -6691,6 +7119,8 @@ document.getElementById('login2FASection').classList.remove('hidden');
 }
 }
 updateLanguage();
+/* A profile switch made on the lock screen reloads into here: finish it. */
+void consumeProfileHandOff();
 }
 syncLockScreenLayout();
 refreshPasskeyUi();
@@ -7022,6 +7452,8 @@ return;
 }
 try {
 await window.PoorijaVault.setAlternatePassword(state.activeProfile, pass);
+/* The decoy PIN sealed the old decoy password. */
+clearDecoyPinForNewPassword();
 if (inputEl) inputEl.value = '';
 if (confirmEl) confirmEl.value = '';
 showNotification(fa
@@ -7194,6 +7626,7 @@ if (!verifySecondFactor()) return;
 // Both halves answered: clear failures
 localStorage.removeItem('poorija_failed_logins');
 localStorage.removeItem('poorija_lock_until');
+if (await handOffIfOtherProfile(openedProfile, pass)) return;
 /* Adopt before anything reads poorija_*: until this runs, the storage
    redirection has no profile to point at and reads would hit the flat names. */
 adoptProfile(openedProfile, pass);
@@ -7210,6 +7643,8 @@ clearPasskeyUnlockError();
 void healPasskeyRecordAfterUnlock();
 }
 function unlockUI() {
+/* A profile switch is reloading the page: nothing opens in between. */
+if (handingOff) return;
 /* The structural half of the quick-unlock fix.
    Without a profile the storage redirection has nothing to point at: reads
    return null and writes throw. Showing the app in that state means every
@@ -7426,6 +7861,7 @@ async function verifyMasterPassword(password) {
 async function adoptFromPassword(password) {
   const profile = await openVaultForUnlock(password);
   if (!profile) return false;
+  if (await handOffIfOtherProfile(profile, password)) return true;
   adoptProfile(profile, password);
   try {
     await migrateLegacyStorageIntoProfile(profile, password);
@@ -7436,10 +7872,99 @@ async function adoptFromPassword(password) {
   return true;
 }
 
+/* ---- switching profile on the lock screen -------------------------------------
+ *
+ * A lock is a screen: the page keeps the open profile's messages, identity,
+ * sessions and caches in memory so it can go on receiving. Opening ANOTHER
+ * profile in the same page (the decoy password typed at the lock screen of an
+ * app that had the real profile open) used to adopt the new profile over that
+ * memory: the chat merged the real conversations into the decoy's, saved them
+ * under the decoy's key, announced the real identity to the relay and showed the
+ * real name. Nothing short of an empty page is safe, so a different profile is
+ * opened by reloading: the password is held for a moment under a key that cannot
+ * be read out of this browser (a non-extractable AES key kept in IndexedDB with
+ * its ciphertext), the page reloads, the lock screen takes it back, deletes it at
+ * once, and opens the profile into an empty page. A record older than thirty
+ * seconds is deleted unread. */
+let pageProfilePid = '';
+const HANDOFF_DB = 'poorija-handoff';
+const HANDOFF_MAX_AGE_MS = 30000;
+let handingOff = false;
+function handOffDb() {
+return new Promise((resolve, reject) => {
+const request = indexedDB.open(HANDOFF_DB, 1);
+request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('h')) request.result.createObjectStore('h'); };
+request.onsuccess = () => resolve(request.result);
+request.onerror = () => reject(request.error);
+});
+}
+async function handOffTx(mode, run) {
+const db = await handOffDb();
+try {
+return await new Promise((resolve, reject) => {
+const tx = db.transaction('h', mode);
+const out = run(tx.objectStore('h'));
+tx.oncomplete = () => resolve(out?.result);
+tx.onabort = () => reject(tx.error);
+tx.onerror = () => reject(tx.error);
+});
+} finally { db.close(); }
+}
+async function handOffIfOtherProfile(profile, password) {
+if (!pageProfilePid || !profile?.pid || profile.pid === pageProfilePid) return false;
+try {
+const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(String(password)));
+await handOffTx('readwrite', (store) => store.put({ key, iv, cipher, at: Date.now(), pinSlot: typeof pendingPinSlot === 'object' ? pendingPinSlot : null }, 'next'));
+} catch (error) {
+console.warn('[Vault] the profile switch could not be prepared:', error?.message || error);
+showNotification(state.language === 'fa' ? 'برنامه را ببندید و دوباره باز کنید.' : 'Close the app and open it again.', 'error');
+return true;
+}
+/* Nothing of the open profile may be drawn or written from here on. */
+handingOff = true;
+try { window.dispatchEvent(new CustomEvent('poorija:profile-leaving')); } catch (_error) { /* nobody listening */ }
+state.masterPassword = null;
+state.activeProfile = null;
+window.location.reload();
+return true;
+}
+async function consumeProfileHandOff() {
+let record = null;
+try {
+record = await handOffTx('readwrite', (store) => {
+const read = store.get('next');
+read.onsuccess = () => store.delete('next');
+return read;
+});
+} catch (_error) {
+return false;
+}
+if (!record?.key || !record.cipher) return false;
+if (Date.now() - Number(record.at || 0) > HANDOFF_MAX_AGE_MS) return false;
+let password = '';
+try {
+password = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: record.iv }, record.key, record.cipher));
+} catch (_error) {
+return false;
+}
+const profile = await openVaultForUnlock(password);
+if (!profile) return false;
+adoptProfile(profile, password);
+password = '';
+try { await migrateLegacyStorageIntoProfile(profile, state.masterPassword); } catch (_error) { /* as unlockApp */ }
+localStorage.removeItem('poorija_failed_logins');
+unlockUI();
+if (record.pinSlot) afterPinUnlock(record.pinSlot);
+return true;
+}
+
 /* One place where a freshly opened profile becomes the app's current world.
    Setting state.activeProfile is what switches the storage redirection over,
    so nothing that reads or writes poorija_* may run before this. */
 function adoptProfile(profile, password) {
+  if (!pageProfilePid) pageProfilePid = profile?.pid || '';
   state.activeProfile = profile;
   state.masterPassword = password;
   state.storageKeyCache = { password: '', salt: '', keys: null };
@@ -9203,6 +9728,40 @@ return `toast-${kind}-${(hash >>> 0).toString(36)}`;
 /* `key`, when there is one, names the toast instead of its words: the same
    key redrawn with other words is the same toast, updated in place — which is
    how a conversation's burst of messages stays one toast that counts. */
+/* A tap on a toast must not freeze the toasts.
+ *
+ * sileo pauses every toast's timer while the pointer is over one (mouseenter)
+ * and resumes on mouseleave. A finger tap produces the mouseenter but no
+ * mouseleave until something else is tapped, so after one tap every toast,
+ * the new ones too, stayed on screen over the top bar and swallowed the taps
+ * meant for the buttons under it: the app looked frozen until another menu was
+ * opened. A touch on a toast now dismisses that toast (as a tap does in other
+ * apps), and any touch, on a toast or not, tells sileo the pointer has left. */
+const toastIdsByText = new Map();
+function releaseToastHover(node) {
+try { node.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, cancelable: true, relatedTarget: document.body })); } catch (_error) { /* nothing to release */ }
+}
+function watchToastTaps(stack) {
+if (!stack || stack.dataset.tapWatch === '1') return;
+stack.dataset.tapWatch = '1';
+const finish = (event) => {
+if (event.pointerType === 'mouse') return;
+const toast = event.target?.closest?.('[data-sileo-toast]');
+if (!toast) return;
+releaseToastHover(toast);
+const text = toast.querySelector('[data-sileo-description]')?.textContent || '';
+const id = toastIdsByText.get(text);
+const library = window.PoorijaSileo?.sileo;
+try { if (id && library?.dismiss) library.dismiss(id); } catch (_error) { /* already gone */ }
+};
+stack.addEventListener('pointerup', finish, true);
+stack.addEventListener('pointercancel', finish, true);
+}
+document.addEventListener('pointerdown', (event) => {
+if (event.pointerType === 'mouse') return;
+if (event.target?.closest?.('#toastStack')) return;
+document.querySelectorAll('#toastStack [data-sileo-toast]').forEach(releaseToastHover);
+}, true);
 function drawToast(message, type, key = '') {
 const kind = TOAST_TYPES.includes(type) ? type : 'info';
 toastLog.push({ type: kind, message, at: Date.now() });
@@ -9210,12 +9769,16 @@ if (toastLog.length > TOAST_LOG_LIMIT) toastLog.shift();
 const sileo = sileoToasts();
 if (sileo) {
 try {
+const shownId = toastId(kind, key ? `key:${key}` : message);
+toastIdsByText.set(String(message), shownId);
+if (toastIdsByText.size > 60) toastIdsByText.delete(toastIdsByText.keys().next().value);
+watchToastTaps(document.getElementById('toastStack'));
 sileo[kind]({
 /* sileo gives every toast one shared id unless told otherwise, so a
    second notice replaced the first before it could be read. One id per
    distinct notice keeps them stacked as before, and the same notice
    raised again refreshes its own toast instead of adding a copy. */
-id: toastId(kind, key ? `key:${key}` : message),
+id: shownId,
 /* Named on every toast: the Toaster hands its position to sileo only
    once React has run its effects, so the first toast after mounting
    landed in sileo's default corner, top right. */
@@ -10396,6 +10959,14 @@ function scheduleDesktopVaultSnapshot(reason = 'change') {
 
 async function writeDesktopVaultSnapshot(reason = 'manual') {
     if (appDataWipeInProgress) return { ok: false, reason: 'wiping' };
+    /* Written from the installation's own profile only: the snapshot holds every
+       profile's storage, and written from the alternate it was sealed under the
+       alternate's password and replaced the primary's copy. */
+    try {
+        if (state.activeProfile && window.PoorijaVault?.isPrimaryProfile && !window.PoorijaVault.isPrimaryProfile(state.activeProfile)) {
+            return { ok: true, reason: 'not-primary' };
+        }
+    } catch (_error) { /* write as before */ }
     const api = desktopShellApi();
     if (!api) return { ok: false, reason: 'not-desktop' };
     if (state.settings.desktopVaultSync === false) return { ok: false, reason: 'disabled' };

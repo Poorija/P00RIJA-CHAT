@@ -58,7 +58,7 @@ function fileAvatarHtml(who, size = '') {
 /* "To Sara", "From Sara", or, in a group, "From Ali · Friends". */
 function fileWhoText(file, owners) {
   if (!file.conversationId) return '';
-  const owner = owners.get(file.id);
+  const owner = owners.get(file.id) || (file.usedBy ? owners.get(file.usedBy) : null);
   const where = fileConversation(file.conversationId);
   if (!owner) return where.name;
   if (owner.entry.direction === 'out') return t(`ارسال‌شده به ${where.name}`, `Sent to ${where.name}`);

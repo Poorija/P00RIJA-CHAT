@@ -51,6 +51,20 @@ if [ ! -d src-tauri/gen/android ]; then
     npx tauri android init || exit 1
 fi
 
+# FCM (notifications while the app is closed): the publisher's Firebase file,
+# kept outside the repository like the keystore, copied in for this build and
+# removed when it ends. Without it the app is built as before, with FCM off.
+GOOGLE_SERVICES="${P00RIJA_GOOGLE_SERVICES_JSON:-$HOME/.p00rija-android-signing/google-services.json}"
+GS_TARGET="src-tauri/gen/android/app/google-services.json"
+if [ -f "$GOOGLE_SERVICES" ]; then
+    cp "$GOOGLE_SERVICES" "$GS_TARGET"
+    trap 'rm -f "$GS_TARGET"; restore_tree' EXIT
+    log "FCM: using the Firebase file at $GOOGLE_SERVICES"
+else
+    rm -f "$GS_TARGET"
+    warn "No Firebase file at $GOOGLE_SERVICES: FCM stays off in this build (UnifiedPush still works)."
+fi
+
 KEYSTORE_PROPS="${P00RIJA_ANDROID_KEYSTORE_PROPERTIES:-$HOME/.p00rija-android-signing/keystore.properties}"
 if [ "$MODE" != "debug" ] && [ ! -f "$KEYSTORE_PROPS" ]; then
     warn "No signing keystore at $KEYSTORE_PROPS — the APK will come out unsigned"

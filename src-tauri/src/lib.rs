@@ -55,6 +55,9 @@ mod mobile_secure_store;
    compiles everywhere so the commands can be registered unconditionally and
    answer honestly rather than not existing. */
 mod mobile_unifiedpush;
+/* And with it, for a closed app on phones that stop UnifiedPush's receiver:
+   FCM on Android, APNs on iOS (the only route there). Compiles everywhere. */
+mod mobile_apns;
 
 /* FLAG_SECURE on Android, through the Activity MainActivity hands over; on
    iOS it answers "not enforced". The desktop's own content protection is
@@ -1264,6 +1267,19 @@ fn platform_label() -> &'static str {
 
 /* ---- UnifiedPush ------------------------------------------------------- */
 
+/// The FCM (Android) or APNs (iOS) token to hand the relay, and its platform.
+#[tauri::command]
+async fn native_push_status() -> mobile_apns::NativePushStatus {
+    /* FCM's token request blocks for a moment: off the async worker. */
+    tauri::async_runtime::spawn_blocking(mobile_apns::status).await.unwrap_or_else(|_| mobile_apns::status_empty())
+}
+
+/// iOS: asks APNs for a token; it arrives a moment later (native_push_status).
+#[tauri::command]
+fn native_push_register(app: tauri::AppHandle) {
+    mobile_apns::register(&app);
+}
+
 #[tauri::command]
 fn unifiedpush_status() -> mobile_unifiedpush::UnifiedPushStatus {
     mobile_unifiedpush::status()
@@ -2299,6 +2315,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
             unifiedpush_status,
+            native_push_status,
+            native_push_register,
             unifiedpush_register,
             unifiedpush_unregister,
             unifiedpush_poll_enable,
@@ -2341,6 +2359,7 @@ pub fn run() {
             desktop_show_download
         ])
         .setup(|app| {
+            mobile_apns::install(app.handle());
             #[allow(unused_variables)]
             let handle = app.handle().clone();
 

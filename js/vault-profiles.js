@@ -494,6 +494,22 @@
     return true;
   }
 
+  /* Whether this profile is the installation's own (the one that holds the
+     alternate's record), as opposed to the alternate itself. Read from the
+     profile's own encrypted meta, so only somebody with this profile open can
+     ask. Data written before profiles were told apart in shared databases
+     (sticker packs, the media vault) belongs to the primary one. A vault with a
+     single profile and no alternate is primary as well. */
+  function isPrimaryProfile(profile) {
+    if (!profile || !profile.__key) return false;
+    /* The alternate's meta is padding only (createVault); anything else —
+       the primary's record of the alternate, or no meta at all on an older
+       vault — is the primary. Erring this way keeps old data visible to its
+       owner rather than hiding it. */
+    const meta = readMeta(profile) || {};
+    return !(meta.pad && !meta.alt);
+  }
+
   /* ---- profile handle ---------------------------------------------------- */
 
   /* The handle carries the derived keys in memory only. `__key` and `__data`
@@ -956,6 +972,7 @@
     changePassword,
     setAlternatePassword,
     clearAlternate,
+    isPrimaryProfile,
     migrateLegacy,
 
     profileKey,

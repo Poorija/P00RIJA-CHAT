@@ -512,6 +512,30 @@ function isFingerprintKey(value) {
 
 function sanitizeSubscription(value) {
   if (!value || typeof value !== 'object') return null;
+  /* An installed app's FCM (Android) or APNs (iOS) token: a name the vendor's
+     service gave this app on this phone, nothing more (scripts/lib/native-push.js).
+     Stored with an endpoint built from it, so the rows are told apart and
+     de-duplicated exactly as the others are. */
+  const nativeType = String(value.type || '');
+  if (nativeType === 'fcm' || nativeType === 'apns') {
+    const token = sanitizeNativeToken(nativeType, value.token || String(value.endpoint || '').replace(/^(fcm|apns):(sandbox:|production:)?/, ''));
+    if (!token) return null;
+    const sandbox = nativeType === 'apns' && (value.sandbox === true || /^apns:sandbox:/.test(String(value.endpoint || '')));
+    const nativeTtl = PUSH_TTL_CHOICES.includes(Number(value.ttlDays)) ? Number(value.ttlDays) : null;
+    const nativeExpires = typeof value.expiresAt === 'string' && !Number.isNaN(Date.parse(value.expiresAt)) ? value.expiresAt : null;
+    return {
+      type: nativeType,
+      token,
+      ...(nativeType === 'apns' ? { sandbox } : {}),
+      endpoint: nativeType === 'apns' ? `apns:${sandbox ? 'sandbox' : 'production'}:${token}` : `fcm:${token}`,
+      expirationTime: null,
+      lang: normalizePushLang(value.lang),
+      ...(nativeTtl ? { ttlDays: nativeTtl } : {}),
+      ...(nativeExpires ? { expiresAt: nativeExpires } : {}),
+      ...(typeof value.deviceId === 'string' && value.deviceId ? { deviceId: value.deviceId.slice(0, 128) } : {}),
+      ...(typeof value.updatedAt === 'string' ? { updatedAt: value.updatedAt } : {}),
+    };
+  }
   const endpoint = String(value.endpoint || '').slice(0, 2048);
   if (!endpoint) return null;
 

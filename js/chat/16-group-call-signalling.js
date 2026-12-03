@@ -254,6 +254,14 @@ const LOTTIE_CANVAS_SCRIPT_URL = 'vendor/lottie/lottie_light_canvas.min.js';
    and a new object store would have made every restore fail with a version
    error. loadStickerPacks() lifts it out before anything counts packs. */
 const GIF_LIBRARY_ID = '__gif_library__';
+/* The primary profile keeps the id it always had; any other profile has its own
+   record, so the decoy never shows (or overwrites) the real profile's GIFs. */
+function gifLibraryId() {
+  return typeof profileIsPrimary === 'function' && !profileIsPrimary() ? `${GIF_LIBRARY_ID}${profileOwnerId()}` : GIF_LIBRARY_ID;
+}
+function isGifLibraryPack(pack) {
+  return Boolean(pack) && (pack.source === 'gif-library' || String(pack.id || '').startsWith(GIF_LIBRARY_ID));
+}
 
 /* A GIF travels as a sticker whose kind is 'gif'. A client that predates GIFs
    draws a sticker's picture with an <img>, which animates a GIF by itself, so
@@ -304,8 +312,14 @@ function stickerDbRequest(storeName, mode, run) {
   }));
 }
 
-const stickerDbGetAllPacks = () => stickerDbRequest(STICKER_PACK_STORE, 'readonly', (store) => store.getAll());
-const stickerDbPutPackRecord = (pack) => stickerDbRequest(STICKER_PACK_STORE, 'readwrite', (store) => store.put(pack));
+/* Every profile of this browser shares the database; each sees its own rows
+   (02-media-vault.js rowBelongsHere). */
+const stickerDbGetAllPacks = () => stickerDbRequest(STICKER_PACK_STORE, 'readonly', (store) => store.getAll())
+  .then((rows) => (rows || []).filter((row) => rowBelongsHere(row)));
+const stickerDbPutPackRecord = (pack) => {
+  if (pack && !pack.owner) pack.owner = profileOwnerId();
+  return stickerDbRequest(STICKER_PACK_STORE, 'readwrite', (store) => store.put(pack));
+};
 /* Writing a pack without handing Safari back its own pictures.
    On an iPhone a picture read from IndexedDB is a handle onto a file Safari
    keeps for that record. Putting the record again with those same handles in
@@ -373,7 +387,7 @@ const lostStickerWarned = new Set();
 function warnLostStickers(pack, count) {
   if (!pack?.id || lostStickerWarned.has(pack.id)) return;
   lostStickerWarned.add(pack.id);
-  const title = pack.title || (pack.id === GIF_LIBRARY_ID ? t('گیف‌ها', 'GIFs') : t('پک', 'pack'));
+  const title = pack.title || (isGifLibraryPack(pack) ? t('گیف‌ها', 'GIFs') : t('پک', 'pack'));
   notify(t(
     `${count} مورد از «${title}» روی این دستگاه دیگر خوانده نمی‌شود؛ آن را دوباره وارد کنید.`,
     `${count} item(s) of "${title}" can no longer be read on this device; import it again.`,
@@ -417,8 +431,19 @@ document.addEventListener('error', (event) => {
   loadStickerPacks().catch((error) => console.warn('[Stickers] reloading the packs failed', error));
 }, true);
 const stickerDbDeletePack = (id) => stickerDbRequest(STICKER_PACK_STORE, 'readwrite', (store) => store.delete(id));
-const stickerDbGetAllSounds = () => stickerDbRequest(STICKER_SOUND_STORE, 'readonly', (store) => store.getAll());
-const stickerDbPutSound = (sound) => stickerDbRequest(STICKER_SOUND_STORE, 'readwrite', (store) => store.put(sound));
+/* The packs, GIFs and sounds are this profile's own (rowBelongsHere), so they are
+   read again once a profile is open: the first read, during the chat's start, runs
+   before one is and sees none. */
+window.addEventListener('poorija:unlock', () => {
+  loadStickerPacks().catch((error) => console.warn('[Stickers] loading the packs failed', error));
+  if (typeof loadCustomSounds === 'function') loadCustomSounds().catch(() => {});
+});
+const stickerDbGetAllSounds = () => stickerDbRequest(STICKER_SOUND_STORE, 'readonly', (store) => store.getAll())
+  .then((rows) => (rows || []).filter((row) => rowBelongsHere(row)));
+const stickerDbPutSound = (sound) => {
+  if (sound && !sound.owner) sound.owner = profileOwnerId();
+  return stickerDbRequest(STICKER_SOUND_STORE, 'readwrite', (store) => store.put(sound));
+};
 const stickerDbDeleteSound = (id) => stickerDbRequest(STICKER_SOUND_STORE, 'readwrite', (store) => store.delete(id));
 
 /* One place decides what an incoming binary becomes, so the chunked path and
@@ -819,11 +844,11 @@ async function loadStickerPacks() {
     /* The GIF library shares the store but is not a pack: it never shows as
        a tab, never counts toward the pack limit, and the manager never lists
        it. Lifted out here, before anything else sees the list. */
-    chatState.gifLibrary = (packs || []).find((pack) => pack.id === GIF_LIBRARY_ID) || null;
+    chatState.gifLibrary = (packs || []).find((pack) => isGifLibraryPack(pack)) || null;
     /* An explicit order when one has been set, and arrival order for packs
        imported before there was such a thing -- so an install that predates
        the manager opens looking exactly as it did. */
-    chatState.stickerPacks = (packs || []).filter((pack) => pack.id !== GIF_LIBRARY_ID).sort(stickerPackOrder);
+    chatState.stickerPacks = (packs || []).filter((pack) => !isGifLibraryPack(pack)).sort(stickerPackOrder);
   } catch (error) {
     console.warn('[Stickers] load failed', error);
     chatState.stickerPacks = [];
@@ -2903,6 +2928,8 @@ Object.defineProperties(globalThis, {
   "LOTTIE_WORKER_SCRIPT_URL": { get() { return LOTTIE_WORKER_SCRIPT_URL; }, set() { throw new TypeError('Assignment to constant variable LOTTIE_WORKER_SCRIPT_URL.'); }, configurable: true },
   "LOTTIE_CANVAS_SCRIPT_URL": { get() { return LOTTIE_CANVAS_SCRIPT_URL; }, set() { throw new TypeError('Assignment to constant variable LOTTIE_CANVAS_SCRIPT_URL.'); }, configurable: true },
   "GIF_LIBRARY_ID": { get() { return GIF_LIBRARY_ID; }, set() { throw new TypeError('Assignment to constant variable GIF_LIBRARY_ID.'); }, configurable: true },
+  "gifLibraryId": { get() { return gifLibraryId; }, set(value) { gifLibraryId = value; }, configurable: true },
+  "isGifLibraryPack": { get() { return isGifLibraryPack; }, set(value) { isGifLibraryPack = value; }, configurable: true },
   "isGifEntry": { get() { return isGifEntry; }, set(value) { isGifEntry = value; }, configurable: true },
   "stickerDbPromise": { get() { return stickerDbPromise; }, set(value) { stickerDbPromise = value; }, configurable: true },
   "openStickerDb": { get() { return openStickerDb; }, set(value) { openStickerDb = value; }, configurable: true },

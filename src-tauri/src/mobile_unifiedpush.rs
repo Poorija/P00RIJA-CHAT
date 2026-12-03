@@ -193,6 +193,11 @@ mod platform {
         call_string("endpoint")
     }
 
+    /* The FCM token (PushService.kt), or "" without a Firebase configuration. */
+    pub fn fcm_token() -> Result<String, String> {
+        call_string("fcmToken")
+    }
+
     pub fn distributor() -> Result<String, String> {
         call_string("distributor")
     }
@@ -324,5 +329,19 @@ pub fn unregister() -> Result<(), NativeError> {
     #[cfg(not(target_os = "android"))]
     {
         Ok(())
+    }
+}
+
+/* The phone's FCM token for the relay (scripts/lib/native-push.js), or "" when
+   this build carries no Firebase configuration. */
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn fcm_token() -> String {
+    #[cfg(target_os = "android")]
+    {
+        return platform::fcm_token().unwrap_or_default();
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        String::new()
     }
 }

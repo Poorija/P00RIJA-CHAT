@@ -15,6 +15,8 @@ html.msgr .ci-avatar-face img { width: 100%; height: 100%; object-fit: cover; }
 html.msgr .ci-dot { position: absolute; bottom: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--bg); background: var(--label-3); }
 html.msgr .ci-dot.is-online { background: var(--green, #22c55e); }
 html.msgr .ci-dot.is-away { background: var(--orange, #f59e0b); }
+/* Offline is red, as on the avatars of the chat list. */
+html.msgr .ci-dot.is-offline { background: var(--red, #ef4444); }
 html.msgr .ci-name { margin: 8px 0 0; font-size: calc(23px * var(--fs, 1)); font-weight: 700; color: var(--label); overflow-wrap: anywhere; }
 html.msgr .ci-status { margin: 0; font-size: calc(14px * var(--fs, 1)); color: var(--label-2); }
 html.msgr .ci-mood { margin: 2px 0 0; font-size: calc(14px * var(--fs, 1)); color: var(--label); overflow-wrap: anywhere; }

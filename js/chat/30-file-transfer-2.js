@@ -2609,6 +2609,12 @@ file = await stripFileMetadataForSend(file);
    failed - so the send stops here rather than going ahead with nothing. */
 if (!file) return;
 file = await holdFileInMemory(file);
+/* A sticker is kept once and named by its content (77-sticker-library.js): the
+   message carries the name, the vault holds one copy for every send. */
+if (kind === 'sticker' && typeof keepStickerOnce === 'function') {
+  const stickerHash = await keepStickerOnce(file, { name: file.name, stickerKind: extra?.stickerKind || '' }).catch(() => '');
+  if (stickerHash) extra = { ...extra, stickerHash };
+}
 /* Same one-shot toggle as hidden text: consumed by this send. */
 const privateSend = isHiddenComposeActive();
 if (privateSend) {
@@ -2665,7 +2671,7 @@ const members = groupDeliveryMemberKeys(conversation);
    was created with, so removals matched nothing and a reconnected peer looked
    like a stranger. The delivery list is derived; it stays derived. */
 
-persistMessageMedia(conversation.conversationId, { id: historyId, type: kind, name: file.name, mime: file.type, createdAt, ...extra }, file);
+if (!extra?.stickerHash) persistMessageMedia(conversation.conversationId, { id: historyId, type: kind, name: file.name, mime: file.type, createdAt, ...extra }, file);
 chatState.mediaUrls.set(historyId, localUrl);
 appendHistory(conversation.conversationId, {
 id: historyId,
@@ -2845,7 +2851,7 @@ return;
 const expiresAt = ''; // Start timer only on delivery
 /* The bytes go to the vault as well as to an object URL: the URL dies with
    the tab, the vault entry is what makes the attachment survive a reload. */
-persistMessageMedia(getConversationKey(peer), { id: historyId, type: kind, name: file.name, mime: file.type, createdAt: new Date().toISOString(), ...extra }, file);
+if (!extra?.stickerHash) persistMessageMedia(getConversationKey(peer), { id: historyId, type: kind, name: file.name, mime: file.type, createdAt: new Date().toISOString(), ...extra }, file);
 chatState.mediaUrls.set(historyId, localUrl);
 appendHistory(getConversationKey(peer), {
 id: historyId,
@@ -2894,11 +2900,17 @@ const owner = `send:${historyId}`;
 const meter = createTransferMeter(file.size);
 const label = transferBannerLabel(kind, file.name);
 setTransferBanner(label, 0, { owner });
+/* A sticker they already have goes as its name only; their device asks for
+   the bytes if it turns out not to (77-sticker-library.js). */
+const byRef = kind === 'sticker' && Boolean(extra?.stickerHash) && !(timerSeconds > 0) && !privateSend
+&& typeof stickerKnownBy === 'function' && stickerKnownBy(peer, extra.stickerHash);
+if (byRef) startMessage.byRef = 1;
 const ok = await sendBlobChunks(file, {
 session,
 peerRecord: peer,
 transferId,
 startMessage,
+refOnly: byRef,
 createdAt: sentAt,
 onProgress: (bytes) => {
 const painted = meter(bytes);
@@ -2933,6 +2945,7 @@ if (!wasRefused) {
 notify(t('ارسال فایل کامل نشد؛ دوباره تلاش کنید.', 'The file transfer did not finish; please try again.'), 'warning');
 }
 } else {
+if (kind === 'sticker' && extra?.stickerHash && typeof noteStickerKnown === 'function') noteStickerKnown(peer.fingerprint, extra.stickerHash);
 const wentLive = Boolean(session.connection?.open);
 markMessageStatus(getConversationKey(peer), historyId, wentLive ? 'sent' : 'queued');
 setTransferBanner(t('ارسال شد', 'Sent'), 100, { owner });

@@ -699,29 +699,63 @@ html.msgr .ui-head-status {
 html.msgr .ui-head-status.online, html.msgr .ui-head-status.is-online {
   background: var(--green) !important;
 }
+html.msgr .ui-head-title {
+  flex-shrink: 0 !important;
+}
 html.msgr .ui-head-sync {
   flex: 0 1 auto !important;
   min-width: 0 !important;
   display: inline-flex !important;
+  flex-direction: column !important;
   align-items: center !important;
-  gap: 6px !important;
-  margin-top: 6px !important;
-  font-size: calc(13px * var(--fs, 1)) !important;
-  font-weight: 500 !important;
-  color: var(--secondary-label, var(--gray)) !important;
+  gap: 2px !important;
+  margin-top: 4px !important;
+  font-size: calc(10px * var(--fs, 1)) !important;
+  line-height: 1.1 !important;
+  font-weight: 600 !important;
+  color: var(--tint, #60a5fa) !important;
   white-space: nowrap !important;
   overflow: hidden !important;
-  text-overflow: ellipsis !important;
 }
 html.msgr .ui-head-sync.hidden {
   display: none !important;
 }
-html.msgr .ui-head-sync i {
-  color: var(--tint, var(--blue)) !important;
+html.msgr .ui-head-bar:has(.ui-head-sync:not(.hidden)) .ui-head-status {
+  display: none !important;
+}
+html.msgr .ui-head-sync > span {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.msgr .ui-head-sync-mark {
+  flex: 0 0 auto !important;
+  width: 32px !important;
+  height: 16px !important;
+  overflow: visible !important;
+}
+html.msgr .ui-head-sync-mark path {
+  fill: none !important;
+  stroke-width: 3 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+}
+html.msgr .ui-head-sync-track {
+  stroke: currentColor !important;
+  opacity: 0.22 !important;
+}
+html.msgr .ui-head-sync-run {
+  stroke: currentColor !important;
+  stroke-dasharray: 28 72 !important;
+  animation: ui-head-sync-run 1.6s linear infinite !important;
+  filter: drop-shadow(0 0 3px currentColor) !important;
+}
+@keyframes ui-head-sync-run {
+from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; }
 }
 @media (prefers-reduced-motion: reduce) {
-html.msgr .ui-head-sync i {
+html.msgr .ui-head-sync-run {
   animation: none !important;
+  stroke-dasharray: none !important;
 }
  }
 html.msgr .ui-head-actions {
@@ -8952,6 +8986,9 @@ html.msgr .ci-dot.is-online {
 html.msgr .ci-dot.is-away {
   background: var(--orange, #f59e0b) !important;
 }
+html.msgr .ci-dot.is-offline {
+  background: var(--red, #ef4444) !important;
+}
 html.msgr .ci-name {
   margin: 8px 0 0 !important;
   font-size: calc(23px * var(--fs, 1)) !important;
@@ -9341,6 +9378,164 @@ html.msgr :is(#langScreen, #lockScreen, #mobileInstallGate) {
 }
 html.msgr, html.msgr body {
   overscroll-behavior: none !important;
+}
+
+
+/* ---- 81-pin-pad.css ---- */
+.pin-pad {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 100010 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 22px !important;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)) !important;
+  background: rgba(9, 13, 26, 0.97) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  backdrop-filter: blur(18px) !important;
+  color: #f1f5f9 !important;
+  font-family: inherit !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  touch-action: manipulation !important;
+  animation: pin-pad-in 0.18s ease-out !important;
+}
+@keyframes pin-pad-in {
+from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; }
+}
+.pin-pad-close {
+  position: absolute !important;
+  top: max(16px, env(safe-area-inset-top)) !important;
+  inset-inline-end: 16px !important;
+  width: 44px !important;
+  height: 44px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: rgba(148, 163, 184, 0.14) !important;
+  color: inherit !important;
+  font-size: 18px !important;
+  cursor: pointer !important;
+}
+.pin-pad-icon {
+  width: 64px !important;
+  height: 64px !important;
+  border-radius: 16px !important;
+}
+.pin-pad-title {
+  margin: 0 !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+}
+.pin-pad-sub {
+  margin: -12px 0 0 !important;
+  min-height: 20px !important;
+  font-size: 14px !important;
+  color: #94a3b8 !important;
+  text-align: center !important;
+}
+.pin-pad-sub.is-error {
+  color: #f87171 !important;
+}
+.pin-pad-dots {
+  display: flex !important;
+  gap: 16px !important;
+  direction: ltr !important;
+}
+.pin-pad-dots span {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 50% !important;
+  border: 2px solid #94a3b8 !important;
+  transition: background 0.12s, border-color 0.12s, transform 0.12s !important;
+}
+.pin-pad-dots span.is-on {
+  background: #38bdf8 !important;
+  border-color: #38bdf8 !important;
+  transform: scale(1.08) !important;
+}
+.pin-pad.is-busy .pin-pad-dots span.is-on {
+  animation: pin-pad-pulse 0.9s ease-in-out infinite !important;
+}
+@keyframes pin-pad-pulse {
+50% { opacity: 0.35; }
+}
+.pin-pad.is-wrong .pin-pad-dots {
+  animation: pin-pad-shake 0.42s !important;
+}
+.pin-pad.is-wrong .pin-pad-dots span {
+  border-color: #f87171 !important;
+}
+@keyframes pin-pad-shake {
+20%, 60% { transform: translateX(-10px); }
+  40%, 80% { transform: translateX(10px); }
+}
+.pin-pad-keys {
+  display: grid !important;
+  grid-template-columns: repeat(3, 76px) !important;
+  gap: 16px 26px !important;
+  direction: ltr !important;
+}
+.pin-pad-keys button {
+  width: 76px !important;
+  height: 76px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: rgba(148, 163, 184, 0.14) !important;
+  color: inherit !important;
+  font: inherit !important;
+  font-size: 30px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  -webkit-tap-highlight-color: transparent !important;
+  transition: background 0.1s, transform 0.1s !important;
+}
+.pin-pad-keys button:active {
+  background: rgba(148, 163, 184, 0.32) !important;
+  transform: scale(0.95) !important;
+}
+.pin-pad-keys button.is-plain {
+  background: transparent !important;
+  font-size: 22px !important;
+}
+.pin-pad-keys button:disabled {
+  visibility: hidden !important;
+}
+.pin-pad-hint {
+  margin: 0 !important;
+  max-width: 320px !important;
+  font-size: 12px !important;
+  color: #64748b !important;
+  text-align: center !important;
+  line-height: 1.6 !important;
+}
+@media (max-height: 640px) {
+.pin-pad {
+  gap: 14px !important;
+}
+.pin-pad-keys {
+  grid-template-columns: repeat(3, 64px) !important;
+  gap: 10px 22px !important;
+}
+.pin-pad-keys button {
+  width: 64px !important;
+  height: 64px !important;
+  font-size: 26px !important;
+}
+.pin-pad-icon {
+  width: 48px !important;
+  height: 48px !important;
+}
+
+}
+@media (prefers-reduced-motion: reduce) {
+.pin-pad, .pin-pad.is-wrong .pin-pad-dots, .pin-pad.is-busy .pin-pad-dots span.is-on {
+  animation: none !important;
+}
+
 }
 
 

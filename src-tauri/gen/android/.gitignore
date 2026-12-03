@@ -18,3 +18,5 @@ keystore.properties
 
 /.tauri
 /tauri.settings.gradle
+# The publisher's Firebase file, copied in for a build only (scripts/build-android.sh).
+app/google-services.json

@@ -212,6 +212,22 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
   await Promise.all(subscriptions.map(async (subscription) => {
     try {
       if (subscription.type === 'unifiedpush') await sendUnifiedPush(subscription);
+      else if (subscription.type === 'fcm' || subscription.type === 'apns') {
+        /* The installed app, closed or not (scripts/lib/native-push.js). The
+           same words the other routes carry: what happened, never who or what. */
+        const options = pushSendOptions(kind);
+        const notice = {
+          title: 'P00RIJA Chat',
+          body: pushBodyFor(kind, subscription.lang),
+          tag: pushTagFor(kind),
+          kind,
+          lang: normalizePushLang(subscription.lang),
+          ttlSeconds: options.TTL,
+          urgent: options.urgency === 'high',
+        };
+        if (subscription.type === 'fcm') await nativePush.sendFcm(subscription.token, notice);
+        else await nativePush.sendApns(subscription.token, Boolean(subscription.sandbox), notice);
+      }
       else await webpush.sendNotification(subscription, payloadFor(subscription), pushSendOptions(kind));
       remaining.push(subscription);
     } catch (error) {

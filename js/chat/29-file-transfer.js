@@ -356,7 +356,7 @@ resolve(true);
    A live file-start is also an offer: above FILE_GATE_MIN_BYTES the recipient
    answers file-accept / file-decline before any chunk moves, so the quota they
    set (or a declination) decides whether the upload happens at all. */
-async function sendBlobChunks(blob, { session, peerRecord, transferId, startMessage, createdAt, onProgress, scope = '', relayOnly = false }) {
+async function sendBlobChunks(blob, { session, peerRecord, transferId, startMessage, createdAt, onProgress, scope = '', relayOnly = false, refOnly = false }) {
   if (!session?.cryptoKey) return false;
   const totalChunks = Math.max(1, Math.ceil(blob.size / FILE_CHUNK_BYTES));
   let startWentLive = false;
@@ -411,6 +411,13 @@ async function sendBlobChunks(blob, { session, peerRecord, transferId, startMess
      The blob costs nothing to hold — it is a handle to the file on disk. The
      message id rides along so the banner can find this transfer to cancel it. */
   chatState.outgoingFiles.set(transferId, { blob, session, peerRecord, messageId: startMessage.messageId || '', bound: boundChunks, names: chunkNames, chunkKeyFor, chunkDataFor });
+  /* A sticker sent by name: no chunks now. The bytes stay at hand for ten
+     minutes in case the other device asks for them (file-resend). */
+  if (refOnly) {
+    window.setTimeout(() => chatState.outgoingFiles.delete(transferId), 10 * 60 * 1000);
+    onProgress?.(blob.size);
+    return true;
+  }
   if (startWentLive && blob.size >= FILE_GATE_MIN_BYTES) {
     const consent = await waitForTransferConsent(transferId, session, blob.size, startMessage);
     if (consent !== 'accepted') {
@@ -3474,6 +3481,18 @@ consent: 'auto',
    download here and the upload on the far side. Relay-delivered starts get no
    gate — those bytes already sit in the mailbox, and ack-on-process is what
    frees them, so holding them would only pin server space. */
+/* A sticker sent by name (77-sticker-library.js): taken from this device's own
+   library when it is there, asked for at once when it is not. */
+if (message.byRef === 1 && String(message.kind) === 'sticker' && typeof readStickerByHash === 'function') {
+const record = chatState.incomingFiles.get(message.transferId);
+const found = await readStickerByHash(String(message.stickerHash || '')).catch(() => null);
+if (found?.blob && record) {
+await completeIncomingFile(message.transferId, record, session, found.blob);
+return;
+}
+onTransferStalled(message.transferId);
+return;
+}
 const viaLiveChannel = !session?.viaRelayMail && Boolean(session?.connection?.open);
 if (viaLiveChannel && claimedSize >= FILE_GATE_MIN_BYTES) {
 const record = chatState.incomingFiles.get(message.transferId);
@@ -3584,72 +3603,7 @@ cipher: transfer.chunks.join(''),
 }, 'file-v1');
 blob = new Blob([decrypted], { type: transfer.meta.mime || 'application/octet-stream' });
 }
-/* Complete: both versions arrive here with one Blob and nothing else held. */
-clearTransferWatchdog(message.transferId);
-transfer.chunks = null;
-transfer.parts = null;
-setTransferBanner(t('دریافت شد', 'Received'), 100, { owner: `recv:${message.transferId}`, incoming: true });
-clearTransferBanner(700, `recv:${message.transferId}`);
-const url = URL.createObjectURL(blob);
-let historyKey = getPeerHistoryKey(findPeerBySession(session), session);
-if (isReservedConversationKey(transfer.meta.spaceId)) transfer.meta.spaceId = '';
-if (transfer.meta.spaceId) {
-const space = upsertSharedSpace({
-type: transfer.meta.spaceType || 'group',
-name: transfer.meta.spaceName || t('فضای مشترک', 'Shared space'),
-conversationId: transfer.meta.spaceId,
-members: Array.isArray(transfer.meta.members) ? transfer.meta.members : [],
-ownerPeerId: transfer.meta.ownerPeerId || '',
-ownerClientId: transfer.meta.ownerClientId || '',
-ownerFingerprint: transfer.meta.ownerFingerprint || '',
-createdAt: transfer.meta.createdAt || new Date().toISOString(),
-}, { addedBy: authenticatedSenderOf(session) });
-historyKey = space?.conversationId || transfer.meta.spaceId || historyKey;
-}
-/* A remote message id is only kept when it looks like an id; anything else
-   (markup, quotes) is dropped and a local id generated in its place. */
-const incomingId = sanitizeRemoteId(transfer.meta.messageId) || generateId('file');
-persistMessageMedia(historyKey, {
-id: incomingId,
-type: incomingBlobType(transfer.meta.kind),
-name: transfer.meta.name,
-mime: transfer.meta.mime,
-stickerKind: transfer.meta.stickerKind || '',
-createdAt: transfer.meta.createdAt || new Date().toISOString(),
-}, blob);
-chatState.mediaUrls.set(incomingId, url);
-appendDirectArrival(historyKey, {
-id: incomingId,
-direction: 'in',
-type: incomingBlobType(transfer.meta.kind),
-stickerKind: transfer.meta.stickerKind || '',
-mediaWidth: mediaDimension(transfer.meta.mediaWidth),
-mediaHeight: mediaDimension(transfer.meta.mediaHeight),
-...photoFieldsFrom(transfer.meta),
-...(transfer.meta.video === true ? { durationMs: Math.max(0, Math.min(Number(transfer.meta.durationMs) || 0, 6 * 3600 * 1000)) } : {}),
-stickerEmoji: transfer.meta.stickerEmoji || '',
-packTitle: transfer.meta.packTitle || '',
-packCount: transfer.meta.packCount || 0,
-name: transfer.meta.name,
-size: transfer.meta.size,
-viewOnce: Boolean(transfer.meta.viewOnce),
-status: 'delivered',
-createdAt: transfer.meta.createdAt || new Date().toISOString(),
-downloadUrl: url,
-expiresAt: transfer.meta.expiresAt || '',
-timerSeconds: transfer.meta.timerSeconds || 0,
-senderName: transfer.meta.senderName || '',
-senderPeerId: transfer.meta.senderPeerId || '',
-senderFingerprint: transfer.meta.senderFingerprint || '',
-});
-sendDeliveryAck(transfer.session, transfer.meta.messageId, 'delivered');
-if (blob.size > MEDIA_VAULT_MAX_FILE_BYTES) {
-notify(t(
-`«${transfer.meta.name || 'فایل'}» بزرگ‌تر از ${app().formatBytes(MEDIA_VAULT_MAX_FILE_BYTES)} است و در خزانهٔ دستگاه نگه داشته نمی‌شود؛ تا بستن برنامه ذخیره‌اش کنید.`,
-`"${transfer.meta.name || 'This file'}" is larger than ${app().formatBytes(MEDIA_VAULT_MAX_FILE_BYTES)} and is not kept in the on-device vault — save it before closing the app.`,
-), 'info');
-}
-chatState.incomingFiles.delete(message.transferId);
+await completeIncomingFile(message.transferId, transfer, session, blob);
 return;
 }
 if (message.type === 'voice' || message.type === 'file' || message.type === 'sticker') {
@@ -3688,6 +3642,86 @@ sendDeliveryAck(session, message.messageId, 'delivered');
 return;
 }
 }
+/* A transfer whose bytes are all here (or, for a sticker sent by name, found
+   in this device's own library): stored, shown, acknowledged. */
+async function completeIncomingFile(transferId, transfer, session, blob) {
+/* Complete: both versions arrive here with one Blob and nothing else held. */
+clearTransferWatchdog(transferId);
+transfer.chunks = null;
+transfer.parts = null;
+setTransferBanner(t('دریافت شد', 'Received'), 100, { owner: `recv:${transferId}`, incoming: true });
+clearTransferBanner(700, `recv:${transferId}`);
+const url = URL.createObjectURL(blob);
+let historyKey = getPeerHistoryKey(findPeerBySession(session), session);
+if (isReservedConversationKey(transfer.meta.spaceId)) transfer.meta.spaceId = '';
+if (transfer.meta.spaceId) {
+const space = upsertSharedSpace({
+type: transfer.meta.spaceType || 'group',
+name: transfer.meta.spaceName || t('فضای مشترک', 'Shared space'),
+conversationId: transfer.meta.spaceId,
+members: Array.isArray(transfer.meta.members) ? transfer.meta.members : [],
+ownerPeerId: transfer.meta.ownerPeerId || '',
+ownerClientId: transfer.meta.ownerClientId || '',
+ownerFingerprint: transfer.meta.ownerFingerprint || '',
+createdAt: transfer.meta.createdAt || new Date().toISOString(),
+}, { addedBy: authenticatedSenderOf(session) });
+historyKey = space?.conversationId || transfer.meta.spaceId || historyKey;
+}
+/* A remote message id is only kept when it looks like an id; anything else
+   (markup, quotes) is dropped and a local id generated in its place. */
+const incomingId = sanitizeRemoteId(transfer.meta.messageId) || generateId('file');
+/* A sticker is kept once, under the hash of the bytes that arrived — never under
+   a name the sender gave (77-sticker-library.js). */
+let stickerHash = '';
+if (incomingBlobType(transfer.meta.kind) === 'sticker' && typeof keepStickerOnce === 'function') {
+stickerHash = await keepStickerOnce(blob, { name: transfer.meta.name, stickerKind: transfer.meta.stickerKind || '' }).catch(() => '');
+const from = findPeerBySession(session);
+if (stickerHash && from?.fingerprint && typeof noteStickerKnown === 'function') noteStickerKnown(from.fingerprint, stickerHash);
+}
+if (!stickerHash) persistMessageMedia(historyKey, {
+id: incomingId,
+type: incomingBlobType(transfer.meta.kind),
+name: transfer.meta.name,
+mime: transfer.meta.mime,
+stickerKind: transfer.meta.stickerKind || '',
+createdAt: transfer.meta.createdAt || new Date().toISOString(),
+}, blob);
+chatState.mediaUrls.set(incomingId, url);
+appendDirectArrival(historyKey, {
+id: incomingId,
+direction: 'in',
+type: incomingBlobType(transfer.meta.kind),
+stickerKind: transfer.meta.stickerKind || '',
+...(stickerHash ? { stickerHash } : {}),
+mediaWidth: mediaDimension(transfer.meta.mediaWidth),
+mediaHeight: mediaDimension(transfer.meta.mediaHeight),
+...photoFieldsFrom(transfer.meta),
+...(transfer.meta.video === true ? { durationMs: Math.max(0, Math.min(Number(transfer.meta.durationMs) || 0, 6 * 3600 * 1000)) } : {}),
+stickerEmoji: transfer.meta.stickerEmoji || '',
+packTitle: transfer.meta.packTitle || '',
+packCount: transfer.meta.packCount || 0,
+name: transfer.meta.name,
+size: transfer.meta.size,
+viewOnce: Boolean(transfer.meta.viewOnce),
+status: 'delivered',
+createdAt: transfer.meta.createdAt || new Date().toISOString(),
+downloadUrl: url,
+expiresAt: transfer.meta.expiresAt || '',
+timerSeconds: transfer.meta.timerSeconds || 0,
+senderName: transfer.meta.senderName || '',
+senderPeerId: transfer.meta.senderPeerId || '',
+senderFingerprint: transfer.meta.senderFingerprint || '',
+});
+sendDeliveryAck(transfer.session, transfer.meta.messageId, 'delivered');
+if (blob.size > MEDIA_VAULT_MAX_FILE_BYTES) {
+notify(t(
+`«${transfer.meta.name || 'فایل'}» بزرگ‌تر از ${app().formatBytes(MEDIA_VAULT_MAX_FILE_BYTES)} است و در خزانهٔ دستگاه نگه داشته نمی‌شود؛ تا بستن برنامه ذخیره‌اش کنید.`,
+`"${transfer.meta.name || 'This file'}" is larger than ${app().formatBytes(MEDIA_VAULT_MAX_FILE_BYTES)} and is not kept in the on-device vault — save it before closing the app.`,
+), 'info');
+}
+chatState.incomingFiles.delete(transferId);
+}
+
 function sessionForPeer(peerRecord, connection) {
 const existing = chatState.sessions.get(peerRecord.peerId) || {};
 const session = {
@@ -4125,6 +4159,7 @@ Object.defineProperties(globalThis, {
   "mediaDimension": { get() { return mediaDimension; }, set(value) { mediaDimension = value; }, configurable: true },
   "appendDirectArrival": { get() { return appendDirectArrival; }, set(value) { appendDirectArrival = value; }, configurable: true },
   "handleSessionMessage": { get() { return handleSessionMessage; }, set(value) { handleSessionMessage = value; }, configurable: true },
+  "completeIncomingFile": { get() { return completeIncomingFile; }, set(value) { completeIncomingFile = value; }, configurable: true },
   "sessionForPeer": { get() { return sessionForPeer; }, set(value) { sessionForPeer = value; }, configurable: true },
   "bindDataConnection": { get() { return bindDataConnection; }, set(value) { bindDataConnection = value; }, configurable: true },
   "onPeerDiscovered": { get() { return onPeerDiscovered; }, set(value) { onPeerDiscovered = value; }, configurable: true },

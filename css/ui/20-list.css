@@ -75,24 +75,40 @@ html.msgr .ui-head-status {
   margin-top: 6px;
 }
 html.msgr .ui-head-status.online, html.msgr .ui-head-status.is-online { background: var(--green); }
-/* "Updating conversations…" beside the title while the statuses arrive. */
+/* "Updating" beside the title while the statuses arrive: an infinity sign drawn
+   round and round, and one word. The title never gives up its room for it. */
+html.msgr .ui-head-title { flex-shrink: 0; }
 html.msgr .ui-head-sync {
   flex: 0 1 auto;
   min-width: 0;
+  /* The sign above its word, so both fit beside a full title on a phone. */
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: calc(13px * var(--fs, 1));
-  font-weight: 500;
-  color: var(--secondary-label, var(--gray));
+  gap: 2px;
+  margin-top: 4px;
+  font-size: calc(10px * var(--fs, 1));
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--tint, #60a5fa);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 html.msgr .ui-head-sync.hidden { display: none; }
-html.msgr .ui-head-sync i { color: var(--tint, var(--blue)); }
-@media (prefers-reduced-motion: reduce) { html.msgr .ui-head-sync i { animation: none; } }
+/* The dot says the same thing less well while the sign is up; its room goes to the word. */
+html.msgr .ui-head-bar:has(.ui-head-sync:not(.hidden)) .ui-head-status { display: none; }
+html.msgr .ui-head-sync > span { overflow: hidden; text-overflow: ellipsis; }
+html.msgr .ui-head-sync-mark { flex: 0 0 auto; width: 32px; height: 16px; overflow: visible; }
+html.msgr .ui-head-sync-mark path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+html.msgr .ui-head-sync-track { stroke: currentColor; opacity: 0.22; }
+html.msgr .ui-head-sync-run {
+  stroke: currentColor;
+  stroke-dasharray: 28 72;
+  animation: ui-head-sync-run 1.6s linear infinite;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+@keyframes ui-head-sync-run { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { html.msgr .ui-head-sync-run { animation: none; stroke-dasharray: none; } }
 html.msgr .ui-head-actions { margin-inline-start: auto; display: flex; gap: 8px; }
 html.msgr .ui-circle-btn {
   display: inline-flex;

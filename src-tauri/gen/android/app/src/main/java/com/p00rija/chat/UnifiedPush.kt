@@ -86,6 +86,10 @@ object UnifiedPush {
     }
 
     /** The endpoint the distributor gave us, or empty before one has. */
+    /* The FCM token, for Rust (mobile_unifiedpush.rs fcm_token). */
+    @JvmStatic
+    fun fcmToken(context: Context): String = PushService.token(context)
+
     @JvmStatic
     fun endpoint(context: Context): String =
         prefs(context).getString(KEY_ENDPOINT, "") ?: ""
@@ -172,7 +176,11 @@ object UnifiedPush {
      * nothing more to say, and inventing a name here would be a lie that a
      * lock screen makes very public.
      */
-    internal fun notifyArrival(context: Context) {
+    /* title/body: what an FCM message said (PushService.kt); a UnifiedPush
+       notice has none and uses the fixed line. */
+    @JvmStatic
+    @JvmOverloads
+    internal fun notifyArrival(context: Context, title: String? = null, body: String? = null) {
         ensureChannel(context)
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
@@ -183,8 +191,8 @@ object UnifiedPush {
             )
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle("P00RIJA Chat")
-            .setContentText(if (persian(context)) "پیام تازه‌ای منتظر است." else "A new message is waiting.")
+            .setContentTitle(title ?: "P00RIJA Chat")
+            .setContentText(body ?: if (persian(context)) "پیام تازه‌ای منتظر است." else "A new message is waiting.")
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -196,7 +204,9 @@ object UnifiedPush {
             .apply { if (pending != null) setContentIntent(pending) }
             .build()
         try {
-            NotificationManagerCompat.from(context).notify(CHANNEL_ID.hashCode(), notification)
+            /* The tag FCM's own notices use too, so a notice from either route
+               replaces the other's instead of adding a second. */
+            NotificationManagerCompat.from(context).notify("poorija-chat", 0, notification)
         } catch (error: Throwable) {
             /* Catching only SecurityException here meant a refused
                POST_NOTIFICATIONS was handled and everything else -- a channel
@@ -208,7 +218,10 @@ object UnifiedPush {
         }
     }
 
-    private fun ensureChannel(context: Context) {
+    /* Made at start (MainActivity) as well: an FCM notice the system shows while
+       the app is closed is posted to this channel and needs it to exist. */
+    @JvmStatic
+    fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return

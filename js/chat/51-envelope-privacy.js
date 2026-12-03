@@ -57,7 +57,8 @@
    sequence number (28-offline-envelopes.js, js/crypto/aad.js). Advertised
    only when the module that does it has loaded. */
 /* kx4: signs the key exchange's version and ratchet fields (binding 4, 19-forward-secrecy.js). */
-const LOCAL_CAPS = ['ss1', 'pad1', 'pd1', 'kx4', ...(typeof PoorijaSessionAad === 'object' ? ['aad1'] : []), ...(typeof PoorijaRatchet === 'object' ? ['dr1', 'dr2'] : []), ...(typeof PoorijaSenderKeys === 'object' ? ['sk1'] : []),
+/* stk1: reads a sticker sent by name (77-sticker-library.js). */
+const LOCAL_CAPS = ['ss1', 'pad1', 'pd1', 'kx4', 'stk1', ...(typeof PoorijaSessionAad === 'object' ? ['aad1'] : []), ...(typeof PoorijaRatchet === 'object' ? ['dr1', 'dr2'] : []), ...(typeof PoorijaSenderKeys === 'object' ? ['sk1'] : []),
   /* sfu1: can take part in a group call through the relay's SFU — WebCodecs
      (sfu2: and authenticates each frame's flags and slot, 68-sfu-call.js);
      to encode and decode, SFrame for every frame (68-sfu-call.js). */

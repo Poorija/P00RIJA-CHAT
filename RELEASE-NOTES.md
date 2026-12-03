@@ -1,3 +1,59 @@
+# P00RIJA Chat 2.21.9
+
+Version 2.21.9 · build chat-v51
+
+**Fixed — the decoy profile showed the real profile's data**
+
+- Typing the decoy password at the lock screen of an app that had been unlocked
+  with the real password opened the decoy over what was still in memory: the real
+  conversations, name and chat identity appeared in it (and were written into it).
+  Opening another profile now reloads the app first, so it opens with nothing of
+  the other one in memory.
+- The decoy also showed the real profile's sticker packs, saved GIFs, custom sounds
+  and chat wallpaper, and could count or clear the real profile's stored files.
+  Each profile now sees only its own.
+- The decoy profile now has ordinary conversations of its own (everyday messages,
+  a few photos and stickers) instead of contacts that were never written to.
+
+**New — a decoy PIN, and a proper PIN screen**
+
+- Unlocking with a PIN now has its own button beside the fingerprint button on the
+  lock screen, and opens a full-screen keypad like other apps. Choosing a PIN uses
+  the same keypad for both steps: digits only (Persian digits too), never more than
+  six, and the PIN is set as soon as the sixth digit of the repeat matches.
+- Privacy & security › Decoy profile now has a decoy PIN: on the lock screen it
+  opens the decoy profile, as the decoy password does.
+- A PIN unlock shows a notice, as a fingerprint unlock does.
+
+**New — notifications while the app is closed (FCM and APNs)**
+
+- The Android and iOS apps can now be woken while they are closed through the
+  phone's own notification service: FCM on Android (it reaches phones such as
+  Xiaomi that stop a closed app's UnifiedPush receiver) and APNs on iOS, which had
+  no route at all. The notice says only that a message or a call arrived.
+- It is used once the relay's operator adds the credentials only the app's
+  publisher can create (docs/PUSH-SETUP.md); until then nothing changes. It can be
+  turned off in the notification settings. UnifiedPush stays, and a notice from
+  either route replaces the other's instead of adding a second.
+
+**Changed — each sticker is kept once**
+
+- A sticker used to be stored again with every message that showed it; on busy
+  devices stickers were most of the storage the app used. Now each sticker is kept
+  once (named by its content) and every message refers to it; a sticker from a pack
+  installed on the device is taken from the pack. Toward a contact on this version,
+  a sticker they already have is sent by name only. Stickers stored by earlier
+  versions are folded into one copy each in the background.
+
+**Fixed**
+
+- Tapping a notice (or what was under it) on a phone kept every notice on screen
+  over the top bar and the app looked frozen until another menu was opened. A tap
+  now dismisses the notice and the others time out as they should.
+- The offline dot on a contact's info page is red, as in the chat list.
+- "Updating" beside the chat list's title is an infinity sign drawn in a loop with
+  one word under it, and the title is no longer cut short.
+
 # P00RIJA Chat 2.21.8
 
 Version 2.21.8 · build chat-v50
