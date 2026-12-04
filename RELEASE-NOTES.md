@@ -1,3 +1,53 @@
+# P00RIJA Chat 2.21.11
+
+Version 2.21.11 · build chat-v53
+
+**Fixed — notifications on Android while the app is closed (UnifiedPush)**
+
+- Tested on an Android emulator with ntfy as the distributor, with the app swiped
+  away, force-stopped, in Doze and after a reboot. Two faults kept every notice from
+  arriving or made it empty:
+  - the app read the message body under the wrong name, so ntfy's notices arrived
+    without their content and showed only "New message" in English;
+  - the app had no service for the distributor to wake it through
+    (`RAISE_TO_FOREGROUND`), so once Android had stopped the app (force stop, or a
+    swipe on phones that stop apps) the notice was dropped and nothing was shown.
+- Now the notice shows who wrote and what (a sticker shows as "Sticker") in every
+  one of those states, and tapping it opens the app.
+- With the app in the background but still running, one message no longer shows two
+  notices (one from the app, one from the push): both now use the same notice, and
+  the second replaces the first.
+- The background-allowance hint now also says to allow ntfy to auto-start and to
+  set its battery use to "Unrestricted" on phones that stop it.
+
+**New — up to three chat accounts**
+
+- Beside the main account, two more chat accounts can be added, as in Telegram:
+  each has its own identity, contacts, conversations, files and settings, and all
+  sit behind the one password, PIN and lock. Switch from the account button in the
+  header, the More menu, or Settings › Chat › Accounts; switching keeps the app
+  unlocked.
+- An account that is not open is not connected: its messages wait on the relay and
+  arrive when it is opened. Its notices still arrive (each account registers this
+  device when it is open) and are marked with the account's name when there is more
+  than one; tapping one opens that account.
+- A new account copies only the relay address of the open one. Removing an account
+  removes everything it stored on this device. The decoy profile can hold accounts
+  of its own; nothing passes between profiles.
+
+**Changed — storage is the device's**
+
+- Photos and files are no longer evicted when the app's share of storage passes a
+  fixed budget, and syncing files between linked devices no longer stops at a fixed
+  cap. The app now uses what the device has and warns, at most once a day, when the
+  device itself is running out of space. Each sticker is still stored once however
+  many times it is sent.
+
+**Fixed**
+
+- The chat background was stored under one name for every profile; each profile
+  and account now keeps its own.
+
 # P00RIJA Chat 2.21.10
 
 Version 2.21.10 · build chat-v52

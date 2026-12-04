@@ -56,8 +56,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 2.21.10
-        CFBundleVersion: "2.21.10"
+        CFBundleShortVersionString: 2.21.11
+        CFBundleVersion: "2.21.11"
     entitlements:
       path: p00rija-chat_iOS/p00rija-chat_iOS.entitlements
     scheme:

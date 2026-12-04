@@ -902,6 +902,119 @@
     'poorija_settings'
   ]);
 
+  /* ---- accounts inside a profile ------------------------------------------
+     Up to three chat accounts share one profile, one password and one lock, as
+     in Telegram: each has its own chat identity, contacts, conversations, files
+     and settings; what is not chat (passwords, notes, keys, the app's look) is
+     the profile's and is shared. Account 0 is the one every install has and
+     keeps the names it always had (poorija_p_<pid>_chat_*); account n > 0 keeps
+     its chat data under poorija_p_<pid>_a<n>_chat_*, so it is still inside the
+     profile (purged with it, encrypted with its key) and invisible to the other
+     profile. Which accounts exist and which is open is a short record of
+     numbers only (no names): poorija_p_<pid>_accounts. */
+  const ACCOUNTS_MAX = 3;
+  const accountCache = new Map();
+  function accountsRecordKey(pid) { return `${PROFILE_PREFIX}${pid}_accounts`; }
+  function readAccounts(profile) {
+    const pid = profile && profile.pid;
+    if (!pid) return { list: [0], active: 0 };
+    if (accountCache.has(pid)) return accountCache.get(pid);
+    let record = { list: [0], active: 0 };
+    try {
+      const raw = (global.PoorijaVault.__native ? global.PoorijaVault.__native.getItem : global.localStorage.getItem.bind(global.localStorage))(accountsRecordKey(pid));
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && Array.isArray(parsed.list)) {
+        const list = [...new Set([0, ...parsed.list.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < ACCOUNTS_MAX)])].sort();
+        const active = list.includes(Number(parsed.active)) ? Number(parsed.active) : 0;
+        record = { list, active };
+      }
+    } catch (_error) { /* a broken record is the one account */ }
+    accountCache.set(pid, record);
+    return record;
+  }
+  function writeAccounts(profile, record) {
+    const clean = { list: [...new Set([0, ...record.list])].sort(), active: record.active };
+    accountCache.set(profile.pid, clean);
+    const set = global.PoorijaVault.__native ? global.PoorijaVault.__native.setItem : global.localStorage.setItem.bind(global.localStorage);
+    set(accountsRecordKey(profile.pid), JSON.stringify(clean));
+    return clean;
+  }
+  function listAccounts(profile) { return readAccounts(profile).list.slice(); }
+  /* The account this page opened with stays the one it reads and writes until
+     the page reloads. Choosing another only changes the record the next load
+     reads: an account switch is a reload, and in the moment between the choice
+     and the reload the chat module is still running with the old account in
+     memory — a presence update saving the contact list then, under the new
+     account's names, is how the first account's contacts turned up, accepted,
+     in a new one (found by tests/e2e/multiaccount.mjs, 2026-12-04). */
+  const openedAccount = new Map();
+  function activeAccount(profile) {
+    const pid = profile && profile.pid;
+    if (!pid) return 0;
+    if (!openedAccount.has(pid)) openedAccount.set(pid, readAccounts(profile).active);
+    return openedAccount.get(pid);
+  }
+  /* The account the next load opens. */
+  function nextAccount(profile) { return readAccounts(profile).active; }
+  function setActiveAccount(profile, n) {
+    const record = readAccounts(profile);
+    if (!record.list.includes(n)) throw new Error('no such account');
+    activeAccount(profile);
+    return writeAccounts(profile, { list: record.list, active: n });
+  }
+  /* Once a switch (or the removal of the open account) is decided, this page
+     writes no more chat data at all: what it held was flushed just before, and
+     anything after that would land in an account that is leaving or gone. */
+  let accountsFrozen = false;
+  function freezeAccounts() { accountsFrozen = true; }
+  /* The next free number, made the open one; null when three exist already. */
+  function addAccount(profile) {
+    const record = readAccounts(profile);
+    if (record.list.length >= ACCOUNTS_MAX) return null;
+    let n = 1;
+    while (record.list.includes(n)) n += 1;
+    writeAccounts(profile, { list: [...record.list, n], active: record.active });
+    return n;
+  }
+  /* The key prefix an account's chat data lives under, inside the profile. */
+  function accountPrefix(profile, n) {
+    return n > 0 ? `${PROFILE_PREFIX}${profile.pid}_a${n}_` : `${PROFILE_PREFIX}${profile.pid}_`;
+  }
+  /* The owner name rows in the shared databases carry (media, stickers,
+     wallpapers): the profile id for account 0, as before, and pid:aN after. */
+  function ownerId(profile, n) {
+    if (!profile || !profile.pid) return '';
+    const account = n === undefined ? activeAccount(profile) : n;
+    return account > 0 ? `${profile.pid}:a${account}` : profile.pid;
+  }
+  /* Removes an account other than the first, with everything it stored here. */
+  function removeAccount(profile, n) {
+    if (!(n > 0)) throw new Error('the first account cannot be removed');
+    const record = readAccounts(profile);
+    if (!record.list.includes(n)) return false;
+    const prefix = `${PROFILE_PREFIX}${profile.pid}_a${n}_`;
+    const doomed = [];
+    for (let i = 0; i < global.localStorage.length; i++) {
+      const key = global.localStorage.key(i);
+      if (key && key.startsWith(prefix)) doomed.push(key);
+    }
+    const remove = global.PoorijaVault.__native ? global.PoorijaVault.__native.removeItem : global.localStorage.removeItem.bind(global.localStorage);
+    doomed.forEach((key) => remove(key));
+    try {
+      const request = global.indexedDB.open('poorija-history', 1);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('segments')) request.result.createObjectStore('segments', { keyPath: 'id' }); };
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('segments', 'readwrite');
+        tx.objectStore('segments').delete(global.IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+        tx.oncomplete = () => db.close();
+        tx.onabort = () => db.close();
+      };
+    } catch (_error) { /* no database here */ }
+    writeAccounts(profile, { list: record.list.filter((item) => item !== n), active: record.active === n ? 0 : record.active });
+    return true;
+  }
+
   let namespacingInstalled = false;
 
   function installNamespacing(getActiveProfile) {
@@ -918,6 +1031,10 @@
       if (GLOBAL_KEYS.has(key)) return key;
       const profile = getActiveProfile();
       if (!profile || !profile.pid) return key;
+      if (key.startsWith('poorija_chat_')) {
+        const account = activeAccount(profile);
+        if (account > 0) return `${PROFILE_PREFIX}${profile.pid}_a${account}_${key.slice('poorija_'.length)}`;
+      }
       return `${PROFILE_PREFIX}${profile.pid}_${key.slice('poorija_'.length)}`;
     };
 
@@ -935,6 +1052,7 @@
       Object.defineProperty(proto, name, {
         configurable: true, writable: true, enumerable: false,
         value: function (key, ...args) {
+          if (accountsFrozen && name !== 'getItem' && this === store && String(key).startsWith('poorija_chat_')) return undefined;
           return methods[name].call(this, this === store ? resolve(String(key)) : key, ...args);
         }
       });
@@ -964,6 +1082,17 @@
 
     installNamespacing,
     GLOBAL_KEYS,
+
+    ACCOUNTS_MAX,
+    listAccounts,
+    activeAccount,
+    nextAccount,
+    setActiveAccount,
+    freezeAccounts,
+    addAccount,
+    removeAccount,
+    accountPrefix,
+    ownerId,
 
     hasVault,
     hasLegacyVault,

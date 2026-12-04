@@ -53,3 +53,4 @@
 
 # NoticeHint.set is called from Rust (notice_keys_native_set).
 -keep class com.p00rija.chat.NoticeHint { *; }
+-keep class com.p00rija.chat.RaiseToForegroundService { *; }

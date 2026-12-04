@@ -22,6 +22,7 @@ class MainActivity : TauriActivity() {
       window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     super.onCreate(savedInstanceState)
+    NoticeHint.rememberOpenAccount(applicationContext, intent?.getStringExtra(UnifiedPush.EXTRA_ACCOUNT))
     /* After super.onCreate, because that is what loads the Rust library this
        call lands in. The Keystore work needs an Android Context and Rust has
        no way to find one by itself, so it is given one here, once. A failure
@@ -73,6 +74,12 @@ class MainActivity : TauriActivity() {
    * Delivering a message to a backgrounded app therefore needs a push channel
    * the system itself wakes — FCM or UnifiedPush. See MOBILE_BUILD.md.
    */
+  /* A notice tapped while the app is open: which chat account it was for. */
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    NoticeHint.rememberOpenAccount(applicationContext, intent.getStringExtra(UnifiedPush.EXTRA_ACCOUNT))
+  }
+
   override fun onPause() {
     super.onPause()
     if (BackgroundPreference.keepRunning(this)) {

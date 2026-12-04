@@ -105,6 +105,14 @@ These are known, documented properties, not vulnerabilities:
   verification is a question the lock screen asks, not encryption. With a
   notification switch on, the contact names a notification may show are kept
   where the service worker can read them.
+- **Extra chat accounts show in the storage's shape.** Up to three chat accounts
+  live inside one profile. Their data is encrypted with the profile's key, but how
+  many accounts a profile has is a short readable record (numbers only, no names),
+  and each account's data sits under its own names. Whoever copies the device's
+  storage can count them per profile, so a real profile with extra accounts beside
+  a decoy without any can tell the two apart. An account that is not open is not
+  connected: its messages wait on the relay, and the notice that announces them
+  relies on the push registration it made when last opened.
 - **The first prekey of a contact is trusted on first sight.** A relay that
   leaves the post-quantum half out of it is not noticed until the contact has
   been seen with both halves; compare safety numbers for anyone who matters.
@@ -198,6 +206,12 @@ These are known, documented properties, not vulnerabilities:
   پاسخ‌های امنیتی و راز تأیید دومرحله‌ای روی دستگاه خواندنی‌اند — تأیید دومرحله‌ای پرسشی است
   که صفحهٔ قفل می‌پرسد، نه رمزنگاری. وقتی یکی از سوییچ‌های اعلان روشن است، نام مخاطبانی که
   اعلان ممکن است نشان دهد جایی نگه داشته می‌شود که service worker بتواند بخواند.
+- **حساب‌های اضافهٔ چت در شکل حافظه پیداست.** تا سه حساب چت درون یک پروفایل جا می‌گیرد.
+  داده‌هایشان با کلید پروفایل رمز شده، اما تعداد حساب‌های هر پروفایل رکورد کوتاهی خواناست (فقط
+  عدد، بی‌نام) و داده‌های هر حساب زیر نام‌های خودش است. هر که حافظهٔ دستگاه را کپی کند می‌تواند
+  آن‌ها را برای هر پروفایل بشمارد؛ پس پروفایل واقعی با حساب اضافه کنار پروفایل طعمهٔ بی‌حساب اضافه
+  از هم تشخیص داده می‌شوند. حسابی که باز نیست وصل نیست: پیام‌هایش روی رله می‌ماند و اعلانی که
+  خبرشان را می‌دهد به ثبت پوشی تکیه دارد که آن حساب آخرین بار هنگام باز بودن انجام داده است.
 - **اولین prekey مخاطب در نگاه اول پذیرفته می‌شود.** رله‌ای که نیمهٔ پساکوانتومی
   را از آن حذف کند، تا وقتی مخاطب یک‌بار با هر دو نیمه دیده نشده، به چشم نمی‌آید؛
   برای هر کسی که مهم است شمارهٔ امنیتی را تطبیق دهید.

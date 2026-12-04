@@ -1281,6 +1281,18 @@ fn notice_keys_native_set(record: String) -> Result<(), NativeError> {
     mobile_unifiedpush::notice_keys_set(&record)
 }
 
+/// Android: a notice the app raises itself, under the same tag as a pushed one.
+#[tauri::command]
+fn notice_show_native(record: String) -> Result<(), NativeError> {
+    mobile_unifiedpush::notice_show(&record)
+}
+
+/// Android: the chat account the tapped notice was for ("" when none).
+#[tauri::command]
+fn notice_open_account() -> Result<String, NativeError> {
+    mobile_unifiedpush::notice_open_account()
+}
+
 /// Android: the battery-exemption and autostart screens (UnifiedPush.kt).
 #[tauri::command]
 fn background_allowance_open() -> Result<String, NativeError> {
@@ -2330,6 +2342,8 @@ pub fn run() {
             unifiedpush_status,
             native_push_status,
             notice_keys_native_set,
+            notice_open_account,
+            notice_show_native,
             background_allowance_open,
             native_push_register,
             unifiedpush_register,

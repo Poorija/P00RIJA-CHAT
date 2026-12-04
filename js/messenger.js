@@ -384,6 +384,18 @@
     if (search) search.textContent = t('جستجو', 'Search');
     const more = head.querySelector('#uiHeadMore');
     if (more) { more.title = t('بیشتر', 'More'); more.setAttribute('aria-label', more.title); }
+    const accountBtn = head.querySelector('#uiHeadAccounts');
+    if (accountBtn) {
+      let accounts = [];
+      try { accounts = typeof global.chatAccountList === 'function' ? global.chatAccountList() : []; } catch (_error) { accounts = []; }
+      const open = accounts.find((item) => item.active);
+      const name = String(open?.name || (typeof chatState === 'object' && chatState?.profile?.name) || '').trim();
+      accountBtn.querySelector('.ui-head-account-initial').textContent = (name[0] || '•').toUpperCase();
+      accountBtn.querySelector('.ui-head-account-dot').classList.toggle('hidden', !accounts.some((item) => !item.active && item.unread > 0));
+      accountBtn.title = t('حساب‌ها', 'Accounts');
+      accountBtn.setAttribute('aria-label', accountBtn.title);
+      accountBtn.classList.toggle('hidden', id === 'profile');
+    }
     const compose = head.querySelector('#uiHeadNew');
     if (compose) {
       compose.title = id === 'groups' ? t('گروه جدید', 'New group') : t('گفتگوی جدید', 'New chat');
@@ -789,6 +801,7 @@
         <span id="uiHeadStatus" class="ui-head-status" aria-hidden="true"></span>
         <span id="uiHeadSync" class="ui-head-sync hidden" role="status" aria-live="polite"><svg class="ui-head-sync-mark" viewBox="0 0 48 24" aria-hidden="true"><path class="ui-head-sync-track" d="M24 12c-4-5-7.5-8-11.5-8a8 8 0 0 0 0 16c4 0 7.5-3 11.5-8s7.5-8 11.5-8a8 8 0 0 1 0 16c-4 0-7.5-3-11.5-8z"/><path class="ui-head-sync-run" pathLength="100" d="M24 12c-4-5-7.5-8-11.5-8a8 8 0 0 0 0 16c4 0 7.5-3 11.5-8s7.5-8 11.5-8a8 8 0 0 1 0 16c-4 0-7.5-3-11.5-8z"/></svg><span></span></span>
         <div class="ui-head-actions">
+          <button id="uiHeadAccounts" type="button" class="ui-circle-btn ui-head-account" aria-haspopup="true"><span class="ui-head-account-initial"></span><span class="ui-head-account-dot hidden"></span></button>
           <button id="uiHeadMore" type="button" class="ui-circle-btn" aria-haspopup="true"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
           <button id="uiHeadNew" type="button" class="ui-circle-btn is-tint"><i class="fas fa-pen-to-square" aria-hidden="true"></i></button>
         </div>
@@ -798,9 +811,12 @@
     el('msgrLockLogo').addEventListener('click', lockFromLogo);
     el('uiHeadNew').addEventListener('click', () => el('chatStartChatBtn')?.click());
     el('uiHeadSearch').addEventListener('click', () => el('chatSearchOpenBtn')?.click());
+    /* The open chat account, as Telegram's avatar: tap to switch or add one. */
+    el('uiHeadAccounts').addEventListener('click', () => global.openChatAccountSwitcher?.());
     el('uiHeadMore').addEventListener('click', (event) => {
       const click = (id) => () => el(id)?.click();
       openMenu(event.currentTarget, [
+        { label: t('حساب‌ها', 'Accounts'), icon: 'fa-users-gear', run: () => global.openChatAccountSwitcher?.() },
         { label: t('پیام‌های ذخیره‌شده', 'Saved messages'), icon: 'fa-bookmark', run: click('chatSavedMessagesBtn') },
         { label: t('درون‌ریزی گفتگوها', 'Import chats'), icon: 'fa-file-import', run: click('chatImportChatsBtn') },
         { label: t('برون‌ریزی گفتگوها', 'Export chats'), icon: 'fa-file-export', run: click('chatExportChatsBtn') },

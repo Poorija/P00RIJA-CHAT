@@ -7,7 +7,7 @@
  * version as a network service and its users are entitled to your source.
  */
 
-const CACHE_NAME = 'poorija-chat-v2.21.10-chat-v52';
+const CACHE_NAME = 'poorija-chat-v2.21.11-chat-v53';
 
 // Live endpoints proxied by nginx: never cached, always straight to the network.
 const NETWORK_ONLY_PREFIXES = [
@@ -483,9 +483,30 @@ function readNoticeKeys() {
       open.onsuccess = () => {
         try {
           const db = open.result;
-          const get = db.transaction('kv', 'readonly').objectStore('kv').get('keys');
-          get.onsuccess = () => { try { db.close(); } catch (error) { /* closed */ } resolve(get.result || null); };
-          get.onerror = () => { try { db.close(); } catch (error) { /* closed */ } resolve(null); };
+          /* One record per chat account of the open profile ('keys:<owner>',
+             'open' = the profile); 'keys' is the single record of earlier versions. */
+          const store = db.transaction('kv', 'readonly').objectStore('kv');
+          const keysReq = store.getAllKeys();
+          const valuesReq = store.getAll();
+          valuesReq.onsuccess = () => {
+            try { db.close(); } catch (error) { /* closed */ }
+            const keys = keysReq.result || [];
+            const values = valuesReq.result || [];
+            const openAt = keys.indexOf('open');
+            const openProfile = openAt >= 0 ? String(values[openAt] || '') : '';
+            const records = [];
+            keys.forEach((key, at) => {
+              const value = values[at];
+              if (!value || typeof value !== 'object') return;
+              if (key === 'keys') { records.push(value); return; }
+              if (typeof key !== 'string' || !key.startsWith('keys:')) return;
+              const owner = key.slice(5);
+              if (openProfile && owner.split(':')[0] !== openProfile) return;
+              records.push(value);
+            });
+            resolve(records.length ? records : null);
+          };
+          valuesReq.onerror = () => { try { db.close(); } catch (error) { /* closed */ } resolve(null); };
         } catch (error) { resolve(null); }
       };
     } catch (error) { resolve(null); }
@@ -524,7 +545,16 @@ function noticeIsFresh(part) {
 }
 async function noticeFromHint(hint, lang) {
   if (!hint || typeof hint !== 'object') return null;
-  const record = await readNoticeKeys();
+  const records = await readNoticeKeys();
+  if (!Array.isArray(records)) return null;
+  const several = records.filter((item) => item && item.show && Array.isArray(item.list)).length > 1;
+  for (const record of records) {
+    const said = await noticeFromRecord(hint, lang, record);
+    if (said) return { ...said, account: record.owner || '', accountLabel: several ? String(record.label || '') : '' };
+  }
+  return null;
+}
+async function noticeFromRecord(hint, lang, record) {
   if (!record || !record.show || !Array.isArray(record.list)) return null;
   let name = '';
   let what = null;
@@ -587,13 +617,16 @@ async function showPushNotice(payload) {
   let said = null;
   try { said = payload.hint ? await noticeFromHint(payload.hint, payload.lang) : null; } catch (error) { said = null; }
   const body = [(said ? said.body : payload.body) || '', unreadCountLine(count, payload.lang)].filter(Boolean).join(' ');
-  await self.registration.showNotification((said && said.title) || payload.title || 'P00RIJA Chat', {
+  /* With several chat accounts, which one it is for (as Telegram does), and the
+     tap opens that account. */
+  const title = (said && said.title) || payload.title || 'P00RIJA Chat';
+  await self.registration.showNotification(said && said.accountLabel ? `${title} · ${said.accountLabel}` : title, {
     body,
     tag,
     renotify: true,
     icon: './assets/pwa-icons/icon-192.png',
     badge: './assets/pwa-icons/icon-192.png',
-    data: { url: payload.url || './index.html#chat', ...(payload.data || {}), count },
+    data: { url: payload.url || './index.html#chat', ...(payload.data || {}), count, ...(said && said.account ? { account: said.account } : {}) },
   });
   await reportBadgeCount();
 }
@@ -651,11 +684,14 @@ self.addEventListener('notificationclick', (event) => {
 
     /* Where the relay asked us to land. It has been setting this on every push
        and nothing read it; the hard-coded path below disagreed with it too. */
-    const targetUrl = event.notification?.data?.url || './index.html#chat';
+    const account = String(event.notification?.data?.account || '');
+    const baseUrl = event.notification?.data?.url || './index.html#chat';
+    const targetUrl = account ? `${baseUrl}${baseUrl.includes('#') ? '&' : '#'}account=${encodeURIComponent(account)}` : baseUrl;
     if (chatClient) {
       if ('focus' in chatClient) {
         await chatClient.focus();
       }
+      if (account) { try { chatClient.postMessage({ type: 'poorija-open-account', account }); } catch (_error) { /* the hash carries it */ } }
       /* FOCUS ONLY. navigate() on a client that is already showing the app is
          a full reload: the page is torn down and rebuilt, which in this app
          means the vault closes and the person is back at the lock screen —

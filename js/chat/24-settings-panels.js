@@ -1558,15 +1558,29 @@ function chatBgDb() {
 }
 /* Keyed by profile, so a duress profile does not open onto the real one's
    wallpaper — the same reason the rest of this preference is namespaced. */
+/* It was `bg:${activeProfile}` with the profile OBJECT, which reads
+   "bg:[object Object]" for every profile: the decoy opened onto the real
+   wallpaper. Now the account's owner id; the first account of the primary
+   profile still finds a wallpaper saved under the old name. */
+const CHAT_BG_LEGACY_KEY = 'bg:[object Object]';
 function chatBgKey() {
-  return `bg:${appState()?.activeProfile || 'default'}`;
+  return `bg:${(typeof profileOwnerId === 'function' && profileOwnerId()) || 'default'}`;
+}
+function chatBgLegacyAllowed() {
+  return typeof profileIsPrimary === 'function' && profileIsPrimary() && !String(profileOwnerId()).includes(':a');
 }
 async function readChatBackgroundBlob() {
   try {
     const db = await chatBgDb();
     return await new Promise((resolve) => {
-      const request = db.transaction(CHAT_BG_STORE, 'readonly').objectStore(CHAT_BG_STORE).get(chatBgKey());
-      request.onsuccess = () => resolve(request.result || null);
+      const store = db.transaction(CHAT_BG_STORE, 'readonly').objectStore(CHAT_BG_STORE);
+      const request = store.get(chatBgKey());
+      request.onsuccess = () => {
+        if (request.result || !chatBgLegacyAllowed()) { resolve(request.result || null); return; }
+        const legacy = store.get(CHAT_BG_LEGACY_KEY);
+        legacy.onsuccess = () => resolve(legacy.result || null);
+        legacy.onerror = () => resolve(null);
+      };
       request.onerror = () => resolve(null);
     });
   } catch (error) {
@@ -1577,6 +1591,8 @@ async function writeChatBackgroundBlob(blob) {
   const db = await chatBgDb();
   await new Promise((resolve, reject) => {
     const store = db.transaction(CHAT_BG_STORE, 'readwrite').objectStore(CHAT_BG_STORE);
+    /* The old shared row goes once the owner writes their own (or clears it). */
+    if (chatBgLegacyAllowed()) store.delete(CHAT_BG_LEGACY_KEY);
     const request = blob ? store.put(blob, chatBgKey()) : store.delete(chatBgKey());
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
@@ -2094,7 +2110,9 @@ Object.defineProperties(globalThis, {
   "CHAT_BG_DB": { get() { return CHAT_BG_DB; }, set() { throw new TypeError('Assignment to constant variable CHAT_BG_DB.'); }, configurable: true },
   "CHAT_BG_STORE": { get() { return CHAT_BG_STORE; }, set() { throw new TypeError('Assignment to constant variable CHAT_BG_STORE.'); }, configurable: true },
   "chatBgDb": { get() { return chatBgDb; }, set(value) { chatBgDb = value; }, configurable: true },
+  "CHAT_BG_LEGACY_KEY": { get() { return CHAT_BG_LEGACY_KEY; }, set() { throw new TypeError('Assignment to constant variable CHAT_BG_LEGACY_KEY.'); }, configurable: true },
   "chatBgKey": { get() { return chatBgKey; }, set(value) { chatBgKey = value; }, configurable: true },
+  "chatBgLegacyAllowed": { get() { return chatBgLegacyAllowed; }, set(value) { chatBgLegacyAllowed = value; }, configurable: true },
   "readChatBackgroundBlob": { get() { return readChatBackgroundBlob; }, set(value) { readChatBackgroundBlob = value; }, configurable: true },
   "writeChatBackgroundBlob": { get() { return writeChatBackgroundBlob; }, set(value) { writeChatBackgroundBlob = value; }, configurable: true },
   "chatBackgroundUrl": { get() { return chatBackgroundUrl; }, set(value) { chatBackgroundUrl = value; }, configurable: true },

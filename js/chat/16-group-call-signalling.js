@@ -257,7 +257,7 @@ const GIF_LIBRARY_ID = '__gif_library__';
 /* The primary profile keeps the id it always had; any other profile has its own
    record, so the decoy never shows (or overwrites) the real profile's GIFs. */
 function gifLibraryId() {
-  return typeof profileIsPrimary === 'function' && !profileIsPrimary() ? `${GIF_LIBRARY_ID}${profileOwnerId()}` : GIF_LIBRARY_ID;
+  return typeof profileIsPrimary === 'function' && (!profileIsPrimary() || String(profileOwnerId()).includes(':a')) ? `${GIF_LIBRARY_ID}${profileOwnerId()}` : GIF_LIBRARY_ID;
 }
 function isGifLibraryPack(pack) {
   return Boolean(pack) && (pack.source === 'gif-library' || String(pack.id || '').startsWith(GIF_LIBRARY_ID));

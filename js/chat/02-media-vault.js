@@ -49,7 +49,6 @@ const MEDIA_DB_NAME = 'poorija-media';
 const MEDIA_DB_VERSION = 1;
 const MEDIA_STORE = 'blobs';
 const MEDIA_KEY_STORAGE_KEY = 'poorija_chat_media_key';
-const MEDIA_BUDGET_BYTES = 512 * 1024 * 1024;
 const MEDIA_TYPES = new Set(['file', 'voice', 'sticker', 'stickerpack']);
 
 /* Which profile is open, for the databases every profile of this browser shares
@@ -57,8 +56,12 @@ const MEDIA_TYPES = new Set(['file', 'voice', 'sticker', 'stickerpack']);
    profile id; rows written before that carry none and belong to the primary
    profile (js/vault-profiles.js isPrimaryProfile). Before this the decoy
    profile listed, counted, cleared and evicted the real profile's rows. */
+/* With several chat accounts in one profile (js/vault-profiles.js), the owner is
+   the account: the profile id for the first, pid:aN for the others. */
 function profileOwnerId() {
-  return String(appState()?.activeProfile?.pid || '');
+  const profile = appState()?.activeProfile;
+  if (!profile?.pid) return '';
+  try { return String(window.PoorijaVault?.ownerId ? window.PoorijaVault.ownerId(profile) : profile.pid); } catch (_error) { return String(profile.pid); }
 }
 let profilePrimaryCache = { pid: '', primary: true };
 function profileIsPrimary() {
@@ -75,7 +78,7 @@ function profileIsPrimary() {
 function rowBelongsHere(row) {
   if (!row) return false;
   if (row.owner) return row.owner === profileOwnerId();
-  return profileIsPrimary();
+  return profileIsPrimary() && !String(profileOwnerId()).includes(':a');
 }
 
 let mediaDbPromise = null;
@@ -447,25 +450,6 @@ async function mediaStorageStats() {
   return stats;
 }
 
-/* Oldest-touched records go first once the vault passes its budget, so the
-   thread the user is actually in keeps its attachments. */
-/* How much the vault may hold.
- *
- * It was a fixed 512 MB, on every device, whatever the browser actually grants:
- * past it the oldest attachments were deleted, so a conversation full of photos
- * silently lost its older pictures however much room the phone had. The vault
- * now grows to most of what the browser has granted this app (three quarters of
- * the quota, which persistent storage makes the device's free space rather than
- * a share of it), and 512 MB stays as the floor where the browser will not say. */
-async function mediaBudgetBytes() {
-  try {
-    const estimate = await navigator.storage?.estimate?.();
-    const quota = Number(estimate?.quota || 0);
-    if (quota > 0) return Math.max(MEDIA_BUDGET_BYTES, Math.floor(quota * 0.75));
-  } catch (_error) { /* no estimate here: the floor */ }
-  return MEDIA_BUDGET_BYTES;
-}
-
 /* Asks the browser to keep this app's storage instead of clearing it under
    pressure ("best-effort" storage is what a browser deletes first, and its quota
    is a small share of the disk). Installed apps and apps with a home-screen icon
@@ -487,52 +471,55 @@ function ensurePersistentStorage() {
 }
 window.addEventListener('poorija:unlock', () => { ensurePersistentStorage().catch(() => {}); });
 
-/* The budget check walks every record, and a record's value is its ciphertext:
-   run after each save, a device sync of a few hundred photos read the whole
-   vault a few hundred times over and the browser ran out of memory. Now it runs
-   at most once a minute, and not at all while the browser's own figure for
-   everything this app stores is below the budget. */
+/* Nothing is deleted to make room: the owner asked for storage without a limit
+   of the app's own (2026-12-04). It used to delete the oldest attachments once
+   the vault passed three quarters of the browser's quota. Now the only limit is
+   the device's free space (persistent storage makes the quota that), and when
+   that runs low the person is told once a day, so they can free space in the
+   file manager themselves. */
+const MEDIA_LOW_SPACE_BYTES = 300 * 1024 * 1024;
 let mediaBudgetTimer = null;
+async function mediaFreeBytes() {
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    const quota = Number(estimate?.quota || 0);
+    if (quota > 0) return Math.max(0, quota - Number(estimate?.usage || 0));
+  } catch (_error) { /* no estimate here */ }
+  return Infinity;
+}
 function scheduleMediaBudgetCheck() {
   if (mediaBudgetTimer) return;
   mediaBudgetTimer = setTimeout(async () => {
     mediaBudgetTimer = null;
     try {
-      const limit = await mediaBudgetBytes();
-      const estimate = await navigator.storage?.estimate?.().catch(() => null);
-      if (estimate?.usage && estimate.usage < limit) return;
-      await enforceMediaBudget(limit);
-    } catch (_error) { /* checked again after the next save */ }
+      if (await mediaFreeBytes() > MEDIA_LOW_SPACE_BYTES) return;
+      const day = new Date().toISOString().slice(0, 10);
+      if (localStorage.getItem('poorija_low_space_told') === day) return;
+      localStorage.setItem('poorija_low_space_told', day);
+      notify(t('فضای خالی دستگاه رو به پایان است. برای جای تازه، فایل‌های قدیمی را در «مدیریت فایل» پاک کنید؛ برنامه خودش چیزی پاک نمی‌کند.', 'The device is running out of space. Delete old files in the file manager to make room; the app deletes nothing by itself.'), 'warning');
+    } catch (_error) { /* looked at again after the next save */ }
   }, 60 * 1000);
 }
 
-async function enforceMediaBudget(limit = MEDIA_BUDGET_BYTES) {
+/* Every row of one account (js/app.js removeChatAccount): its files and its
+   sticker library copies, by the owner name they carry. */
+async function clearMediaVaultFor(owner) {
+  if (!owner) return 0;
   const db = await openMediaDb();
-  const rows = [];
+  let removed = 0;
   await new Promise((resolve) => {
-    const tx = db.transaction(MEDIA_STORE, 'readonly');
+    const tx = db.transaction(MEDIA_STORE, 'readwrite');
     const cursorRequest = tx.objectStore(MEDIA_STORE).openCursor();
     cursorRequest.onsuccess = () => {
       const cursor = cursorRequest.result;
       if (!cursor) return;
-      if (!rowBelongsHere(cursor.value)) { cursor.continue(); return; }
-      rows.push({ id: cursor.value.id, size: Number(cursor.value.size || 0), lastUsedAt: Number(cursor.value.lastUsedAt || 0) });
+      if (cursor.value?.owner === owner) { cursor.delete(); removed += 1; }
       cursor.continue();
     };
     tx.oncomplete = resolve;
     tx.onabort = resolve;
   });
-  let total = rows.reduce((sum, row) => sum + row.size, 0);
-  if (total <= limit) return 0;
-  rows.sort((a, b) => a.lastUsedAt - b.lastUsedAt);
-  let evicted = 0;
-  for (const row of rows) {
-    if (total <= limit) break;
-    await dropMessageMedia(row.id);
-    total -= row.size;
-    evicted += 1;
-  }
-  return evicted;
+  return removed;
 }
 
 async function clearMediaVault({ olderThanDays = 0 } = {}) {
@@ -582,7 +569,6 @@ Object.defineProperties(globalThis, {
   "MEDIA_DB_VERSION": { get() { return MEDIA_DB_VERSION; }, set() { throw new TypeError('Assignment to constant variable MEDIA_DB_VERSION.'); }, configurable: true },
   "MEDIA_STORE": { get() { return MEDIA_STORE; }, set() { throw new TypeError('Assignment to constant variable MEDIA_STORE.'); }, configurable: true },
   "MEDIA_KEY_STORAGE_KEY": { get() { return MEDIA_KEY_STORAGE_KEY; }, set() { throw new TypeError('Assignment to constant variable MEDIA_KEY_STORAGE_KEY.'); }, configurable: true },
-  "MEDIA_BUDGET_BYTES": { get() { return MEDIA_BUDGET_BYTES; }, set() { throw new TypeError('Assignment to constant variable MEDIA_BUDGET_BYTES.'); }, configurable: true },
   "MEDIA_TYPES": { get() { return MEDIA_TYPES; }, set() { throw new TypeError('Assignment to constant variable MEDIA_TYPES.'); }, configurable: true },
   "profileOwnerId": { get() { return profileOwnerId; }, set(value) { profileOwnerId = value; }, configurable: true },
   "profilePrimaryCache": { get() { return profilePrimaryCache; }, set(value) { profilePrimaryCache = value; }, configurable: true },
@@ -607,11 +593,12 @@ Object.defineProperties(globalThis, {
   "stickerUrlByHash": { get() { return stickerUrlByHash; }, set() { throw new TypeError('Assignment to constant variable stickerUrlByHash.'); }, configurable: true },
   "mediaVaultIds": { get() { return mediaVaultIds; }, set(value) { mediaVaultIds = value; }, configurable: true },
   "mediaStorageStats": { get() { return mediaStorageStats; }, set(value) { mediaStorageStats = value; }, configurable: true },
-  "mediaBudgetBytes": { get() { return mediaBudgetBytes; }, set(value) { mediaBudgetBytes = value; }, configurable: true },
   "persistentStorageAsked": { get() { return persistentStorageAsked; }, set(value) { persistentStorageAsked = value; }, configurable: true },
   "ensurePersistentStorage": { get() { return ensurePersistentStorage; }, set(value) { ensurePersistentStorage = value; }, configurable: true },
+  "MEDIA_LOW_SPACE_BYTES": { get() { return MEDIA_LOW_SPACE_BYTES; }, set() { throw new TypeError('Assignment to constant variable MEDIA_LOW_SPACE_BYTES.'); }, configurable: true },
   "mediaBudgetTimer": { get() { return mediaBudgetTimer; }, set(value) { mediaBudgetTimer = value; }, configurable: true },
+  "mediaFreeBytes": { get() { return mediaFreeBytes; }, set(value) { mediaFreeBytes = value; }, configurable: true },
   "scheduleMediaBudgetCheck": { get() { return scheduleMediaBudgetCheck; }, set(value) { scheduleMediaBudgetCheck = value; }, configurable: true },
-  "enforceMediaBudget": { get() { return enforceMediaBudget; }, set(value) { enforceMediaBudget = value; }, configurable: true },
+  "clearMediaVaultFor": { get() { return clearMediaVaultFor; }, set(value) { clearMediaVaultFor = value; }, configurable: true },
   "clearMediaVault": { get() { return clearMediaVault; }, set(value) { clearMediaVault = value; }, configurable: true },
 });

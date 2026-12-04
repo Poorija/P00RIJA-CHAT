@@ -36,12 +36,67 @@ object NoticeHint {
     private const val KEY = "record"
     private const val FRESH_MS = 36L * 60 * 60 * 1000
 
+    private const val OPEN = "open"
+    private const val OPEN_ACCOUNT = "open_account"
+
+    /* One record per chat account ("record:<owner>", owner = profile id, or
+       pid:aN for a second or third account), and "open" = the open profile:
+       only the open profile's accounts are used, so opening the decoy profile
+       does not leave the real contacts' names readable on its lock screen. A
+       record with "off" removes that account's keys. The single "record" of
+       earlier versions goes. */
     @JvmStatic
     fun set(context: Context, json: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (json.isBlank()) prefs.remove(KEY) else prefs.putString(KEY, json)
+        prefs.remove(KEY)
+        val record = try { if (json.isBlank()) null else JSONObject(json) } catch (_: Throwable) { null }
+        if (record != null) {
+            val owner = record.optString("owner").ifBlank { "default" }
+            val profile = record.optString("profile")
+            if (profile.isNotBlank()) prefs.putString(OPEN, profile)
+            if (record.optBoolean("off")) prefs.remove("$KEY:$owner") else prefs.putString("$KEY:$owner", json)
+        }
         prefs.apply()
     }
+
+    /* The account a tapped notice was for, kept until the webview asks once. */
+    @JvmStatic
+    fun rememberOpenAccount(context: Context, owner: String?) {
+        if (owner.isNullOrBlank()) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(OPEN_ACCOUNT, owner).apply()
+    }
+
+    @JvmStatic
+    fun takeOpenAccount(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val owner = prefs.getString(OPEN_ACCOUNT, "") ?: ""
+        if (owner.isNotEmpty()) prefs.edit().remove(OPEN_ACCOUNT).apply()
+        return owner
+    }
+
+    /* A notice the app raises itself, for a message that reached it over its
+       open connection while it was in the background. The relay pushes too
+       whenever the app says it is away (it cannot tell an Android app that still
+       reads its socket from an iOS one that does not), so both arrive. Raised
+       through the same builder and under the same tag as the pushed one, the
+       second replaces the first instead of adding a duplicate; neither route is
+       dropped, so a push that never comes cannot cost the notice. */
+    @JvmStatic
+    fun showFromApp(context: Context, json: String) {
+        val record = try { JSONObject(json) } catch (_: Throwable) { return }
+        UnifiedPush.showLocal(
+            context,
+            record.optString("title").ifBlank { "P00RIJA Chat" },
+            record.optString("body"),
+            record.optBoolean("revealing", false),
+            record.optString("who").takeIf { it.isNotBlank() },
+            record.optString("owner"),
+            record.optString("label"),
+        )
+    }
+
+    /** What a notice says, and for which account. */
+    data class Said(val title: String, val body: String, val owner: String, val label: String)
 
     private fun b64(text: String): ByteArray =
         Base64.decode(text.replace('-', '+').replace('_', '/'), Base64.DEFAULT)
@@ -73,12 +128,25 @@ object NoticeHint {
             "voice" to "Voice message", "audio" to "Audio", "file" to "File", "location" to "Location"),
     )
 
-    /** Title and body for a hint, or null to keep the plain line. */
+    /** Title, body and account for a hint, or null to keep the plain line. */
     @JvmStatic
-    fun read(context: Context, hint: JSONObject?, persian: Boolean): Pair<String, String>? {
+    fun read(context: Context, hint: JSONObject?, persian: Boolean): Said? {
         if (hint == null) return null
-        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return null
-        val record = try { JSONObject(stored) } catch (_: Throwable) { return null }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val open = prefs.getString(OPEN, "") ?: ""
+        val records = prefs.all.entries
+            .filter { (key, _) -> key == KEY || (key.startsWith("$KEY:") && (open.isEmpty() || key.removePrefix("$KEY:").substringBefore(':') == open)) }
+            .mapNotNull { (_, value) -> try { JSONObject(value as String) } catch (_: Throwable) { null } }
+            .filter { it.optJSONObject("show") != null && it.optJSONArray("list") != null }
+        val several = records.size > 1
+        for (record in records) {
+            val said = readOne(record, hint, persian) ?: continue
+            return Said(said.first, said.second, record.optString("owner"), if (several) record.optString("label") else "")
+        }
+        return null
+    }
+
+    private fun readOne(record: JSONObject, hint: JSONObject, persian: Boolean): Pair<String, String>? {
         val show = record.optJSONObject("show") ?: return null
         val list = record.optJSONArray("list") ?: return null
         val nameParts = if (show.optBoolean("s")) parts(hint.opt("n")) else emptyList()

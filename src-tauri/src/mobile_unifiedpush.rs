@@ -221,6 +221,60 @@ mod platform {
         result.map(|_| ()).map_err(|error| error.to_string())
     }
 
+    /* A notice the app raises itself, with the pushed one's builder and tag
+       (NoticeHint.showFromApp). */
+    pub fn notice_show(json: &str) -> Result<(), String> {
+        let bridge = BRIDGE
+            .get()
+            .ok_or_else(|| "the UnifiedPush bridge was never registered".to_string())?;
+        let mut env = bridge
+            .vm
+            .attach_current_thread()
+            .map_err(|error| format!("attach failed: {error}"))?;
+        let class = <&JClass>::from(bridge.notice.as_obj());
+        let value = env.new_string(json).map_err(|error| error.to_string())?;
+        let result = env.call_static_method(
+            class,
+            "showFromApp",
+            "(Landroid/content/Context;Ljava/lang/String;)V",
+            &[JValue::Object(bridge.context.as_obj()), JValue::Object(&value)],
+        );
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+        result.map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    /* The chat account a tapped notice was for (NoticeHint.takeOpenAccount),
+       "" when none; read once. */
+    pub fn notice_open_account() -> Result<String, String> {
+        let bridge = BRIDGE
+            .get()
+            .ok_or_else(|| "the UnifiedPush bridge was never registered".to_string())?;
+        let mut env = bridge
+            .vm
+            .attach_current_thread()
+            .map_err(|error| format!("attach failed: {error}"))?;
+        let class = <&JClass>::from(bridge.notice.as_obj());
+        let result = env.call_static_method(
+            class,
+            "takeOpenAccount",
+            "(Landroid/content/Context;)Ljava/lang/String;",
+            &[JValue::Object(bridge.context.as_obj())],
+        );
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+        let value = result.map_err(|error| error.to_string())?.l().map_err(|error| error.to_string())?;
+        if value.is_null() {
+            return Ok(String::new());
+        }
+        let text: String = env.get_string(&JString::from(value)).map_err(|error| error.to_string())?.into();
+        Ok(text)
+    }
+
     /* The FCM token (PushService.kt), or "" without a Firebase configuration. */
     pub fn fcm_token() -> Result<String, String> {
         call_string("fcmToken")
@@ -384,6 +438,31 @@ pub fn fcm_token() -> String {
     #[cfg(not(target_os = "android"))]
     {
         String::new()
+    }
+}
+
+/* Android: a notice the app raises itself, under the pushed notice's tag. */
+pub fn notice_show(record: &str) -> Result<(), NativeError> {
+    #[cfg(target_os = "android")]
+    {
+        return platform::notice_show(record).map_err(NativeError::msg);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = record;
+        Err(NativeError::msg("android only".to_string()))
+    }
+}
+
+/* Android: which chat account the notice the person tapped was for. */
+pub fn notice_open_account() -> Result<String, NativeError> {
+    #[cfg(target_os = "android")]
+    {
+        return platform::notice_open_account().map_err(NativeError::msg);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(String::new())
     }
 }
 

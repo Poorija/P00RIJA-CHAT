@@ -1920,8 +1920,21 @@ const conversationLockedNow = typeof conversationLocked === 'function' && conver
 if (typeof sendDesktopSystemNotification === 'function') {
 {
 /* The fixed line, unless this person asked for more (69-notice-hints.js). */
+const strict = appLocked || chatScreenLocked || conversationLockedNow;
 const line = typeof noticeLineFor === 'function' ? noticeLineFor(entry, senderName, { strict: appLocked || chatScreenLocked || conversationLockedNow }) : { title: 'P00RIJA Chat', body: t('پیام رمزنگاری‌شدهٔ تازه رسید.', 'Encrypted chat update received.') };
-sendDesktopSystemNotification(line.body, 'info', { title: line.title });
+if (typeof window.sendChatSystemNotice === 'function') {
+/* What the pushed notice for the same message would be tagged with, so
+   either replaces the other (NoticeHint.kt read: the title when the notice
+   says anything, nothing when it is the bare line). */
+const revealing = !strict && typeof noticeWantsSender === 'function' && (noticeWantsSender() || noticeWantsPreview());
+const several = typeof window.chatAccountList === 'function' && window.chatAccountList().length > 1;
+window.sendChatSystemNotice(line, {
+who: revealing ? line.title : '',
+owner: typeof noticeOwner === 'function' ? noticeOwner() : '',
+label: several && typeof noticeAccountLabel === 'function' ? noticeAccountLabel() : '',
+revealing,
+});
+} else sendDesktopSystemNotification(line.body, 'info', { title: line.title });
 }
 }
 if (!appLocked && !chatScreenLocked) {

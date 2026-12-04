@@ -59,11 +59,17 @@ function loadWorker(record) {
           request.result = {
             createObjectStore() {},
             close() {},
-            transaction: () => ({ objectStore: () => ({ get: () => {
-              const get = {};
-              queueMicrotask(() => { get.result = record; get.onsuccess?.(); });
-              return get;
-            } }) }),
+            /* The worker reads every record (one per chat account, sw.js
+               readNoticeKeys); this one is stored under the name earlier
+               versions used, which the worker still reads. */
+            transaction: () => ({ objectStore: () => {
+              const answer = (value) => { const req = {}; queueMicrotask(() => { req.result = value; req.onsuccess?.(); }); return req; };
+              return {
+                get: () => answer(record),
+                getAllKeys: () => answer(record ? ['keys'] : []),
+                getAll: () => answer(record ? [record] : []),
+              };
+            } }),
           };
           request.onsuccess?.();
         });
@@ -211,7 +217,8 @@ try {
   check('the keys are this contact\'s own, kept per contact', Boolean(mine?.s && mine?.p) && mine.s !== mine.p, JSON.stringify(Object.keys((await BARAN.evaluate(() => chatState.prefs.noticeKeys?.per)) || {})));
   const forTheWorker = await BARAN.evaluate(async () => {
     const db = await new Promise((resolve, reject) => { const r = indexedDB.open('poorija-notice', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-    const record = await new Promise((resolve) => { const g = db.transaction('kv').objectStore('kv').get('keys'); g.onsuccess = () => resolve(g.result); g.onerror = () => resolve(null); });
+    /* One record per chat account: 'keys:<owner>' (69-notice-hints.js). */
+    const record = await new Promise((resolve) => { const g = db.transaction('kv').objectStore('kv').get(`keys:${noticeOwner()}`); g.onsuccess = () => resolve(g.result); g.onerror = () => resolve(null); });
     db.close();
     const first = record?.list?.[0];
     return { has: Boolean(record), s: Boolean(first?.s), p: Boolean(first?.p), show: record?.show || null, extractable: first?.s ? first.s.extractable : null };
@@ -248,7 +255,8 @@ try {
   check('turned off, the contact is told to forget them', taken === true);
   const left = await BARAN.evaluate(async () => {
     const db = await new Promise((resolve, reject) => { const r = indexedDB.open('poorija-notice', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-    const record = await new Promise((resolve) => { const g = db.transaction('kv').objectStore('kv').get('keys'); g.onsuccess = () => resolve(g.result); g.onerror = () => resolve(null); });
+    /* One record per chat account: 'keys:<owner>' (69-notice-hints.js). */
+    const record = await new Promise((resolve) => { const g = db.transaction('kv').objectStore('kv').get(`keys:${noticeOwner()}`); g.onsuccess = () => resolve(g.result); g.onerror = () => resolve(null); });
     db.close();
     return { record: Boolean(record), keys: Object.values(chatState.prefs.noticeKeys?.per || {}).filter((mine) => mine.s || mine.p) };
   });

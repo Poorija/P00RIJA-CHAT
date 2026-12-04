@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.21.10';
+const APP_VERSION_SEMVER = '2.21.11';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v52';
+  return 'chat-v53';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -934,6 +934,9 @@ reactions: 'واکنش',
 raiseHand: 'بالا بردن دست',
 callLayout: 'چیدمان',
 secureChatSettings: 'تنظیمات',
+chatAccounts: 'حساب‌ها',
+chatAccountAdd: 'افزودن حساب',
+chatAccountsHint: 'تا سه حساب چت، هر کدام با هویت، مخاطبان و گفتگوهای خودش، پشت همین قفل برنامه. اعلان پیام‌های همهٔ حساب‌ها می‌رسد؛ هر حساب وقتی باز است وصل است و پیام‌هایش را می‌گیرد.',
 fileManagerTitle: 'مدیریت فایل‌های محلی',
 end: 'پایان',
 pwaWarningTitle: 'توجه',
@@ -1662,6 +1665,9 @@ reactions: 'React',
 raiseHand: 'Raise hand',
 callLayout: 'Layout',
 secureChatSettings: 'Settings',
+chatAccounts: 'Accounts',
+chatAccountAdd: 'Add account',
+chatAccountsHint: 'Up to three chat accounts, each with its own identity, contacts and conversations, behind this one app lock. Notices come for every account; an account is connected, and receives its messages, while it is open.',
 fileManagerTitle: 'Local file manager',
 end: 'End',
 pwaWarningTitle: 'Attention',
@@ -4260,8 +4266,8 @@ const bgButton = document.getElementById('upBackground');
 if (bgState) {
 const fa = state.language === 'fa';
 bgState.textContent = status.background
-? (fa ? 'اندروید اجازهٔ کار در پس‌زمینه را داده است. در گوشی‌های شیائومی و مشابه «اجرای خودکار» را هم روشن نگه دارید.' : 'Android lets the app run in the background. On Xiaomi and similar phones keep "Autostart" on too.')
-: (fa ? 'اندروید برنامه را در پس‌زمینه محدود کرده است؛ اعلان‌ها وقتی برنامه بسته است گاهی نمی‌رسند. دکمهٔ زیر را بزنید و اجازه دهید (و در شیائومی «اجرای خودکار» را روشن کنید).' : 'Android restricts the app in the background, so notices sometimes do not arrive while it is closed. Tap below and allow it (and on Xiaomi turn on "Autostart").');
+? (fa ? 'اندروید اجازهٔ کار در پس‌زمینه را داده است. در گوشی‌های شیائومی و مشابه «اجرای خودکار» را هم برای این برنامه و هم برای ntfy روشن نگه دارید.' : 'Android lets the app run in the background. On Xiaomi and similar phones keep "Autostart" on for this app and for ntfy too.')
+: (fa ? 'اندروید برنامه را در پس‌زمینه محدود کرده است؛ اعلان‌ها وقتی برنامه بسته است گاهی نمی‌رسند. دکمهٔ زیر را بزنید و اجازه دهید. در شیائومی و مشابه «اجرای خودکار» را برای این برنامه و برای ntfy روشن کنید، و باتری ntfy را هم «بدون محدودیت» بگذارید.' : 'Android restricts the app in the background, so notices sometimes do not arrive while it is closed. Tap below and allow it. On Xiaomi and similar phones turn on "Autostart" for this app and for ntfy, and set ntfy\'s battery to "Unrestricted".');
 bgState.classList.toggle('text-amber-600', !status.background);
 }
 if (bgButton) bgButton.classList.toggle('hidden', Boolean(status.background) && !/xiaomi|redmi|poco|oppo|vivo|huawei/i.test(navigator.userAgent || ''));
@@ -4967,6 +4973,23 @@ body: String(message || '').trim()
 console.error(error);
 }
 }
+/* A chat arrival announced by the app itself. On Android it goes through the
+   notice builder the pushed notice uses, under the same tag (NoticeHint.showFromApp):
+   a message read over the open connection while the app is in the background is
+   pushed by the relay as well, and the second notice replaces the first instead
+   of standing beside it. Anywhere else, the system notification as before. */
+async function sendChatSystemNotice(line, { who = '', owner = '', label = '', revealing = false } = {}) {
+if (!state.settings.notifications) return;
+const api = unifiedPushApi();
+if (api) {
+try {
+await api.invoke('notice_show_native', { record: JSON.stringify({ title: line.title, body: line.body, who, owner, label, revealing }) });
+return;
+} catch (_error) { /* an older shell: the plugin below */ }
+}
+return sendDesktopSystemNotification(line.body, 'info', { title: line.title });
+}
+window.sendChatSystemNotice = sendChatSystemNotice;
 async function refreshDesktopAuthStatus() {
 if (!isDesktopAppRuntime()) {
 state.desktopAuth = {
@@ -5403,7 +5426,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.21.10-chat-v52';
+const reloadKey = 'poorija-sw-reload-2.21.11-chat-v53';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5416,7 +5439,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.21.10-chat-v52', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.21.11-chat-v53', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -6596,7 +6619,7 @@ function getPinUnlockRecord() {
 try {
 const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
 if (record?.v === 2 && Array.isArray(record.slots) && record.slots.length === PIN_SLOT_COUNT) return record;
-/* 2.21.10 kept one slot, the password unpadded: read as slot 0 of two. */
+/* 2.21.11 kept one slot, the password unpadded: read as slot 0 of two. */
 if (record?.v === 1 && record.cipher && record.iv && record.salt) {
 return { v: 2, iterations: record.iterations, tries: record.tries || 0, slots: [{ salt: record.salt, iv: record.iv, cipher: record.cipher, legacy: true }, pinFillerSlot()] };
 }
@@ -6612,7 +6635,7 @@ try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* not
 function pinLocalSlots() {
 let local = {};
 try { local = JSON.parse(localStorage.getItem(PIN_SLOT_LOCAL_KEY) || '{}') || {}; } catch (_error) { local = {}; }
-/* A 2.21.10 record (one slot, read as slot 0) belongs to the profile that set it,
+/* A 2.21.11 record (one slot, read as slot 0) belongs to the profile that set it,
    which in practice is the primary one. */
 if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) {
 try { if (JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null')?.v === 1 && profileIsPrimaryHere()) local = { mine: 0 }; } catch (_error) { /* none */ }
@@ -6758,7 +6781,7 @@ setPinLocalSlots({ ...local, [which]: index });
 setPinKeys({ ...pinKeys(), [which]: pinB64(sealed.rawKey) });
 }
 /* A new password for the profile whose slot this is: sealed again under the same
-   K, so the PIN goes on opening it. Without K (a slot from before 2.21.10) the PIN
+   K, so the PIN goes on opening it. Without K (a slot from before 2.21.11) the PIN
    is turned off instead, as before. */
 async function resealPinSlot(which, password) {
 const record = getPinUnlockRecord();
@@ -7110,7 +7133,7 @@ const stored = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
 try { const raw = JSON.parse(stored || '{}'); raw.tries = tries; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* counted next time */ }
 return { result: 'retry', message: fa ? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.` : `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.` };
 }
-/* 2.21.10's single unpadded slot becomes a padded one now that the PIN is known. */
+/* 2.21.11's single unpadded slot becomes a padded one now that the PIN is known. */
 /* A slot from an older version (no key of its own) is sealed again now that
    the PIN is known, so it survives the next password change. */
 const older = !record.slots[found.index]?.wrap;
@@ -8038,6 +8061,12 @@ tx.onerror = () => reject(tx.error);
 }
 async function handOffIfOtherProfile(profile, password) {
 if (!pageProfilePid || !profile?.pid || profile.pid === pageProfilePid) return false;
+return handOffAndReload(password);
+}
+/* Holds the password for the reload and reloads (see above). Used for another
+   profile, and for another chat account of the same profile, which must open
+   into an empty page for the same reason. */
+async function handOffAndReload(password) {
 try {
 const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -8087,9 +8116,241 @@ if (record.pinSlot) afterPinUnlock(record.pinSlot);
 return true;
 }
 
+/* ---- several chat accounts, as in Telegram ------------------------------------
+ *
+ * Up to three chat accounts live in one profile behind the one password, PIN and
+ * fingerprint (js/vault-profiles.js keeps each account's chat data apart). The
+ * open account is switched by a reload, like a profile: the chat module holds
+ * the open account's identity, sessions and relay connection in memory, and
+ * nothing of one account may be drawn or sent under the other. An account that
+ * is not open is not connected; its contacts' messages wait on the relay, which
+ * wakes the phone with a notice (each account registers this device for push
+ * when it is open), and arrive the moment it is opened. */
+function chatAccountsApi() { return window.PoorijaVault && typeof window.PoorijaVault.listAccounts === 'function' ? window.PoorijaVault : null; }
+function chatAccountList() {
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+if (!api || !profile?.pid) return [{ n: 0, name: '', active: true, unread: 0 }];
+const active = api.activeAccount(profile);
+const nativeGet = api.__native?.getItem || ((key) => localStorage.getItem(key));
+return api.listAccounts(profile).map((n) => {
+const prefix = api.accountPrefix(profile, n);
+let name = '';
+let unread = 0;
+try {
+const chatProfile = decryptStorageData(nativeGet(`${prefix}chat_profile`) || '');
+name = String(chatProfile?.name || '').trim();
+} catch (_error) { name = ''; }
+if (n !== active) {
+try {
+const contacts = decryptStorageData(nativeGet(`${prefix}chat_contacts`) || '');
+const list = Array.isArray(contacts) ? contacts : (Array.isArray(contacts?.peers) ? contacts.peers : []);
+unread = list.reduce((sum, peer) => sum + (Number(peer?.unread) || 0), 0);
+} catch (_error) { unread = 0; }
+}
+return { n, name, active: n === active, unread };
+});
+}
+function chatAccountLabel(account) {
+const fa = state.language === 'fa';
+if (account.name) return account.name;
+return account.n === 0 ? (fa ? 'حساب اصلی' : 'Main account') : (fa ? `حساب ${account.n + 1}` : `Account ${account.n + 1}`);
+}
+async function switchChatAccount(n) {
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+if (!api || !profile?.pid || !state.masterPassword) return false;
+if (api.activeAccount(profile) === n) return true;
+try { if (typeof window.flushEncryptedStoreCache === 'function') window.flushEncryptedStoreCache(); } catch (_error) { /* best effort */ }
+api.freezeAccounts();
+api.setActiveAccount(profile, n);
+try { sessionStorage.setItem('poorija_account_switched', String(n)); } catch (_error) { /* no toast then */ }
+return handOffAndReload(state.masterPassword);
+}
+/* A new account starts with nothing but where the relay is (copied from the open
+   account, so it connects like it), and opens at once to choose its name. */
+async function addChatAccount() {
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+const fa = state.language === 'fa';
+if (!api || !profile?.pid) return false;
+if (api.listAccounts(profile).length >= api.ACCOUNTS_MAX) {
+showNotification(fa ? `حداکثر ${api.ACCOUNTS_MAX} حساب می‌شود داشت.` : `At most ${api.ACCOUNTS_MAX} accounts.`, 'warning');
+return false;
+}
+let keep = {};
+try {
+const current = decryptStorageData(localStorage.getItem('poorija_chat_profile') || '');
+['serverUrl', 'presenceUrl', 'peerOrigin', 'turnUrl', 'turnUsername', 'turnCredential', 'turnOrigin', 'autoConnect', 'chatEnabled', 'publicStun', 'crossRelayComm', 'useGuestRelays']
+.forEach((field) => { if (current && current[field] !== undefined) keep[field] = current[field]; });
+} catch (_error) { keep = {}; }
+const n = api.addAccount(profile);
+if (n === null) return false;
+try {
+const nativeSet = api.__native?.setItem || ((key, value) => localStorage.setItem(key, value));
+if (Object.keys(keep).length) nativeSet(`${api.accountPrefix(profile, n)}chat_profile`, encryptStorageData(keep));
+} catch (_error) { /* it asks for a relay like a first start */ }
+return switchChatAccount(n);
+}
+async function removeChatAccount(n) {
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+const fa = state.language === 'fa';
+if (!api || !profile?.pid || !(n > 0)) return false;
+const account = chatAccountList().find((item) => item.n === n);
+if (!account) return false;
+const sure = await PoorijaDialogs.confirm(fa
+? `حساب «${chatAccountLabel(account)}» و همهٔ گفتگوها، مخاطبان و فایل‌هایش از این دستگاه پاک شود؟ هویت چت آن هم پاک می‌شود و برنمی‌گردد، مگر از پشتیبان.`
+: `Remove the account "${chatAccountLabel(account)}" with all its conversations, contacts and files from this device? Its chat identity goes too and cannot be brought back except from a backup.`);
+if (!sure) return false;
+const wasOpen = account.active;
+if (wasOpen) {
+try { if (typeof window.flushEncryptedStoreCache === 'function') window.flushEncryptedStoreCache(); } catch (_error) { /* it is going anyway */ }
+api.freezeAccounts();
+}
+try {
+const owner = api.ownerId(profile, n);
+await window.clearMediaVaultFor?.(owner);
+} catch (_error) { /* files of that account stay until the next clean-up */ }
+api.removeAccount(profile, n);
+showNotification(fa ? 'حساب پاک شد.' : 'Account removed.', 'success');
+if (wasOpen) return handOffAndReload(state.masterPassword);
+renderChatAccountsUi();
+return true;
+}
+/* The accounts card in Settings › Chat, and the switcher sheet. */
+function renderChatAccountsUi() {
+const box = document.getElementById('chatAccountsList');
+if (!box) return;
+const api = chatAccountsApi();
+const fa = state.language === 'fa';
+const accounts = chatAccountList();
+box.replaceChildren();
+for (const account of accounts) {
+const row = document.createElement('div');
+row.className = 'chat-account-row' + (account.active ? ' is-active' : '');
+row.dataset.account = String(account.n);
+const avatar = document.createElement('span');
+avatar.className = 'chat-account-avatar';
+avatar.textContent = (chatAccountLabel(account).trim()[0] || '?').toUpperCase();
+const label = document.createElement('span');
+label.className = 'chat-account-name';
+label.textContent = chatAccountLabel(account);
+row.append(avatar, label);
+if (account.unread) {
+const badge = document.createElement('span');
+badge.className = 'chat-account-unread';
+badge.textContent = account.unread > 99 ? '99+' : String(account.unread);
+row.append(badge);
+}
+if (account.active) {
+const tick = document.createElement('i');
+tick.className = 'fas fa-check chat-account-tick';
+row.append(tick);
+} else {
+const open = document.createElement('button');
+open.type = 'button';
+open.className = 'chat-account-open';
+open.textContent = fa ? 'رفتن' : 'Switch';
+open.addEventListener('click', () => switchChatAccount(account.n));
+row.append(open);
+}
+if (account.n > 0) {
+const remove = document.createElement('button');
+remove.type = 'button';
+remove.className = 'chat-account-remove';
+remove.title = fa ? 'حذف حساب' : 'Remove account';
+remove.setAttribute('aria-label', remove.title);
+const icon = document.createElement('i');
+icon.className = 'fas fa-trash';
+remove.append(icon);
+remove.addEventListener('click', () => removeChatAccount(account.n));
+row.append(remove);
+}
+box.append(row);
+}
+const add = document.getElementById('chatAccountAdd');
+if (add) add.classList.toggle('hidden', !api || accounts.length >= (api?.ACCOUNTS_MAX || 3));
+}
+/* The quick switcher: the chat list's avatar opens it, as Telegram's menu does. */
+async function openChatAccountSwitcher() {
+const fa = state.language === 'fa';
+const api = chatAccountsApi();
+const accounts = chatAccountList();
+const options = accounts.map((account) => ({
+value: `a${account.n}`,
+label: `${account.active ? '✓ ' : ''}${chatAccountLabel(account)}${account.unread ? ` (${account.unread})` : ''}`,
+}));
+if (api && accounts.length < api.ACCOUNTS_MAX) options.push({ value: 'add', label: fa ? '+ افزودن حساب' : '+ Add account' });
+const choice = await PoorijaDialogs.choose(fa ? 'حساب چت را انتخاب کنید. هر حساب هویت، مخاطبان و گفتگوهای خودش را دارد.' : 'Choose a chat account. Each has its own identity, contacts and conversations.', options, { title: fa ? 'حساب‌ها' : 'Accounts' }).catch(() => null);
+if (!choice) return;
+if (choice === 'add') { await addChatAccount(); return; }
+const n = Number(String(choice).slice(1));
+if (Number.isInteger(n)) await switchChatAccount(n);
+}
+window.switchChatAccount = switchChatAccount;
+window.addChatAccount = addChatAccount;
+window.removeChatAccount = removeChatAccount;
+window.chatAccountList = chatAccountList;
+window.openChatAccountSwitcher = openChatAccountSwitcher;
+window.renderChatAccountsUi = renderChatAccountsUi;
+window.addEventListener('poorija:unlock', () => {
+setTimeout(() => {
+renderChatAccountsUi();
+let switched = null;
+try { switched = sessionStorage.getItem('poorija_account_switched'); sessionStorage.removeItem('poorija_account_switched'); } catch (_error) { switched = null; }
+if (switched !== null) {
+const account = chatAccountList().find((item) => String(item.n) === switched);
+if (account) showNotification(state.language === 'fa' ? `حساب «${chatAccountLabel(account)}» باز شد` : `Switched to "${chatAccountLabel(account)}"`, 'success');
+}
+}, 1200);
+});
+document.getElementById('chatAccountAdd')?.addEventListener('click', () => addChatAccount());
+/* A notice names the account it is for (owner "pid" or "pid:aN"); tapping it
+   opens that account when it is another account of the open profile. */
+function openChatAccountByOwner(owner) {
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+if (!api || !profile?.pid || state.isLocked || !owner) return false;
+const [pid, tag] = String(owner).split(':');
+if (pid !== profile.pid) return false;
+const n = tag && /^a\d$/.test(tag) ? Number(tag.slice(1)) : 0;
+if (!api.listAccounts(profile).includes(n) || api.activeAccount(profile) === n) return false;
+switchChatAccount(n);
+return true;
+}
+let pendingAccountOwner = '';
+try {
+const match = String(window.location.hash || '').match(/[#&]account=([^&]+)/);
+if (match) {
+pendingAccountOwner = decodeURIComponent(match[1]);
+history.replaceState(null, '', window.location.href.replace(/[#&]account=[^&]+/, ''));
+}
+} catch (_error) { pendingAccountOwner = ''; }
+navigator.serviceWorker?.addEventListener?.('message', (event) => {
+if (event.data?.type !== 'poorija-open-account') return;
+if (!openChatAccountByOwner(event.data.account)) pendingAccountOwner = String(event.data.account || '');
+});
+window.addEventListener('poorija:unlock', () => {
+setTimeout(async () => {
+let owner = pendingAccountOwner;
+pendingAccountOwner = '';
+/* The Android app: which account the tapped notice was for (UnifiedPush.kt). */
+if (!owner && window.__POORIJA_NATIVE_MOBILE__ && window.PoorijaDesktop?.invoke) {
+try { owner = String(await window.PoorijaDesktop.invoke('notice_open_account') || ''); } catch (_error) { owner = ''; }
+}
+if (owner) openChatAccountByOwner(owner);
+}, 1500);
+});
+/* A notice tapped while the Android app was already open behind it. */
+document.addEventListener('visibilitychange', async () => {
+if (document.visibilityState !== 'visible' || state.isLocked || !window.__POORIJA_NATIVE_MOBILE__ || !window.PoorijaDesktop?.invoke) return;
+try { const owner = String(await window.PoorijaDesktop.invoke('notice_open_account') || ''); if (owner) openChatAccountByOwner(owner); } catch (_error) { /* desktop or older shell */ }
+});
+
 /* ---- the decoy profile, made clean once ---------------------------------------
  *
- * Versions before 2.21.10 opened the decoy over the real profile's memory when it
+ * Versions before 2.21.11 opened the decoy over the real profile's memory when it
  * was entered at the lock screen, and saved what they found into the decoy: the
  * real conversations, the real name and the real chat identity (with which the
  * decoy then went online and kept receiving the real profile's mail, shown under

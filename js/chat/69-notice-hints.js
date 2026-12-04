@@ -129,12 +129,30 @@ function noticeDbOpen() {
     request.onerror = () => reject(request.error);
   });
 }
+/* One record per chat account ('keys:<owner>', js/vault-profiles.js ownerId),
+   so the notices of every account of the open profile can say who wrote; and
+   'open' names the open profile, so the worker never uses another profile's
+   keys (opening the decoy must not leave the real contacts' names readable on
+   its lock screen). The single 'keys' record of earlier versions goes. */
+function noticeOwner() {
+  try { return typeof profileOwnerId === 'function' ? String(profileOwnerId() || 'default') : 'default'; } catch (_error) { return 'default'; }
+}
+function noticeOpenProfile() {
+  return noticeOwner().split(':')[0];
+}
+function noticeAccountLabel() {
+  return String(chatState.profile?.name || '').trim().slice(0, 40);
+}
 async function noticeStoreWrite(record) {
   const db = await noticeDbOpen();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction('kv', 'readwrite');
-      if (record) tx.objectStore('kv').put(record, 'keys'); else tx.objectStore('kv').delete('keys');
+      const store = tx.objectStore('kv');
+      store.delete('keys');
+      store.put(noticeOpenProfile(), 'open');
+      if (record) store.put({ ...record, owner: noticeOwner(), label: noticeAccountLabel() }, `keys:${noticeOwner()}`);
+      else store.delete(`keys:${noticeOwner()}`);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
@@ -192,13 +210,16 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
   try {
     const native = window.__POORIJA_NATIVE_MOBILE__ && /Android/i.test(navigator.userAgent || '') ? window.PoorijaDesktop : null;
     if (native?.invoke) {
-      const record = wants.s || wants.p
-        ? JSON.stringify({
+      const record = JSON.stringify(wants.s || wants.p
+        ? {
+          owner: noticeOwner(),
+          profile: noticeOpenProfile(),
+          label: noticeAccountLabel(),
           list: Object.entries(keys.per).map(([id, mine]) => ({ s: mine.s || '', p: mine.p || '', name: noticeSavedName(audience.get(id)) })),
           show: wants,
           at: keys.at,
-        })
-        : '';
+        }
+        : { owner: noticeOwner(), profile: noticeOpenProfile(), off: true });
       await native.invoke('notice_keys_native_set', { record });
     }
   } catch (error) {
@@ -423,6 +444,9 @@ Object.defineProperties(globalThis, {
   "noticeFromB64": { get() { return noticeFromB64; }, set(value) { noticeFromB64 = value; }, configurable: true },
   "noticeKeysOf": { get() { return noticeKeysOf; }, set(value) { noticeKeysOf = value; }, configurable: true },
   "noticeDbOpen": { get() { return noticeDbOpen; }, set(value) { noticeDbOpen = value; }, configurable: true },
+  "noticeOwner": { get() { return noticeOwner; }, set(value) { noticeOwner = value; }, configurable: true },
+  "noticeOpenProfile": { get() { return noticeOpenProfile; }, set(value) { noticeOpenProfile = value; }, configurable: true },
+  "noticeAccountLabel": { get() { return noticeAccountLabel; }, set(value) { noticeAccountLabel = value; }, configurable: true },
   "noticeStoreWrite": { get() { return noticeStoreWrite; }, set(value) { noticeStoreWrite = value; }, configurable: true },
   "noticeOpeningKey": { get() { return noticeOpeningKey; }, set(value) { noticeOpeningKey = value; }, configurable: true },
   "noticeRandomKey": { get() { return noticeRandomKey; }, set(value) { noticeRandomKey = value; }, configurable: true },

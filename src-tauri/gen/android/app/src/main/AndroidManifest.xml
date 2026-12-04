@@ -118,6 +118,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- UnifiedPush AND_3: the distributor binds this before it delivers a
+             message, which starts a closed (stopped) app so the broadcast
+             reaches it (UnifiedPush.kt RaiseToForegroundService). -->
+        <service
+            android:name=".RaiseToForegroundService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
+
         <!-- FCM, for notifications while the app is closed (PushService.kt).
              Not exported: Firebase delivers to it inside this app. -->
         <service

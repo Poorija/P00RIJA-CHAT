@@ -413,7 +413,6 @@ async function fetchFromSibling(conversationKey, messageId, { quiet = false } = 
    or off on any device, it is carried to the others (sealed, like any sync
    bundle), and the newest word wins. */
 const SIBLING_AUTO_MAX_TRIES = 3;
-const SIBLING_AUTO_BUDGET_SHARE = 0.85;
 const siblingAuto = { timer: 0, running: false, again: false, tries: new Map(), done: 0, left: 0, full: false };
 
 function deviceSyncAllSetting() {
@@ -491,18 +490,21 @@ async function runSiblingAutoPull() {
   try {
     const candidates = await siblingAutoCandidates();
     siblingAuto.left = candidates.length;
-    let used = Number((await mediaStorageStats()).bytes || 0);
+    /* Limited only by the device's free space, with a margin kept free. It was
+       a fixed share of 512 MB, so a sync stopped at about 435 MB on a phone with
+       tens of gigabytes free. */
+    let free = await mediaFreeBytes();
     for (const { conversationKey, entry } of candidates) {
       if (!deviceSyncAllEnabled() || !siblingDevicesOnline().length) break;
       const size = Number(entry.size || 0);
-      if (used + size > MEDIA_BUDGET_BYTES * SIBLING_AUTO_BUDGET_SHARE) { siblingAuto.full = true; break; }
+      if (free - size < MEDIA_LOW_SPACE_BYTES) { siblingAuto.full = true; break; }
       siblingAuto.tries.set(entry.id, (siblingAuto.tries.get(entry.id) || 0) + 1);
       const outcome = entry.downloadUrl ? 'done' : await fetchFromSibling(conversationKey, entry.id, { quiet: true });
       siblingAuto.left = Math.max(0, siblingAuto.left - 1);
       if (outcome === 'done') {
         siblingAuto.done += 1;
         siblingAuto.tries.delete(entry.id);
-        used += size;
+        free -= size;
       } else if (outcome !== 'busy') {
         failed += 1;
       }
@@ -528,7 +530,7 @@ async function runSiblingAutoPull() {
 function siblingAutoPullStatus() {
   if (!deviceSyncAllEnabled()) return '';
   if (siblingAuto.running && siblingAuto.left) return t(`در حال همگام‌سازی… ${siblingAuto.left} فایل مانده`, `Syncing… ${siblingAuto.left} file(s) left`);
-  if (siblingAuto.full) return t('فضای داخلی برنامه نزدیک سقف است؛ بقیه با دکمهٔ «دریافت از دستگاه دیگر».', 'The in-app store is nearly full; the rest come with the "Fetch" button.');
+  if (siblingAuto.full) return t('فضای خالی دستگاه رو به پایان است؛ بقیه پس از آزاد کردن جا یا با دکمهٔ «دریافت از دستگاه دیگر» می‌آیند.', 'The device is nearly out of space; the rest come once room is freed, or with the "Fetch" button.');
   if (siblingAuto.done) return t(`${siblingAuto.done} فایل از دستگاه دیگر رسید.`, `${siblingAuto.done} file(s) arrived from your other device.`);
   return '';
 }
@@ -570,7 +572,6 @@ Object.defineProperties(globalThis, {
   "keepSiblingFile": { get() { return keepSiblingFile; }, set(value) { keepSiblingFile = value; }, configurable: true },
   "fetchFromSibling": { get() { return fetchFromSibling; }, set(value) { fetchFromSibling = value; }, configurable: true },
   "SIBLING_AUTO_MAX_TRIES": { get() { return SIBLING_AUTO_MAX_TRIES; }, set() { throw new TypeError('Assignment to constant variable SIBLING_AUTO_MAX_TRIES.'); }, configurable: true },
-  "SIBLING_AUTO_BUDGET_SHARE": { get() { return SIBLING_AUTO_BUDGET_SHARE; }, set() { throw new TypeError('Assignment to constant variable SIBLING_AUTO_BUDGET_SHARE.'); }, configurable: true },
   "siblingAuto": { get() { return siblingAuto; }, set() { throw new TypeError('Assignment to constant variable siblingAuto.'); }, configurable: true },
   "deviceSyncAllSetting": { get() { return deviceSyncAllSetting; }, set(value) { deviceSyncAllSetting = value; }, configurable: true },
   "deviceSyncAllEnabled": { get() { return deviceSyncAllEnabled; }, set(value) { deviceSyncAllEnabled = value; }, configurable: true },

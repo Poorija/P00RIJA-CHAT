@@ -50,6 +50,7 @@ object UnifiedPush {
     /** Identifies this app to the distributor; any stable string will do. */
     private const val INSTANCE = "p00rija-chat"
     private const val CHANNEL_ID = "poorija_messages"
+    const val EXTRA_ACCOUNT = "poorija_account"
 
     // The UnifiedPush v2 intent vocabulary.
     const val ACTION_MESSAGE = "org.unifiedpush.android.connector.MESSAGE"
@@ -245,16 +246,26 @@ object UnifiedPush {
         val call = kind.startsWith("call") || kind.startsWith("gcall")
         val plain = if (call) (payload?.optString("body")?.takeIf { it.isNotBlank() } ?: fallbackBody ?: (if (fa) "تماس ورودی" else "Incoming call"))
             else (if (fa) "پیام جدید" else "New message")
-        show(context, said?.first ?: fallbackTitle ?: "P00RIJA Chat", said?.second ?: plain, said != null, said?.first)
+        show(context, said?.title ?: fallbackTitle ?: "P00RIJA Chat", said?.body ?: plain, said != null, said?.title, said?.owner.orEmpty(), said?.label.orEmpty())
     }
 
-    private fun show(context: Context, title: String, body: String, revealing: Boolean, who: String?) {
+    /* owner/label: the chat account the notice is for (NoticeHint.kt); the label
+       is shown under the title when several accounts are on this phone, and a
+       tap opens that account (MainActivity hands it to the webview). */
+    /* The same notice for one the app raised itself (NoticeHint.showFromApp). */
+    fun showLocal(context: Context, title: String, body: String, revealing: Boolean, who: String?, owner: String, label: String) =
+        show(context, title, body, revealing, who, owner, label)
+
+    private fun show(context: Context, title: String, body: String, revealing: Boolean, who: String?, owner: String = "", label: String = "") {
         ensureChannel(context)
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
+            ?.apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (owner.isNotEmpty()) putExtra(EXTRA_ACCOUNT, owner)
+            }
         val pending = launch?.let {
             PendingIntent.getActivity(
-                context, 0, it,
+                context, owner.hashCode(), it,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
@@ -262,6 +273,7 @@ object UnifiedPush {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .apply { if (label.isNotBlank()) setSubText(label) }
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -277,7 +289,7 @@ object UnifiedPush {
                replaces the other's instead of adding a second. */
             /* One notice per contact when the notice names them (as messengers
                do); one shared notice otherwise, replaced by the next. */
-            NotificationManagerCompat.from(context).notify(if (who.isNullOrBlank()) "poorija-chat" else "poorija-chat:$who", 0, notification)
+            NotificationManagerCompat.from(context).notify(if (who.isNullOrBlank()) "poorija-chat" else "poorija-chat:$owner:$who", 0, notification)
         } catch (error: Throwable) {
             /* Catching only SecurityException here meant a refused
                POST_NOTIFICATIONS was handled and everything else -- a channel
@@ -326,7 +338,13 @@ class UnifiedPushReceiver : BroadcastReceiver() {
                 }
             }
             UnifiedPush.ACTION_MESSAGE -> {
-                val bytes = intent.getByteArrayExtra("bytes")
+                /* The UnifiedPush spec names the body "bytesMessage" (what ntfy
+                   sends); "bytes" and the string "message" are read too for
+                   other distributors. Reading only "bytes" lost every body: the
+                   notice fell back to the plain line in the phone's language. */
+                val bytes = intent.getByteArrayExtra("bytesMessage")
+                    ?: intent.getByteArrayExtra("bytes")
+                    ?: intent.getStringExtra("message")?.toByteArray(Charsets.UTF_8)
                 val payload = try { bytes?.let { org.json.JSONObject(String(it, Charsets.UTF_8)) } } catch (_: Throwable) { null }
                 UnifiedPush.notifyPayload(context, payload)
                 UnifiedPush.acknowledge(context, intent.getStringExtra("id").orEmpty())
@@ -334,5 +352,25 @@ class UnifiedPushReceiver : BroadcastReceiver() {
             UnifiedPush.ACTION_UNREGISTERED,
             UnifiedPush.ACTION_REGISTRATION_FAILED -> UnifiedPush.clearEndpoint(context)
         }
+    }
+}
+
+/**
+ * UnifiedPush AND_3 "raise to foreground": the distributor binds this service
+ * for a few seconds before it sends a message.
+ *
+ * Binding is what brings a closed app back: Android does not deliver a
+ * broadcast to an app the system or the person has stopped (swiped away on
+ * phones that stop apps, or force-stopped), but it does start a service that
+ * another app binds, and starting it takes the app out of the stopped state.
+ * Without this, ntfy logged "targetHasService=false", sent the broadcast, and a
+ * stopped app never saw it. The bind also lends the distributor's foreground
+ * importance, so the notice is raised at once.
+ */
+class RaiseToForegroundService : android.app.Service() {
+    override fun onBind(intent: Intent?): android.os.IBinder = binder
+
+    private companion object {
+        val binder = android.os.Binder()
     }
 }
