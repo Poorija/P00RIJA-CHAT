@@ -24,73 +24,16 @@
  *   - a hint that does not open, switches that are off and missing keys all give
  *     the fixed line it always was;
  *   - turned off again, the keys go and so does the hint. */
-import fs from 'node:fs';
-import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { openApp, identity, importIdentity, browser, waitFor, mailbox } from './_chat-harness.mjs';
+import { loadWorker } from './_sw-worker.mjs';
 import { createChecks } from './_check.mjs';
 
-const SW = fileURLToPath(new URL('../../sw.js', import.meta.url));
 const { results, check } = createChecks({ maxDetail: 260, entry: (_name, ok) => Boolean(ok) });
 const decode = (card) => JSON.parse(Buffer.from(card.replace('poorija-chat-v1:', ''), 'base64').toString('utf8'));
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
 const FIXED = 'Encrypted chat update received.';
 
-/* The worker, with a notification list and an IndexedDB the test fills. */
-function loadWorker(record) {
-  const handlers = new Map();
-  const shown = [];
-  const self = {
-    location: new URL('https://example.test/index.html'),
-    addEventListener(type, fn) { if (!handlers.has(type)) handlers.set(type, []); handlers.get(type).push(fn); },
-    skipWaiting() {},
-    crypto: webcrypto,
-    clients: { matchAll: async () => [{ visibilityState: 'hidden', focused: false, url: 'https://example.test/index.html', postMessage() {} }] },
-    registration: {
-      async showNotification(title, options) { shown.push({ title, ...options }); },
-      async getNotifications() { return []; },
-    },
-    navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/124.0 Safari/537.36' },
-    indexedDB: record === undefined ? undefined : {
-      open() {
-        const request = {};
-        queueMicrotask(() => {
-          request.result = {
-            createObjectStore() {},
-            close() {},
-            /* The worker reads every record (one per chat account, sw.js
-               readNoticeKeys); this one is stored under the name earlier
-               versions used, which the worker still reads. */
-            transaction: () => ({ objectStore: () => {
-              const answer = (value) => { const req = {}; queueMicrotask(() => { req.result = value; req.onsuccess?.(); }); return req; };
-              return {
-                get: () => answer(record),
-                getAllKeys: () => answer(record ? ['keys'] : []),
-                getAll: () => answer(record ? [record] : []),
-              };
-            } }),
-          };
-          request.onsuccess?.();
-        });
-        return request;
-      },
-    },
-    caches: { open: async () => ({ addAll: async () => {}, put: async () => {}, match: async () => undefined }), keys: async () => [], delete: async () => true },
-  };
-  const sandbox = { self, caches: self.caches, fetch: async () => { throw new Error('offline'); }, URL, console, setTimeout, clearTimeout, Promise, Response: class {}, Request: class {}, TextDecoder, TextEncoder, atob: (text) => Buffer.from(text, 'base64').toString('binary') };
-  sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(SW, 'utf8'), sandbox, { filename: 'sw.js' });
-  return {
-    shown,
-    push: async (payload) => {
-      const waits = [];
-      for (const fn of handlers.get('push') || []) fn({ data: { json: () => payload, text: () => JSON.stringify(payload) }, waitUntil: (p) => waits.push(p) });
-      await Promise.all(waits);
-    },
-  };
-}
 const aes = (raw, usages) => webcrypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, usages);
 async function seal(raw, value) {
   const iv = webcrypto.getRandomValues(new Uint8Array(12));

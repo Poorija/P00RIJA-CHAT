@@ -234,7 +234,9 @@ async function castPollVote(entryId, optionIndex) {
   const payload = await encryptForSession(session, new TextEncoder().encode(JSON.stringify(body)), 'rich');
   const outbound = { type: 'rich', id: generateId('vote'), createdAt: new Date().toISOString(), payload };
   if (session.connection?.open) safeConnectionSend(session.connection, outbound, 'poll-vote');
-  else await sendSealedRelay(target, session, outbound, { createdAt: outbound.createdAt });
+  /* A vote changes a tally; it is not a message. Ringing for it woke a phone
+     to a notice with nothing new behind it when the app was opened. */
+  else await sendSealedRelay(target, session, outbound, { createdAt: outbound.createdAt, notify: false });
 }
 
 function applyIncomingVote(conversationId, body) {

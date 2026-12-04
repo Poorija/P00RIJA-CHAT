@@ -21,6 +21,7 @@ const { ExpressPeerServer } = require('peer');
 const webpush = require('web-push');
 const { pushKindFor, pushBodyFor, pushTagFor, normalizePushLang, pushSendOptions, sanitizeNoticeHint } = require('./lib/push-wording.js');
 const { createNativePush, sanitizeNativeToken } = require('./lib/native-push.js');
+const pushCarry = require('./lib/push-carry.js');
 const { loadOrCreateRelayIdentity, publicRelayIdentity, formatRelayId, relayPqPrivateKey, relayIdFor } = require('./lib/relay-identity.js');
 const { createRelayPeers, parseTransitPeers, makeIdentityFetcher } = require('./lib/relay-peers.js');
 const { openTransit, transitFacts, sealTransit } = require('./lib/relay-transit.js');

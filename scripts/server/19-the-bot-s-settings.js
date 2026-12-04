@@ -422,6 +422,14 @@ function handleTransitFrame(payload, link) {
     receiveStatusReport(payload, link);
     return;
   }
+  if (payload?.kind === 'push-carry') {
+    receivePushCarry(payload, link);
+    return;
+  }
+  if (payload?.kind === 'push-carried') {
+    receivePushCarried(payload, link);
+    return;
+  }
   if (payload?.kind === 'transit') {
     const outer = transitFacts(payload.envelope);
     if (outer.toRelay && outer.toRelay !== relayIdentity.id) {

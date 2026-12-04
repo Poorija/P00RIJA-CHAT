@@ -108,6 +108,68 @@ function disconnectRestrictedPeer(record, restriction) {
   }, 1500);
 }
 
+/* A push this relay cannot get to the service, posted by another relay of the
+ * family instead (scripts/lib/push-carry.js says why and what is handed over).
+ * Over the authenticated link, as a status request goes, never as a transit
+ * envelope: only a relay this one has proved is family is asked, and only a
+ * relay that has proved itself family to the carrier is listened to. */
+const PUSH_CARRY_HOSTS = pushCarry.parseCarryHosts(process.env.CHAT_PUSH_CARRY_HOSTS);
+const PUSH_CARRY_WAIT_MS = 15000;
+const pushCarryWaits = new Map();
+function carryPush(request) {
+  const ids = [...familyIds()].filter((id) => id !== relayIdentity.id && relayPeers.linkFor(id));
+  return new Promise((resolve) => {
+    const tryNext = () => {
+      const id = ids.shift();
+      if (!id) { resolve({ status: 0, by: '' }); return; }
+      const ref = crypto.randomBytes(8).toString('hex');
+      const timer = setTimeout(() => { pushCarryWaits.delete(ref); tryNext(); }, PUSH_CARRY_WAIT_MS);
+      pushCarryWaits.set(ref, {
+        peer: id,
+        done: (status) => {
+          clearTimeout(timer);
+          pushCarryWaits.delete(ref);
+          /* Delivered, or the service's own word that the endpoint is gone: both
+             are answers. Anything else, the next relay is asked. */
+          if ((status >= 200 && status < 300) || status === 404 || status === 410) resolve({ status, by: id });
+          else tryNext();
+        },
+      });
+      let sent = false;
+      try { sent = Boolean(relayPeers.linkFor(id)?.send({ kind: 'push-carry', ref, ...request })); } catch (_error) { sent = false; }
+      if (!sent) { clearTimeout(timer); pushCarryWaits.delete(ref); tryNext(); }
+    };
+    tryNext();
+  });
+}
+function receivePushCarried(payload, link) {
+  const wait = pushCarryWaits.get(String(payload.ref || ''));
+  if (!wait || wait.peer !== link?.peerId) return;
+  wait.done(pushCarry.carryAnswer({ type: 'push-carried', status: payload.status })?.status || 0);
+}
+const PUSH_CARRY_PER_MINUTE = 240;
+const pushCarryCounts = new Map();
+function receivePushCarry(payload, link) {
+  const ref = /^[a-f0-9]{16}$/.test(String(payload.ref || '')) ? payload.ref : '';
+  if (!ref) return;
+  const answer = (status) => { try { link.send({ kind: 'push-carried', ref, status }); } catch (_error) { /* the link went */ } };
+  if (!isFamilyPeer(link?.peerId)) { answer(0); return; }
+  const now = Date.now();
+  const seen = pushCarryCounts.get(link.peerId);
+  if (!seen || now - seen.since > 60000) pushCarryCounts.set(link.peerId, { since: now, count: 1 });
+  else if (++seen.count > PUSH_CARRY_PER_MINUTE) { answer(0); return; }
+  const request = pushCarry.readCarryRequest({ ...payload, type: 'push-carry' });
+  if (!request) { answer(0); return; }
+  /* The carrier checks the address as it checks its own subscribers': public
+     answers only, and no redirect followed. It never carries on again. */
+  pushEndpointIsReachable(request.endpoint).then(async (reachable) => {
+    if (!reachable) { answer(0); return; }
+    const response = await fetch(request.endpoint, { method: 'POST', headers: request.headers, body: request.body, redirect: 'manual', signal: AbortSignal.timeout(10000) });
+    if (response.ok) console.log(`[Push] carried one for ${String(link.peerId).slice(0, 12)} (${response.status}).`);
+    answer(response.status);
+  }).catch(() => answer(0));
+}
+
 async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
   const fingerprint = sanitizeFingerprint(toFingerprint);
   const key = pushIndexKey(fingerprint);
@@ -224,11 +286,41 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
     }
   };
 
+  /* Sent from here, or, when this relay cannot reach the service at all, by
+     another relay of the family. `build` makes the request only when it is
+     needed: a Web Push request is encrypted and signed here either way. */
+  const deliver = async (endpoint, direct, build) => {
+    const carried = async (original) => {
+      const request = pushCarry.carryRequest(await build());
+      const { status, by } = request ? await carryPush(request) : { status: 0, by: '' };
+      if (status >= 200 && status < 300) {
+        console.log(`[Push] carried by ${by.slice(0, 12)}: this relay cannot reach ${new URL(endpoint).hostname}.`);
+        return;
+      }
+      const error = new Error(status ? `the carrying relay was answered ${status}` : `cannot reach ${new URL(endpoint).hostname}, and no relay of the family carried it`);
+      if (status) error.statusCode = status;
+      else if (original) error.cause = original;
+      throw error;
+    };
+    if (pushCarry.carriedFirst(endpoint, PUSH_CARRY_HOSTS)) return carried(null);
+    try {
+      return await direct();
+    } catch (error) {
+      if (!pushCarry.unreachableError(error)) throw error;
+      return carried(error);
+    }
+  };
+
   const remaining = [];
   let pruned = false;
   await Promise.all(subscriptions.map(async (subscription) => {
     try {
-      if (subscription.type === 'unifiedpush') await sendUnifiedPush(subscription);
+      if (subscription.type === 'unifiedpush') {
+        await deliver(subscription.endpoint, () => sendUnifiedPush(subscription), async () => {
+          if (!await pushEndpointIsReachable(subscription.endpoint)) return null;
+          return { endpoint: subscription.endpoint, headers: { 'Content-Type': 'application/json' }, body: payloadFor(subscription) };
+        });
+      }
       else if (subscription.type === 'fcm' || subscription.type === 'apns') {
         /* The installed app, closed or not (scripts/lib/native-push.js). The
            same words the other routes carry: what happened, never who or what. */
@@ -249,7 +341,15 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
         if (subscription.type === 'fcm') await nativePush.sendFcm(subscription.token, notice);
         else await nativePush.sendApns(subscription.token, Boolean(subscription.sandbox), notice);
       }
-      else await webpush.sendNotification(subscription, payloadFor(subscription), pushSendOptions(kind));
+      else {
+        /* A timeout of its own: without one a service this relay cannot reach
+           held the send open for as long as the kernel took to give up. */
+        const options = { ...pushSendOptions(kind), timeout: 10000 };
+        await deliver(subscription.endpoint, () => webpush.sendNotification(subscription, payloadFor(subscription), options), async () => {
+          const details = webpush.generateRequestDetails(subscription, payloadFor(subscription), options);
+          return { endpoint: details.endpoint, headers: details.headers, body: details.body };
+        });
+      }
       remaining.push(subscription);
     } catch (error) {
       if ([404, 410].includes(error?.statusCode)) {

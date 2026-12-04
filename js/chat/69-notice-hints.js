@@ -71,10 +71,13 @@ function noticeKindOf(entry = {}) {
   if (entry.type === 'voice') return 'voice';
   if (entry.type === 'location' || entry.type === 'live-location') return 'location';
   if (entry.type === 'file' || entry.type === 'file-start') {
+    /* The sender's own history entry keeps no mime (the file-start message
+       does), so the name's extension stands in when neither says. */
     const mime = String(entry.mime || '').toLowerCase();
-    if (entry.photo === true || mime.startsWith('image/')) return 'photo';
-    if (mime.startsWith('video/')) return 'video';
-    if (mime.startsWith('audio/')) return 'audio';
+    const ext = String(entry.name || '').toLowerCase().split('.').pop();
+    if (entry.photo === true || mime.startsWith('image/') || (!mime && /^(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/.test(ext))) return 'photo';
+    if (entry.video === true || mime.startsWith('video/') || (!mime && /^(mp4|mov|webm|m4v|mkv)$/.test(ext))) return 'video';
+    if (mime.startsWith('audio/') || (!mime && /^(mp3|m4a|aac|ogg|opus|wav|flac)$/.test(ext))) return 'audio';
     return 'file';
   }
   return 'text';
@@ -248,8 +251,15 @@ async function sendNoticeKeyToPeer(peer, mine) {
     const payload = await encryptForSession(session, new TextEncoder().encode(JSON.stringify(body)), 'notice-key');
     if (typeof safeConnectionSend === 'function' && safeConnectionSend(session.connection, { type: 'notice-key', v: 3, payload, createdAt }, 'notice-key')) return true;
   }
-  const prekeyLive = peer.prekeyPublic && (!peer.prekeyExpiresAt || Date.parse(peer.prekeyExpiresAt) > Date.now());
-  if (!prekeyLive || typeof sendSealedRelay !== 'function') return false;
+  /* Through the relays, sealed as an ordinary message to this contact is: under
+     their prekey when there is one, otherwise under their identity key. A
+     contact on ANOTHER relay never has a prekey here (it travels with presence,
+     which a relay gives only its own clients), and requiring one meant nobody
+     on another relay was ever given a key, so every notice they sent this
+     person said only "new message" (iOS report, 2026-12-04; crossrelaynotice).
+     requireSealed still refuses a plain envelope, and sendSealedRelay refuses the
+     identity key for a contact owed a seal with both halves (prekeyHybridOwed). */
+  if (typeof sendSealedRelay !== 'function') return false;
   return Boolean(await sendSealedRelay(peer, session || null, { type: 'notice-key', ...body, createdAt }, { createdAt, notify: false, requireSealed: true }));
 }
 function noticeAudience() {
@@ -273,8 +283,12 @@ async function giveNoticeKeysToContacts({ revoked = [] } = {}) {
   const given = chatState.prefs.noticeGivenTo && typeof chatState.prefs.noticeGivenTo === 'object' ? chatState.prefs.noticeGivenTo : {};
   let sent = 0;
   const peerOf = (id) => (chatState.peers || []).find((item) => (item.fingerprint || item.peerId) === id);
+  /* Anybody with a key to seal to: a live channel, a prekey, or their identity
+     key (a contact on another relay). Whether a seal can really be made is
+     sendNoticeKeyToPeer's answer; an attempt that cannot is tried again later. */
   const reachable = (peer) => chatState.sessions.get(peer.peerId)?.connection?.open
-    || (peer.prekeyPublic && (!peer.prekeyExpiresAt || Date.parse(peer.prekeyExpiresAt) > Date.now()));
+    || (peer.prekeyPublic && (!peer.prekeyExpiresAt || Date.parse(peer.prekeyExpiresAt) > Date.now()))
+    || Boolean(peer.publicKeyData);
   /* A contact whose key was taken back and who could not be told at once stays
      owed the word: it is kept as 'REVOKE' and sent whenever they can be reached,
      instead of being forgotten (and the contact left believing a key that is gone). */
@@ -380,7 +394,7 @@ async function noticeHintFor(peerRecord, message) {
        the part only has to exist: it is made even when this profile has no name
        (it was skipped, and a receiver with only "show sender" on saw nothing). */
     const name = String(chatState.profile?.name || '').trim().slice(0, 48) || '-';
-    const body = { k: noticeKindOf(entry), t: noticeTextOf(entry) };
+    const body = { k: noticeKindOf(entry.mime || !message.mime ? entry : { ...entry, mime: message.mime }), t: noticeTextOf(entry) };
     for (const device of devices) {
       if (device.s && name) names.push(await noticeSeal(device.s, { n: name, at: Date.now() }, [NOTICE_NAME_BYTES]));
       if (device.p) bodies.push(await noticeSeal(device.p, { ...body, at: Date.now() }, NOTICE_BODY_BUCKETS));

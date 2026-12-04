@@ -520,6 +520,11 @@ async function resendParkedMessages(peerRecord) {
     const ok = await sendSealedRelay(peerRecord, session, outbound, {
       createdAt: outbound.createdAt,
       ...(space ? { scope: 'group' } : {}),
+      /* Only what was parked (or never left) rings again. A copy the relay had
+         already taken for where they live is very likely already theirs, and
+         ringing for it woke a phone to a notice with no new message behind it:
+         the copy is dropped as a duplicate when the app opens. It still goes. */
+      notify: !(['relayed', 'sent'].includes(entry.status) && !(Array.isArray(entry.parkedFor) && entry.parkedFor.includes(peerRecord.fingerprint))),
     });
     if (!ok) continue;
     resent += 1;

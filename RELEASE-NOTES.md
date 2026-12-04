@@ -1,3 +1,43 @@
+# P00RIJA Chat 2.21.12
+
+Version 2.21.12 · build chat-v54
+
+**Fixed — notifications from a contact on another relay**
+
+- With "Show sender" and "Show message" on, a notice for a message from a contact
+  on a different relay said only "New encrypted message". The keys that open the
+  name and preview parts were never handed to a contact on another relay: the app
+  waited for a prekey of theirs, and prekeys only reach contacts on the same relay.
+  They now go sealed to the contact's identity key, and the notice shows who wrote
+  and what, with the app closed, in the background (iOS), and when the contact has
+  moved to a third relay.
+- A photo is announced as "Photo", not "File".
+- A poll vote, and a second copy of a message the other side most likely already
+  has, no longer wake the phone: these were notices with nothing new behind them
+  when the app was opened. The copy is still sent.
+
+**Fixed — Android notices with the app closed, on some relays**
+
+- One of the relays cannot reach ntfy.sh at all, so a phone whose relay it is was
+  never woken. A relay that cannot reach a push service now hands the notice it
+  built to another relay of the same network, which delivers it unchanged; that
+  relay learns the phone's push address and the size of a notice it cannot read
+  (SECURITY.md).
+
+**Changed**
+
+- The "Keep running in the background" setting on Android, and the notice it shows,
+  said that new messages do not arrive while the app is in the background. That is
+  not so for notifications, which come through the push app (ntfy) either way; the
+  setting only makes the app reopen faster, and both texts now say so.
+
+**Checked**
+
+- Messages, photos, albums, files, voice messages, groups and group calls, one-to-one
+  voice and video calls, on one relay, across relays, with no direct connection, and
+  through a relay someone has moved away from: each arrives once, and no mailbox on
+  any relay keeps it afterwards.
+
 # P00RIJA Chat 2.21.11
 
 Version 2.21.11 · build chat-v53

@@ -96,6 +96,19 @@ These are known, documented properties, not vulnerabilities:
   part the sender's device sealed for this device (AES-256-GCM, keys only this
   device holds), as Web Push and UnifiedPush do; the app opens it on the phone.
   It can be turned off in the notification settings.
+- **A push one relay cannot deliver is posted by another relay of the family.**
+  Some relays' networks cannot reach some push services (one cannot reach
+  ntfy.sh at all). Such a relay hands the request it already built to another
+  relay of its operator's signed directory, over their authenticated link, and
+  that relay posts it unchanged. The carrier learns the phone's push address and
+  the size of a notice it cannot read: a Web Push body is encrypted to the device
+  and signed by the first relay, a UnifiedPush body is the fixed wording plus the
+  sealed part above. Only relays of the same family ask or are asked.
+- **The notice keys travel sealed to the contact's identity key** when the
+  contact is on another relay and no prekey of theirs is at hand (prekeys travel
+  with a relay's presence, so a contact on another relay never has one). The
+  identity seal has no forward secrecy of its own; what it carries is only the
+  pair of keys that opens the name and preview parts of a notice.
 - **Locking hides; it does not erase keys.** A locked app goes on receiving, so
   the key that opens the stored data stays in memory until the tab or the app is
   closed.
@@ -200,6 +213,16 @@ These are known, documented properties, not vulnerabilities:
   «نمایش فرستنده» یا «نمایش پیام» روشن است، بخشی هم که دستگاه فرستنده برای این دستگاه مهر کرده
   (AES-256-GCM با کلیدهایی که فقط این دستگاه دارد) همراهش می‌آید، مثل Web Push و UnifiedPush؛
   برنامه آن را روی خود گوشی باز می‌کند. در تنظیمات اعلان می‌شود خاموشش کرد.
+- **پوشی که یک رله نمی‌تواند برساند را رلهٔ دیگری از همان خانواده می‌فرستد.** شبکهٔ بعضی
+  رله‌ها به بعضی سرویس‌های پوش راه ندارد (یکی اصلاً به ntfy.sh نمی‌رسد). چنین رله‌ای درخواستی را
+  که خودش ساخته، از راه پیوند احراز‌شده به رلهٔ دیگری از فهرست امضاشدهٔ همان گرداننده می‌دهد و آن
+  رله همان را بی‌تغییر می‌فرستد. رلهٔ حامل نشانی پوش گوشی و اندازهٔ اعلانی را می‌بیند که نمی‌تواند
+  بخواند: بدنهٔ Web Push برای خود دستگاه رمز شده و رلهٔ اول امضایش کرده، و بدنهٔ UnifiedPush همان
+  جملهٔ ثابت به‌اضافهٔ بخش مهرشدهٔ بالاست. فقط رله‌های یک خانواده از هم می‌خواهند یا برای هم می‌فرستند.
+- **کلیدهای اعلان مهرشده با کلید هویت مخاطب می‌روند،** وقتی مخاطب روی رلهٔ دیگری است و prekey
+  تازه‌ای از او در دست نیست (prekey همراه حضور یک رله می‌آید، پس مخاطبِ رلهٔ دیگر هیچ‌وقت ندارد).
+  مهر هویت به‌تنهایی پنهان‌ماندگی پیشرو ندارد؛ آنچه می‌برد فقط جفت کلیدی است که بخش نام و پیش‌نمایش
+  اعلان را باز می‌کند.
 - **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
   کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
 - **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ

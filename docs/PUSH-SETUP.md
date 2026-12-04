@@ -50,3 +50,21 @@ Restart the relay container. Its log then says `[Push] FCM is on …` and
 
 The apps register by themselves (Settings › Notifications › *Notifications while
 the app is closed*, on by default) the next time they open and every six hours.
+
+## 4. A relay that cannot reach a push service
+
+Some networks cannot reach some push services; one of the Iranian relays times
+out on every connection to `ntfy.sh`. When a relay cannot reach the service (a
+connection that times out, is refused or does not resolve), it hands the
+request it built to another relay of its signed directory over their link, and
+that relay posts it unchanged. The log says `[Push] carried by <relay>` on the
+first relay and `[Push] carried one for <relay>` on the carrier. Nothing has to
+be set for this.
+
+To skip the ten-second wait on a host a relay is known not to reach, name it:
+
+```
+CHAT_PUSH_CARRY_HOSTS=ntfy.sh          comma-separated; subdomains included
+```
+
+Pushes to those hosts go to another relay of the family at once.

@@ -116,10 +116,16 @@ class KeepAliveService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("P00RIJA Chat")
             // Deliberately not "connected": Android freezes the webview when
-            // the app is backgrounded, so nothing arrives until it is opened.
-            // Claiming otherwise on a lock screen would be a lie the user only
-            // discovers by missing a message.
-            .setContentText("Kept in memory — open the app to receive waiting messages.")
+            // the app is backgrounded. Notices come through the push
+            // distributor (UnifiedPush), which this service has nothing to do
+            // with; the old line read as if push needed it, and an owner
+            // turned it on for that reason.
+            .setContentText(
+                if (java.util.Locale.getDefault().language == "fa")
+                    "برای باز شدن سریع در حافظه مانده است. اعلان‌ها بدون این هم می‌رسند."
+                else
+                    "Kept in memory for a fast return. Notifications arrive without it."
+            )
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
