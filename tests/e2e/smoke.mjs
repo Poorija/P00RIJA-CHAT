@@ -137,9 +137,11 @@ check('both reaction bars exist', chat.reactionBars===2, String(chat.reactionBar
 
 console.log('\n===== nothing threw =====');
 console.log('  missing: ' + JSON.stringify(failedRequests));
-/* The app probes its own origin for a relay at /chat-health. The static dev
-   server has no relay, so those 404s are the expected answer, not a gap. */
-const isRelayProbe = (u)=>/\/chat-health/.test(u) || /\/turn-config/.test(u) || /\/peerjs/.test(u);
+/* The app probes its own origin for a relay (/chat-health, /relay-identity,
+   /turn-config, ...). The static dev server has no relay, so those 404s are the
+   expected answer, not a gap. The same list as relayPaths above: a second,
+   shorter list here failed CI from 2.21 on, when /relay-identity was added. */
+const isRelayProbe = (u)=>relayPaths.test(u);
 const realMisses = failedRequests.filter(u=>!isRelayProbe(u));
 const realErrors = errors.filter(e=>!/Failed to load resource/.test(e));
 check('nothing is missing from the package', realMisses.length===0, JSON.stringify(realMisses));

@@ -443,8 +443,29 @@
   /* The desktop app, not the phone shells and not a browser (js/desktop-bridge.js). */
   const desktopShell = () => document.documentElement.classList.contains('desktop-runtime');
 
+  /* The test's answer is written after the page is drawn (a sealed round
+     trip): redraw the page when it comes. */
+  const noticeSwitchedOn = () => Boolean(el('chatNoticeShowSender')?.checked || el('chatNoticeShowPreview')?.checked);
+  /* The status line as the chat would write it now (the old pane's copy is
+     written only when that pane is drawn). */
+  const noticeKeyStatusText = () => {
+    try { if (typeof global.renderNoticeKeyStatus === 'function') global.renderNoticeKeyStatus(); } catch (_error) { /* the chat is not up yet */ }
+    return textOf('chatNoticeKeyStatus');
+  };
+  let noticeWatch = null;
+  function watchNoticeTest() {
+    if (noticeWatch) return;
+    /* Only the test's answer: the status line is rewritten by every drawing of
+       this page, and watching it would redraw without end. */
+    const nodes = ['chatNoticeTestResult'].map(el).filter(Boolean);
+    if (!nodes.length) return;
+    noticeWatch = new MutationObserver(() => { if (stack[stack.length - 1] === 'notifications') refresh(); });
+    nodes.forEach((node) => noticeWatch.observe(node, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
+  }
+
   definePage('notifications', {
     title: () => t('اعلان‌ها و صداها', 'Notifications and sounds'),
+    onBuild: () => watchNoticeTest(),
     blocks: [{
       native: () => {
         const permission = textOf('notificationPermissionHint');
@@ -462,6 +483,13 @@
             toggle({ icon: 'fa-user', tile: '#ff9f0a', label: t('نمایش نام فرستنده', 'Show the sender\'s name'), source: 'chatNoticeShowSender' }),
             toggle({ icon: 'fa-message', tile: '#30b0c7', label: t('نمایش متن پیام یا نوع رسانه', 'Show the message or the kind of media'), source: 'chatNoticeShowPreview' }),
           ], [hintOf('chatNoticeShowSender'), hintOf('chatNoticeShowPreview')].filter(Boolean).join(' '))
+          /* The test notification and the key status (js/chat/69-notice-hints.js):
+             in the old settings pane only until 2.24.1, so this page never
+             showed them. Only with the name or the message on: off, there is
+             nothing for a test to show. */
+          + (noticeSwitchedOn() ? group(t('آزمایش اعلان', 'Test a notification'), [
+            buttonsRow([{ label: t('ارسال اعلان آزمایشی', 'Send a test notification'), icon: 'fa-paper-plane', fn: press('chatNoticeTestBtn') }]),
+          ], [noticeKeyStatusText(), el('chatNoticeTestResult')?.classList.contains('hidden') ? '' : textOf('chatNoticeTestResult')].filter(Boolean).join(' ')) : '')
           + group(t('زنگ تماس', 'Call ringtone'), [
             choice({ icon: 'fa-phone-volume', tile: '#34c759', label: t('صدا', 'Sound'), source: 'chatRingtoneSelect' }),
             buttonsRow([

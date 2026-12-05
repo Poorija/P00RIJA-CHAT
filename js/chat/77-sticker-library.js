@@ -164,6 +164,14 @@ function noteStickerKnown(fingerprint, hash) {
     try { saveEncrypted(STICKER_KNOWN_KEY, Object.fromEntries(stickerKnown || [])); } catch (_error) { /* next change */ }
   }, 1500);
 }
+/* A contact removed: what this device knew of their stickers goes with them. */
+function forgetStickersKnownBy(names) {
+  const map = stickerKnownMap();
+  let changed = false;
+  for (const name of names || []) if (name && map.delete(name)) changed = true;
+  if (!changed) return;
+  try { saveEncrypted(STICKER_KNOWN_KEY, Object.fromEntries(map)); } catch (_error) { /* next change */ }
+}
 function stickerKnownBy(peerRecord, hash) {
   const fingerprint = peerRecord?.fingerprint || '';
   if (!fingerprint || !hash) return false;
@@ -248,6 +256,7 @@ Object.defineProperties(globalThis, {
   "stickerKnownMap": { get() { return stickerKnownMap; }, set(value) { stickerKnownMap = value; }, configurable: true },
   "stickerKnownSaveTimer": { get() { return stickerKnownSaveTimer; }, set(value) { stickerKnownSaveTimer = value; }, configurable: true },
   "noteStickerKnown": { get() { return noteStickerKnown; }, set(value) { noteStickerKnown = value; }, configurable: true },
+  "forgetStickersKnownBy": { get() { return forgetStickersKnownBy; }, set(value) { forgetStickersKnownBy = value; }, configurable: true },
   "stickerKnownBy": { get() { return stickerKnownBy; }, set(value) { stickerKnownBy = value; }, configurable: true },
   "stickerTidyDone": { get() { return stickerTidyDone; }, set(value) { stickerTidyDone = value; }, configurable: true },
   "tidyStickerStorage": { get() { return tidyStickerStorage; }, set(value) { tidyStickerStorage = value; }, configurable: true },

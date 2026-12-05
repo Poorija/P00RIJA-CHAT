@@ -159,6 +159,26 @@ try {
   await flip(BARAN, 'chatNoticeShowPreview', true);
   const given = await waitFor(ARIA, (who) => { const peer = findPeerByAnyKey(who); const list = noticeDevicesOf(peer); return list.length > 0 && Boolean(list[0].s && list[0].p); }, { arg: fp.BARAN, timeoutMs: 60000 });
   check('turned on, the contact is handed the two keys', given === true);
+
+  /* The messenger's Notifications page draws its own rows: until 2.24.1 the test
+     button and the key status were only in the old pane, out of sight (owner,
+     2026-12-05: "there is nothing in Notifications"). */
+  const testPage = await BARAN.evaluate(async () => {
+    window.switchTab?.('settings');
+    await new Promise((r) => setTimeout(r, 600));
+    window.PoorijaSettingsPages?.open('notifications');
+    await new Promise((r) => setTimeout(r, 900));
+    const pill = [...document.querySelectorAll('.msgr-pill')].find((node) => node.getClientRects().length && /test notification|اعلان آزمایشی/i.test(node.textContent));
+    const before = [...document.querySelectorAll('.msgr-group-foot')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join(' | ');
+    pill?.click();
+    await new Promise((r) => setTimeout(r, 2500));
+    const after = [...document.querySelectorAll('.msgr-group-foot')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join(' | ');
+    window.switchTab?.('chat');
+    return { pill: Boolean(pill), before, after };
+  });
+  check('the Notifications page shows "Send a test notification"', testPage.pill, JSON.stringify(testPage).slice(0, 300));
+  check('and how many contacts have confirmed the keys', /confirmed|تأیید کرده‌اند/.test(testPage.before), testPage.before.slice(0, 200));
+  check('pressing it says what happened, on the same page', testPage.after !== testPage.before && testPage.after.length > testPage.before.length, testPage.after.slice(-200));
   const mine = await BARAN.evaluate((who) => chatState.prefs.noticeKeys?.per?.[who] || null, fp.ARIA);
   check('the keys are this contact\'s own, kept per contact', Boolean(mine?.s && mine?.p) && mine.s !== mine.p, JSON.stringify(Object.keys((await BARAN.evaluate(() => chatState.prefs.noticeKeys?.per)) || {})));
   const forTheWorker = await BARAN.evaluate(async () => {

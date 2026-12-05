@@ -602,7 +602,10 @@ createdAt: new Date().toISOString(),
  *
  * The default is the lockout's, the most thorough.
  */
-function purgeConversationEverywhere(conversationId, { contact = 'remove', group = 'remove', fromSibling = false, before = '' } = {}) {
+/* quiet: one of many removed at once (Remove unused contacts): no note for the
+   other devices, no write of the history and no redraw here; the caller does
+   those once at the end. */
+function purgeConversationEverywhere(conversationId, { contact = 'remove', group = 'remove', fromSibling = false, before = '', quiet = false } = {}) {
   /* A deletion made on another device of this account reaches this one later,
      and what arrived here after that moment was not part of what was deleted. */
   const beforeMs = before ? (Date.parse(before) || 0) : 0;
@@ -720,6 +723,8 @@ function purgeConversationEverywhere(conversationId, { contact = 'remove', group
         const index = chatState.peers.indexOf(p);
         if (index >= 0) chatState.peers.splice(index, 1);
       });
+      /* Which stickers they have (77-sticker-library.js). */
+      try { if (typeof forgetStickersKnownBy === 'function') forgetStickersKnownBy(names); } catch (error) { /* kept until the next change */ }
       /* What this device learnt about reaching them. */
       let prefsChanged = false;
       ['turnChoices', 'pathChoices'].forEach((field) => {
@@ -738,7 +743,7 @@ function purgeConversationEverywhere(conversationId, { contact = 'remove', group
   try { saveEncrypted(CHAT_SESSION_KEYS_STORAGE_KEY, chatState.sessionKeys); }
   catch (error) { /* nothing to persist to */ }
 
-  storeHistory({ immediate: true });
+  if (!quiet) storeHistory({ immediate: true });
   /* Asked for before the older part of a long history was read: it is trimmed
      to the same moment once it is here. */
   if (beforeMs && !historyArchive.loaded) {
@@ -767,7 +772,7 @@ function purgeConversationEverywhere(conversationId, { contact = 'remove', group
     group: isGroup ? group : '',
     deletedAt: before || new Date().toISOString(),
   };
-  if (typeof noteConversationDeleted === 'function') {
+  if (!quiet && typeof noteConversationDeleted === 'function') {
     noteConversationDeleted(deletion, { announce: !fromSibling }).catch((error) => console.warn('[Chat] noting a deletion failed:', error));
   }
   if (names.has(chatState.activeConversationId) || names.has(chatState.activePeerClientId)) {
@@ -776,6 +781,7 @@ function purgeConversationEverywhere(conversationId, { contact = 'remove', group
     chatState.activeReactionMessageId = '';
     try { clearMessageContext(); } catch (error) { /* nothing open */ }
   }
+  if (quiet) return isGroup ? 'group' : 'conversation';
   try { updateChatShellMode(); } catch (error) { /* not mounted */ }
   try { renderPeers(); renderActivePeer(); renderMessages(); } catch (error) { /* not mounted */ }
   return isGroup ? 'group' : 'conversation';

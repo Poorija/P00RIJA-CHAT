@@ -954,26 +954,56 @@ return hit ? `record found (${hit.username || hit.peerId})` : 'NO RECORD CARRIES
 body.textContent = lines.join('\n');
 body.hidden = false;
 });
-// Presence hands us every peer the relay has ever seen, and they all get kept.
-// One device had 220 records taking 1.2 MB, none of which carried a message or
-// a key. Drop the ones the list already hides — nothing reachable is lost.
+// Presence hands us every peer the relay has ever seen, and they all get kept;
+// a conversation deleted with "keep the contact" leaves its card too. One
+// device had 220 such records taking 1.2 MB. They are the ones the chat list
+// already hides: never written to, or written to and then deleted. Each goes
+// the whole way, as "delete conversation and contact" does it
+// (purgeConversationEverywhere): the card with its picture, the session keys,
+// anything left of the history and its files, drafts, calls, what was learnt
+// about reaching them. A member of a group stays: the group writes to them by
+// that card. A block outlives the card, as it always does.
+function inSomeGroup(peer) {
+const ids = new Set([peer.fingerprint, peer.peerId, peer.trustedFingerprint].filter(Boolean));
+return (chatState.spaces?.groups || []).some((space) => [...(Array.isArray(space.members) ? space.members : []), space.ownerFingerprint, space.ownerPeerId]
+  .some((member) => (typeof member === 'string' ? [member] : [member?.fingerprint, member?.peerId]).some((id) => id && ids.has(id))));
+}
+function unusedContactRecords() {
+return chatState.peers.filter((peer) => !isSelfPeerRecord(peer) && !peer.groupMember && !inSomeGroup(peer) && !shouldShowConversation(peer));
+}
+function chatStoredBytes() {
+return [CHAT_CONTACTS_STORAGE_KEY, CHAT_HISTORY_STORAGE_KEY, CHAT_SESSION_KEYS_STORAGE_KEY, CHAT_CALLS_STORAGE_KEY, CHAT_DRAFTS_STORAGE_KEY, CHAT_PREFS_STORAGE_KEY]
+  .reduce((sum, key) => sum + ((() => { try { return (localStorage.getItem(key) || '').length; } catch (_error) { return 0; } })()), 0);
+}
 document.getElementById('chatPruneContactsBtn')?.addEventListener('click', async () => {
-const before = chatState.peers.length;
-const keep = chatState.peers.filter((peer) => isSelfPeerRecord(peer) || shouldShowConversation(peer));
-const removed = before - keep.length;
-if (!removed) {
+const unused = unusedContactRecords();
+if (!unused.length) {
 notify(t('مخاطب بی‌استفاده‌ای پیدا نشد.', 'No unused contacts to remove.'), 'info');
 return;
 }
 if (!await PoorijaDialogs.confirm(t(
-`${removed} مخاطب بدون پیام و بدون کلید حذف شود؟ گفتگوهای دارای پیام دست نمی‌خورند.`,
-`Remove ${removed} contacts that carry no messages and no keys? Conversations with history are untouched.`,
+`${unused.length} مخاطب بدون گفتگو پاک شود؟ یعنی کسانی که هرگز با آن‌ها گفتگو نکرده‌اید یا گفتگویشان را پاک کرده‌اید. کارت مخاطب، عکسش، کلیدهای نشست و هرچه از او روی این دستگاه مانده پاک می‌شود. گفتگوهای دارای پیام و اعضای گروه‌ها دست نمی‌خورند.`,
+`Remove ${unused.length} contacts with no conversation — people you never wrote to, or whose conversation you deleted? Their card and picture, session keys and anything else of theirs left on this device go. Conversations with messages and members of your groups are untouched.`,
 ))) return;
-chatState.peers = keep;
+const bytesBefore = chatStoredBytes();
+let removed = 0;
+for (const peer of unused) {
+  const key = (() => { try { return getConversationKey(peer); } catch (_error) { return ''; } })() || peer.fingerprint || peer.peerId || '';
+  if (key) try { purgeConversationEverywhere(key, { contact: 'remove', quiet: true }); } catch (error) { console.warn('[Chat] removing an unused contact failed:', error?.message || error); }
+  /* A record the purge did not match by any of its ids goes all the same. */
+  const left = chatState.peers.indexOf(peer);
+  if (left >= 0) chatState.peers.splice(left, 1);
+  removed += 1;
+}
 saveContacts();
+storeHistory({ immediate: true });
+try { if (typeof syncNoticeKeys === 'function') await syncNoticeKeys(); } catch (_error) { /* their notice keys go at the next sync */ }
+try { updateChatShellMode(); } catch (_error) { /* not mounted */ }
 renderPeers();
 renderActivePeer();
-notify(t(`${removed} مخاطب بی‌استفاده حذف شد.`, `${removed} unused contacts removed.`), 'success');
+renderMessages();
+const freed = Math.max(0, bytesBefore - chatStoredBytes());
+notify(t(`${removed} مخاطب بی‌استفاده پاک شد${freed ? ` (${Math.round(freed / 1024)} کیلوبایت آزاد شد)` : ''}.`, `${removed} unused contacts removed${freed ? ` (${Math.round(freed / 1024)} KB freed)` : ''}.`), 'success');
 });
 // --- group calls ---------------------------------------------------------
 document.getElementById('chatGroupCallMuteBtn')?.addEventListener('click', toggleGroupCallMute);

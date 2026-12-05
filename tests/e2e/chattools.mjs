@@ -68,7 +68,9 @@ const withDead = await A.evaluate(async () => {
   field.value = 'http://127.0.0.1:1';        /* nothing listens here */
   field.dispatchEvent(new Event('input', { bubbles: true }));
   const rows = await Promise.all(window.__chatToolsProbe.candidates()
-    .filter((o) => o.includes(':1'))
+    /* Exactly the dead address: includes(':1') also caught a live relay on a
+       port such as 18624 (the gate's), which answered. */
+    .filter((o) => /^http:\/\/127\.0\.0\.1:1\/?$/.test(o))
     .map((o) => fetch(`${o}/chat-health`).then(() => 'answered').catch(() => 'refused')));
   field.value = before;
   field.dispatchEvent(new Event('input', { bubbles: true }));

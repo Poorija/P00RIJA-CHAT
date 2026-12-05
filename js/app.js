@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.24.0';
+const APP_VERSION_SEMVER = '2.24.1';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v56';
+  return 'chat-v57';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -5428,7 +5428,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.24.0-chat-v56';
+const reloadKey = 'poorija-sw-reload-2.24.1-chat-v57';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5441,7 +5441,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.24.0-chat-v56', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.24.1-chat-v57', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -6621,7 +6621,7 @@ function getPinUnlockRecord() {
 try {
 const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
 if (record?.v === 2 && Array.isArray(record.slots) && record.slots.length === PIN_SLOT_COUNT) return record;
-/* 2.24.0 kept one slot, the password unpadded: read as slot 0 of two. */
+/* 2.24.1 kept one slot, the password unpadded: read as slot 0 of two. */
 if (record?.v === 1 && record.cipher && record.iv && record.salt) {
 return { v: 2, iterations: record.iterations, tries: record.tries || 0, slots: [{ salt: record.salt, iv: record.iv, cipher: record.cipher, legacy: true }, pinFillerSlot()] };
 }
@@ -6637,7 +6637,7 @@ try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* not
 function pinLocalSlots() {
 let local = {};
 try { local = JSON.parse(localStorage.getItem(PIN_SLOT_LOCAL_KEY) || '{}') || {}; } catch (_error) { local = {}; }
-/* A 2.24.0 record (one slot, read as slot 0) belongs to the profile that set it,
+/* A 2.24.1 record (one slot, read as slot 0) belongs to the profile that set it,
    which in practice is the primary one. */
 if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) {
 try { if (JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null')?.v === 1 && profileIsPrimaryHere()) local = { mine: 0 }; } catch (_error) { /* none */ }
@@ -6783,7 +6783,7 @@ setPinLocalSlots({ ...local, [which]: index });
 setPinKeys({ ...pinKeys(), [which]: pinB64(sealed.rawKey) });
 }
 /* A new password for the profile whose slot this is: sealed again under the same
-   K, so the PIN goes on opening it. Without K (a slot from before 2.24.0) the PIN
+   K, so the PIN goes on opening it. Without K (a slot from before 2.24.1) the PIN
    is turned off instead, as before. */
 async function resealPinSlot(which, password) {
 const record = getPinUnlockRecord();
@@ -7135,7 +7135,7 @@ const stored = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
 try { const raw = JSON.parse(stored || '{}'); raw.tries = tries; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* counted next time */ }
 return { result: 'retry', message: fa ? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.` : `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.` };
 }
-/* 2.24.0's single unpadded slot becomes a padded one now that the PIN is known. */
+/* 2.24.1's single unpadded slot becomes a padded one now that the PIN is known. */
 /* A slot from an older version (no key of its own) is sealed again now that
    the PIN is known, so it survives the next password change. */
 const older = !record.slots[found.index]?.wrap;
@@ -8370,7 +8370,7 @@ try { const owner = String(await window.PoorijaDesktop.invoke('notice_open_accou
 
 /* ---- the decoy profile, made clean once ---------------------------------------
  *
- * Versions before 2.24.0 opened the decoy over the real profile's memory when it
+ * Versions before 2.24.1 opened the decoy over the real profile's memory when it
  * was entered at the lock screen, and saved what they found into the decoy: the
  * real conversations, the real name and the real chat identity (with which the
  * decoy then went online and kept receiving the real profile's mail, shown under

@@ -1,3 +1,43 @@
+# P00RIJA Chat 2.24.1
+
+Version 2.24.1 · build chat-v57
+
+**Fixed — "Send a test notification" could not be found**
+
+- The button, the line saying how many contacts have confirmed your
+  notification keys, and the test's answer were missing from Settings →
+  Notifications and sounds. They are there now, under "Test a notification",
+  whenever the sender's name or the message is shown in notices.
+
+**Fixed — "Remove unused contacts" left most of them behind**
+
+- It took contacts nobody talks to, and those whose conversation was deleted,
+  off the list, and left the rest of what the device kept about them. Each one
+  now goes completely: the card and picture, session keys, anything left of
+  the history and its files, drafts, call records, what was learnt about
+  reaching them and which stickers they have. Conversations with messages,
+  contacts added by hand and members of your groups stay. The app says how
+  much room was freed.
+- It also removed the cards of group members, which the group needs to write
+  to them; it no longer does.
+
+**Fixed — the project's automatic tests on GitHub**
+
+- One check expected the app to ask a server without a relay only three
+  questions; it asks four. The app was fine; the check is corrected.
+
+**Stickers (unchanged, checked)**
+
+- Each sticker is kept on the device once, whether it came in a pack or alone,
+  however often it is sent or received. To a contact who is away a sticker
+  travels with its picture, so it arrives without the sender coming back
+  online; over a live connection to someone who already has it, only its name.
+
+**Checked**
+
+- A new suite for removing unused contacts; notices, the settings pages,
+  deleting conversations, stickers and sending to someone away.
+
 # P00RIJA Chat 2.24.0
 
 Version 2.24.0 · build chat-v56
