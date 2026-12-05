@@ -19,6 +19,9 @@
 const CONVERSATION_PREF_FIELDS = ['chatThemeId', 'messageToneId', 'ringtoneId'];
 const INFO_BATCH = 90;
 const INFO_CATEGORIES = [
+  /* Every photo and video together, newest first; a tap opens the viewer,
+     which moves through them in the order they were sent. */
+  { id: 'media', fa: 'مدیا', en: 'Media', icon: 'fas fa-images', grid: true },
   { id: 'photos', fa: 'عکس‌ها', en: 'Photos', icon: 'fas fa-image', grid: true },
   { id: 'videos', fa: 'ویدیوها', en: 'Videos', icon: 'fas fa-film', grid: true },
   { id: 'music', fa: 'موسیقی', en: 'Music', icon: 'fas fa-music' },
@@ -119,6 +122,7 @@ function collectConversationItems(id) {
     if (!infoEntryListed(entry)) continue;
     const kind = infoKindOf(entry);
     if (kind) items[kind].push({ entry });
+    if (kind === 'photos' || kind === 'videos') items.media.push({ entry });
     const text = [entry.type === 'text' || !entry.type ? entry.text : '', entry.caption].filter(Boolean).join(' ');
     if (!text) continue;
     new Set(text.match(INFO_LINK_PATTERN) || []).forEach((found) => {
@@ -264,7 +268,7 @@ function infoItemHtml(category, item) {
     const thumb = fileThumbs.get(entry.id);
     return `<button type="button" class="ci-tile" data-ci-open="${infoEsc(entry.id)}" ${thumb ? '' : `data-ci-thumb="${infoEsc(entry.id)}"`} aria-label="${infoEsc(`${infoItemName(item)} · ${meta}`)}">
         ${thumb ? `<img src="${thumb}" alt="">` : `<i class="${category.icon}" aria-hidden="true"></i>`}
-        ${category.id === 'videos' ? '<span class="ci-tile-play" aria-hidden="true"><i class="fas fa-play"></i></span>' : ''}
+        ${category.id === 'videos' || (category.id === 'media' && infoKindOf(entry) === 'videos') ? '<span class="ci-tile-play" aria-hidden="true"><i class="fas fa-play"></i></span>' : ''}
       </button>`;
   }
   if (category.id === 'links') {
@@ -386,6 +390,10 @@ function stopRingtoneLoopForPreview() {
 }
 
 async function openInfoItem(entryId) {
+  /* From the Media tab, a photo or a video opens in the media viewer among the
+     others of this conversation, when it is here to show; from Photos or
+     Videos, in the file viewer, with Delete, as before. */
+  if (conversationInfo.view === 'media' && typeof openMediaEntry === 'function' && openMediaEntry(entryId, conversationInfo.id)) return;
   const file = (chatState.fileManagerCache || []).find((item) => item.id === entryId);
   if (file) { await viewLocalFile(entryId); return; }
   /* Not kept on this device: the message itself says how to get it. */

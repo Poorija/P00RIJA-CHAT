@@ -7637,6 +7637,37 @@ html.msgr .pc-thumb.is-video > i {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7) !important;
   pointer-events: none !important;
 }
+html.msgr .pv-img[hidden],
+html.msgr .pv-video-el[hidden],
+html.msgr .pc-img[hidden],
+html.msgr .pc-video[hidden] {
+  display: none !important;
+}
+html.msgr .pv.is-video-item .pv-stage {
+  margin-block: 0 !important;
+  touch-action: pan-y !important;
+}
+html.msgr .pv .pv-video-el {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  background: #000 !important;
+  will-change: transform !important;
+}
+html.msgr .pc-video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  border-radius: 10px !important;
+  background: #000 !important;
+}
+html.msgr .pc-stage {
+  touch-action: pan-y !important;
+}
 
 
 /* ---- 65-themes.css ---- */

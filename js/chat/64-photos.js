@@ -311,7 +311,8 @@ document.addEventListener('click', (event) => {
   event.preventDefault();
   event.stopPropagation();
   if (Date.now() < messageHeldUntil) return;
-  openVideoEntry(button.getAttribute('data-chat-video'));
+  const id = button.getAttribute('data-chat-video');
+  if (!openMediaEntry(id)) openVideoEntry(id);
 }, true);
 
 /* An album: up to 25 pictures and videos sent together arrive as as many
@@ -359,6 +360,42 @@ function photoEntriesOfActiveConversation() {
     && entry.downloadUrl && photoVerdicts.get(entry.id) === 'ok');
 }
 
+/* Every photo and video of the open conversation that is here to show, in
+   the order they were sent: the viewer moves through them with a swipe, as
+   Telegram's and WhatsApp's do. */
+function mediaEntriesOf(conversationId) {
+  const list = chatState.history?.[conversationId] || [];
+  return list.filter((entry) => {
+    if (!entry || entry.type !== 'file' || Number(entry.timerSeconds || 0) > 0 || entry.viewOnce) return false;
+    if (typeof isMessageHidden === 'function' && isMessageHidden(entry)) return false;
+    if (entry.photo) return Boolean(entry.downloadUrl) && photoVerdicts.get(entry.id) === 'ok';
+    if (entry.video) return Boolean(entry.downloadUrl && (typeof safeMediaUrl !== 'function' || safeMediaUrl(entry.downloadUrl)));
+    return false;
+  });
+}
+function mediaItemOf(entry) {
+  if (!entry.video) return photoItemOf(entry);
+  return {
+    id: entry.id,
+    url: typeof safeMediaUrl === 'function' ? safeMediaUrl(entry.downloadUrl) : entry.downloadUrl,
+    name: String(entry.name || '') || `video-${Date.now()}.mp4`,
+    mime: entry.mime || 'video/mp4',
+    caption: entry.caption || '',
+    at: entry.createdAt || '',
+    own: entry.direction === 'out',
+    who: entry.direction === 'out' ? photoText('شما', 'You') : (entry.senderName || activePeer()?.username || ''),
+    entryId: entry.id,
+    video: true,
+  };
+}
+function openMediaEntry(entryId, conversationId = chatState.activeConversationId) {
+  const media = mediaEntriesOf(conversationId);
+  const index = media.findIndex((entry) => entry.id === entryId);
+  if (index < 0) return false;
+  closeVideoViewer();
+  openPhotoViewer({ items: media.map(mediaItemOf), index, kind: 'chat' });
+  return true;
+}
 function photoItemOf(entry) {
   return {
     id: entry.id,
@@ -379,6 +416,7 @@ function photoFileName(entry) {
 }
 
 function openPhotoEntry(entryId) {
+  if (openMediaEntry(entryId)) return;
   const photos = photoEntriesOfActiveConversation();
   const index = photos.findIndex((entry) => entry.id === entryId);
   if (index < 0) return;
@@ -448,8 +486,10 @@ let photoViewer = null;
 
 function closePhotoViewer() {
   if (!photoViewer) return;
-  const { root, onKey, restore } = photoViewer;
+  const { root, onKey, restore, player, made } = photoViewer;
   document.removeEventListener('keydown', onKey, true);
+  try { player?.pause(); player?.removeAttribute('src'); player?.load(); } catch (_error) { /* gone */ }
+  for (const url of made || []) { try { URL.revokeObjectURL(url); } catch (_error) { /* gone */ } }
   root.classList.add('is-closing');
   window.setTimeout(() => root.remove(), 160);
   photoViewer = null;
@@ -485,7 +525,7 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
       <div class="pv-title"><strong data-pv-who></strong><span data-pv-when></span></div>
       <span class="pv-spacer"></span>
     </div>
-    <div class="pv-stage"><img class="pv-img" alt="" draggable="false"></div>
+    <div class="pv-stage"><img class="pv-img" alt="" draggable="false"><video class="pv-video-el" playsinline controls preload="metadata" controlslist="nofullscreen nodownload noremoteplayback" disablepictureinpicture disableremoteplayback hidden></video></div>
     <div class="pv-bottom">
       <div class="pv-caption" data-pv-caption dir="auto"></div>
       <div class="pv-bar">${actions.map((action) => `<button type="button" class="pv-act${action.danger ? ' is-danger' : ''}" data-pv="${action.id}"><i class="fas ${action.icon}" aria-hidden="true"></i><span>${photoEsc(action.label)}</span></button>`).join('')}</div>
@@ -493,11 +533,24 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
   document.body.appendChild(root);
   const stage = root.querySelector('.pv-stage');
   const img = root.querySelector('.pv-img');
+  const player = root.querySelector('.pv-video-el');
+  /* A double tap on the picture would ask the browser for full screen. */
+  player.addEventListener('dblclick', (event) => { event.preventDefault(); event.stopPropagation(); }, true);
+  player.addEventListener('error', () => {
+    if (!items[at]?.video || !player.getAttribute('src')) return;
+    notify(photoText('این ویدیو روی این دستگاه پخش نمی‌شود؛ با دکمهٔ ذخیره آن را بردارید.', 'This video does not play on this device; save it with the button below.'), 'warning');
+  });
+  const made = [];
+  const isVideo = () => Boolean(items[at]?.video);
   const view = { s: 1, x: 0, y: 0 };
   let at = Math.min(Math.max(0, index), items.length - 1);
   let chromeHidden = false;
 
-  const paint = () => { img.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})`; };
+  const paint = () => {
+    const transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})`;
+    img.style.transform = transform;
+    player.style.transform = isVideo() ? `translate3d(${view.x}px, ${view.y}px, 0)` : '';
+  };
   const fit = () => {
     const box = stage.getBoundingClientRect();
     const nw = img.naturalWidth || 1; const nh = img.naturalHeight || 1;
@@ -513,19 +566,42 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
   };
   const reset = (animate) => {
     img.style.transition = animate ? 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)' : 'none';
+    player.style.transition = img.style.transition;
     view.s = 1; view.x = 0; view.y = 0; paint();
   };
   const when = (value) => {
     if (!value) return '';
     try { return new Intl.DateTimeFormat(photoText('fa-IR', 'en-GB'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); } catch (_error) { return ''; }
   };
-  const show = (next, direction = 0) => {
+  const urlFor = async (item) => {
+    if (item.url || typeof item.load !== 'function') return item.url || '';
+    try { item.url = await item.load(); if (item.url) made.push(item.url); } catch (_error) { item.url = ''; }
+    return item.url;
+  };
+  const show = async (next, direction = 0) => {
     at = Math.min(Math.max(0, next), items.length - 1);
     const item = items[at];
+    const mine = at;
+    try { player.pause(); } catch (_error) { /* not playing */ }
+    root.classList.toggle('is-video-item', Boolean(item.video));
     img.style.transition = 'none';
-    img.src = item.url;
+    const url = await urlFor(item);
+    if (mine !== at || !photoViewer || photoViewer.root !== root) return;
+    if (item.video) {
+      img.hidden = true; img.removeAttribute('src');
+      player.hidden = false;
+      if (item.poster) player.poster = item.poster; else player.removeAttribute('poster');
+      player.src = url;
+      player.play?.().catch(() => { /* the person presses play */ });
+    } else {
+      player.hidden = true; player.removeAttribute('src'); try { player.load(); } catch (_error) { /* gone */ }
+      img.hidden = false;
+      img.src = url;
+    }
+    const moving = item.video ? player : img;
+    moving.style.transition = 'none';
     view.s = 1; view.x = direction * 60; view.y = 0; paint();
-    if (direction) requestAnimationFrame(() => { img.style.transition = 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)'; view.x = 0; paint(); });
+    if (direction) requestAnimationFrame(() => { moving.style.transition = 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)'; view.x = 0; paint(); });
     root.querySelector('[data-pv-who]').textContent = item.who || '';
     const count = items.length > 1 ? `${at + 1} / ${items.length}` : '';
     root.querySelector('[data-pv-when]').textContent = [count, when(item.at)].filter(Boolean).join(' · ');
@@ -533,7 +609,8 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
     cap.textContent = item.caption || '';
     cap.hidden = !item.caption;
     const neighbour = items[at + 1] || items[at - 1];
-    if (neighbour) { const warm = new Image(); warm.src = neighbour.url; }
+    if (neighbour && !neighbour.video && neighbour.url) { const warm = new Image(); warm.src = neighbour.url; }
+    root.querySelector('[data-pv="edit"]')?.toggleAttribute('hidden', Boolean(item.video));
     onChange?.(item, at);
   };
   const step = (delta) => {
@@ -548,6 +625,16 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
   let lastTap = { t: 0, x: 0, y: 0 };
   stage.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (isVideo()) {
+      /* The player's own controls (play, the time bar, the volume) sit along
+         its bottom edge: a touch there is theirs, not a swipe. Nothing is
+         captured either, or the controls would never hear the release. */
+      const box = player.getBoundingClientRect();
+      if (event.clientY > box.bottom - 76) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1) drag = { x: event.clientX, y: event.clientY, vx: 0, vy: 0, t: Date.now(), moved: 0, mode: '' };
+      return;
+    }
     stage.setPointerCapture?.(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     img.style.transition = 'none';
@@ -562,7 +649,7 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
   stage.addEventListener('pointermove', (event) => {
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pinch && pointers.size >= 2) {
+    if (pinch && pointers.size >= 2 && !isVideo()) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       view.s = Math.max(1, Math.min(6, pinch.s * d / pinch.d));
@@ -595,7 +682,11 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
     root.style.setProperty('--pv-fade', '1');
     if (view.s > 1.02) return;
     if (mode === 'v' && dy > 110) { closePhotoViewer(); return; }
-    if (mode === 'h' && (Math.abs(dx) > 70 || (Math.abs(dx) / Math.max(quick, 1)) > 0.45)) { step(dx < 0 ? 1 : -1); return; }
+    /* In a right-to-left layout the next one comes from the left, as the
+       thread reads. */
+    const forward = document.documentElement.dir === 'rtl' ? dx > 0 : dx < 0;
+    if (mode === 'h' && (Math.abs(dx) > 70 || (Math.abs(dx) / Math.max(quick, 1)) > 0.45)) { step(forward ? 1 : -1); return; }
+    if (isVideo()) { reset(true); return; }
     if (moved < 8 && quick < 320) {
       const now = Date.now();
       if (now - lastTap.t < 320 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 36) {
@@ -624,6 +715,7 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
   stage.addEventListener('pointerup', finish);
   stage.addEventListener('pointercancel', finish);
   stage.addEventListener('wheel', (event) => {
+    if (isVideo()) return;
     event.preventDefault();
     img.style.transition = 'none';
     view.s = Math.max(1, Math.min(6, view.s * (event.deltaY < 0 ? 1.12 : 1 / 1.12)));
@@ -644,7 +736,7 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
     const action = button.getAttribute('data-pv');
     const item = items[at];
     if (action === 'close') closePhotoViewer();
-    else if (action === 'save') await savePhoto(item);
+    else if (action === 'save') await (item.video ? saveVideo({ downloadUrl: item.url, name: item.name, mime: item.mime }) : savePhoto(item));
     else if (action === 'share') await sharePhoto(item);
     else if (action === 'edit') {
       if (kind === 'avatar') { closePhotoViewer(); openOwnAvatarEditor(item.url); return; }
@@ -668,7 +760,7 @@ function openPhotoViewer({ items, index = 0, kind = 'chat', onChange = null, onR
     }
   });
 
-  photoViewer = { root, onKey, restore: document.activeElement };
+  photoViewer = { root, onKey, restore: document.activeElement, player, made };
   show(at);
   requestAnimationFrame(() => { root.classList.add('is-open'); root.focus({ preventScroll: true }); });
 }
@@ -1309,7 +1401,7 @@ async function openPhotoComposer(files, { onFinished = null } = {}) {
         <button type="button" role="tab" data-pc-mode="file">${photoEsc(photoText('فایل', 'File'))}</button>
       </div>
     </div>
-    <div class="pc-stage"><img class="pc-img" alt="" draggable="false"></div>
+    <div class="pc-stage"><img class="pc-img" alt="" draggable="false"><video class="pc-video" playsinline controls preload="metadata" controlslist="nofullscreen nodownload noremoteplayback" disablepictureinpicture disableremoteplayback hidden></video></div>
     <div class="pc-strip" data-pc-strip></div>
     <div class="pc-foot">
       <div class="pc-tools">
@@ -1324,6 +1416,11 @@ async function openPhotoComposer(files, { onFinished = null } = {}) {
     </div>`;
   document.body.appendChild(root);
   const img = root.querySelector('.pc-img');
+  const player = root.querySelector('.pc-video');
+  const stage = root.querySelector('.pc-stage');
+  /* The video itself, playable before it is sent: from the chosen file, not
+     the still read from it. */
+  const playUrlOf = (item) => { if (!item.playUrl) item.playUrl = URL.createObjectURL(item.file); return item.playUrl; };
   const strip = root.querySelector('[data-pc-strip]');
   const caption = root.querySelector('.pc-caption');
   const note = root.querySelector('[data-pc-note]');
@@ -1331,7 +1428,20 @@ async function openPhotoComposer(files, { onFinished = null } = {}) {
   const urlOf = (item) => item.editedUrl || item.url;
   const paint = () => {
     const item = items[current];
-    img.src = urlOf(item);
+    if (item.video) {
+      img.hidden = true;
+      player.hidden = false;
+      if (player.forItem !== item || !player.getAttribute('src')) {
+        player.forItem = item;
+        if (item.url) player.poster = item.url;
+        player.src = playUrlOf(item);
+      }
+    } else {
+      try { player.pause(); } catch (_error) { /* not playing */ }
+      player.hidden = true; player.removeAttribute('src'); player.forItem = null;
+      img.hidden = false;
+      img.src = urlOf(item);
+    }
     const videos = items.filter((entry) => entry.video).length;
     root.querySelector('[data-pc-title]').textContent = items.length === 1
       ? (videos ? photoText('یک ویدیو', 'One video') : photoText('یک عکس', 'One photo'))
@@ -1351,9 +1461,32 @@ async function openPhotoComposer(files, { onFinished = null } = {}) {
   };
   const close = () => {
     document.removeEventListener('keydown', onKey, true);
+    try { player.pause(); player.removeAttribute('src'); player.load(); } catch (_error) { /* gone */ }
     root.remove();
-    for (const entry of items) { URL.revokeObjectURL(entry.url); if (entry.editedUrl) URL.revokeObjectURL(entry.editedUrl); }
+    for (const entry of items) {
+      URL.revokeObjectURL(entry.url);
+      if (entry.editedUrl) URL.revokeObjectURL(entry.editedUrl);
+      if (entry.playUrl) URL.revokeObjectURL(entry.playUrl);
+    }
   };
+  /* A swipe on the picture moves to the next or the one before, as in the
+     viewer; on a video, not along its controls. */
+  let swipe = null;
+  stage.addEventListener('pointerdown', (event) => {
+    if (items.length < 2 || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (items[current].video && event.clientY > player.getBoundingClientRect().bottom - 76) return;
+    swipe = { x: event.clientX, y: event.clientY, t: Date.now() };
+  });
+  stage.addEventListener('pointerup', (event) => {
+    if (!swipe) return;
+    const dx = event.clientX - swipe.x; const dy = event.clientY - swipe.y; const quick = Date.now() - swipe.t;
+    swipe = null;
+    if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) || quick > 900) return;
+    const forward = document.documentElement.dir === 'rtl' ? dx > 0 : dx < 0;
+    const next = Math.min(items.length - 1, Math.max(0, current + (forward ? 1 : -1)));
+    if (next !== current) { current = next; paint(); }
+  });
+  stage.addEventListener('pointercancel', () => { swipe = null; });
   const onKey = (event) => {
     if (event.key === 'Escape' && !photoEditor) { event.preventDefault(); event.stopPropagation(); close(); onFinished?.({ pictures: [], others: [] }); }
   };
@@ -1374,6 +1507,7 @@ async function openPhotoComposer(files, { onFinished = null } = {}) {
     else if (action === 'remove') {
       const [gone] = items.splice(current, 1);
       URL.revokeObjectURL(gone.url); if (gone.editedUrl) URL.revokeObjectURL(gone.editedUrl);
+      if (gone.playUrl) { try { player.pause(); } catch (_error) { /* not playing */ } player.removeAttribute('src'); player.forItem = null; URL.revokeObjectURL(gone.playUrl); }
       if (!items.length) { close(); onFinished?.({ pictures: [], others }); return; }
       current = Math.min(current, items.length - 1);
       paint();
@@ -1429,6 +1563,7 @@ async function openPhotoComposer(files, { onFinished = null } = {}) {
   return root;
 }
 window.PoorijaPhotos.openPhotoComposer = openPhotoComposer;
+window.PoorijaPhotos.openMediaEntry = openMediaEntry;
 window.PoorijaPhotos.sniff = sniffPhotoBlob;
 window.PoorijaPhotos.compress = compressPhoto;
 window.PoorijaPhotos.photoVerdicts = photoVerdicts;
@@ -1461,6 +1596,9 @@ Object.defineProperties(globalThis, {
   "ALBUM_MAX": { get() { return ALBUM_MAX; }, set() { throw new TypeError('Assignment to constant variable ALBUM_MAX.'); }, configurable: true },
   "groupAlbumBubbles": { get() { return groupAlbumBubbles; }, set(value) { groupAlbumBubbles = value; }, configurable: true },
   "photoEntriesOfActiveConversation": { get() { return photoEntriesOfActiveConversation; }, set(value) { photoEntriesOfActiveConversation = value; }, configurable: true },
+  "mediaEntriesOf": { get() { return mediaEntriesOf; }, set(value) { mediaEntriesOf = value; }, configurable: true },
+  "mediaItemOf": { get() { return mediaItemOf; }, set(value) { mediaItemOf = value; }, configurable: true },
+  "openMediaEntry": { get() { return openMediaEntry; }, set(value) { openMediaEntry = value; }, configurable: true },
   "photoItemOf": { get() { return photoItemOf; }, set(value) { photoItemOf = value; }, configurable: true },
   "photoFileName": { get() { return photoFileName; }, set(value) { photoFileName = value; }, configurable: true },
   "openPhotoEntry": { get() { return openPhotoEntry; }, set(value) { openPhotoEntry = value; }, configurable: true },

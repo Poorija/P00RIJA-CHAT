@@ -90,6 +90,8 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     KeepAliveService.stop(this)
+    /* Open, the messages are in front of the person: the piled-up notices go. */
+    try { NoticeStack.clearAll(applicationContext) } catch (_: Throwable) {}
     /* The window this Activity has now gets the screen guard too. */
     try {
       ScreenGuard.set(this, ScreenGuard.enabled(this))

@@ -440,6 +440,52 @@ chatState.ws.send(JSON.stringify({ type: 'id-proof', sig, deviceSig }));
 console.warn('[Chat] could not answer the relay identity challenge:', error);
 }
 }
+/* Whether the relay has taken this socket's proof of identity.
+ *
+ * Until it has, it hands the socket no mail and refuses every acknowledgement
+ * ("identity-unverified"). It allows 15 seconds for the answer, and a phone
+ * that goes to the background in that window (iOS suspends the page, Android
+ * freezes the web view) answers late or not at all: the socket stayed open and
+ * unproven, nothing in the mailbox reached it, messages waited until both
+ * sides were online, and every receipt raised "the server does not accept this
+ * version" (owner report, 2026-12-05). Now the app says hello again, which
+ * starts a new challenge, whenever its socket is open and unproven. */
+function relaySocketProven() {
+const ws = chatState.ws;
+return Boolean(ws && ws.readyState === WebSocket.OPEN && chatState.relayProvenSocket === ws);
+}
+function noteRelaySocketProven() {
+chatState.relayProvenSocket = chatState.ws || null;
+chatState.reproveTries = 0;
+chatState.reproveNoticeShown = false;
+/* What waited for the proof goes now. */
+try { if (typeof releaseHeldMailAcks === 'function') releaseHeldMailAcks(); } catch (_error) { /* next unlock */ }
+try { if (typeof flushDeferredMailAcks === 'function') flushDeferredMailAcks(); } catch (_error) { /* next time */ }
+}
+function reproveRelaySocket(reason = '') {
+const ws = chatState.ws;
+if (!ws || ws.readyState !== WebSocket.OPEN || relaySocketProven()) return false;
+if (!chatState.clientId || !chatState.identity?.publicKeyData) return false;
+/* A challenge in flight is left to finish: the relay allows it 15 seconds. */
+if (chatState.lastHelloAt && Date.now() - chatState.lastHelloAt < 16000) return false;
+chatState.reproveTries = (chatState.reproveTries || 0) + 1;
+if (chatState.reproveTries > 4) {
+if (!chatState.reproveNoticeShown) {
+chatState.reproveNoticeShown = true;
+notify(t('سرور هویت این دستگاه را هنوز نپذیرفته است؛ اتصال دوباره برقرار می‌شود.', 'The server has not yet accepted this device\'s identity; reconnecting.'), 'warning');
+}
+chatState.reproveTries = 0;
+try { ws.close(); } catch (_error) { /* gone already */ }
+return false;
+}
+console.info('[Chat] the relay has not taken this socket\'s proof; saying hello again', reason);
+try { broadcastHello(); } catch (error) { console.warn('[Chat] hello again failed:', error); return false; }
+return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => reproveRelaySocket('visible'), 1200); });
+document.addEventListener('resume', () => setTimeout(() => reproveRelaySocket('resume'), 1200));
+window.addEventListener('online', () => setTimeout(() => reproveRelaySocket('online'), 2500));
+setInterval(() => { if (!document.hidden) reproveRelaySocket('interval'); }, 20000);
 /* A space record, on its own turn of the sender's queue.
  *
  * The relay stamps the sender from an unauthenticated hello, so the sender
@@ -805,6 +851,7 @@ if (message.type === 'beacon-stored' || message.type === 'beacon-dropped') retur
 if (typeof handleGuestFrame === 'function' && /^(guest-|home-move)/.test(String(message.type || '')) && handleGuestFrame(message)) return;
 /* The account's device roster (58-device-roster.js). */
 if (message.type === 'roster') {
+noteRelaySocketProven();
 /* The relay has taken this device's proof: it is told, signed, that this is
    where the account is. */
 if (message.guest !== true && typeof announceHomeSoon === 'function') announceHomeSoon();
@@ -891,10 +938,12 @@ return;
 return;
 }
 if (message.reason === 'identity-unverified') {
-notify(t(
-'سرور این نسخه از برنامه را تأیید نمی‌کند؛ لطفاً برنامه را دوباره بارگذاری یا به‌روزرسانی کنید.',
-'The server does not accept this version of the app; please reload or update it.',
-), 'error');
+/* Not a version the server refuses: this socket's proof has not been taken
+   (a phone that slept through the challenge). Asked again, quietly; the
+   user hears of it only if that keeps failing (reproveRelaySocket). */
+chatState.relayProvenSocket = null;
+chatState.lastHelloAt = 0;
+setTimeout(() => reproveRelaySocket('refused'), 300);
 }
 const entry = chatState.pendingRelayTags?.get(String(message.tag || ''));
 if (entry) {
@@ -2901,8 +2950,13 @@ const meter = createTransferMeter(file.size);
 const label = transferBannerLabel(kind, file.name);
 setTransferBanner(label, 0, { owner });
 /* A sticker they already have goes as its name only; their device asks for
-   the bytes if it turns out not to (77-sticker-library.js). */
+   the bytes if it turns out not to (77-sticker-library.js). Only over a live
+   channel, where that question is answered at once: sent by name through the
+   mailbox to somebody away, a receiver without it had to wait for the sender
+   to be online too (owner report, 2026-12-05). A sticker is small; the bytes
+   go with it, and the receiver still keeps one copy of each. */
 const byRef = kind === 'sticker' && Boolean(extra?.stickerHash) && !(timerSeconds > 0) && !privateSend
+&& Boolean(session.connection?.open)
 && typeof stickerKnownBy === 'function' && stickerKnownBy(peer, extra.stickerHash);
 if (byRef) startMessage.byRef = 1;
 const ok = await sendBlobChunks(file, {
@@ -2945,8 +2999,9 @@ if (!wasRefused) {
 notify(t('ارسال فایل کامل نشد؛ دوباره تلاش کنید.', 'The file transfer did not finish; please try again.'), 'warning');
 }
 } else {
-if (kind === 'sticker' && extra?.stickerHash && typeof noteStickerKnown === 'function') noteStickerKnown(peer.fingerprint, extra.stickerHash);
 const wentLive = Boolean(session.connection?.open);
+/* Known to them once it went over a live channel; mail may still be waiting. */
+if (wentLive && kind === 'sticker' && extra?.stickerHash && typeof noteStickerKnown === 'function') noteStickerKnown(peer.fingerprint, extra.stickerHash);
 markMessageStatus(getConversationKey(peer), historyId, wentLive ? 'sent' : 'queued');
 setTransferBanner(t('ارسال شد', 'Sent'), 100, { owner });
 if (!wentLive) noteRelayRoute(peer);
@@ -3809,6 +3864,9 @@ Object.defineProperties(globalThis, {
   "relayProofBytes": { get() { return relayProofBytes; }, set(value) { relayProofBytes = value; }, configurable: true },
   "signRelayProof": { get() { return signRelayProof; }, set(value) { signRelayProof = value; }, configurable: true },
   "handleIdentityChallenge": { get() { return handleIdentityChallenge; }, set(value) { handleIdentityChallenge = value; }, configurable: true },
+  "relaySocketProven": { get() { return relaySocketProven; }, set(value) { relaySocketProven = value; }, configurable: true },
+  "noteRelaySocketProven": { get() { return noteRelaySocketProven; }, set(value) { noteRelaySocketProven = value; }, configurable: true },
+  "reproveRelaySocket": { get() { return reproveRelaySocket; }, set(value) { reproveRelaySocket = value; }, configurable: true },
   "handleSpaceSyncMessage": { get() { return handleSpaceSyncMessage; }, set(value) { handleSpaceSyncMessage = value; }, configurable: true },
   "serverUpdateTimer": { get() { return serverUpdateTimer; }, set(value) { serverUpdateTimer = value; }, configurable: true },
   "hideServerUpdateNotice": { get() { return hideServerUpdateNotice; }, set(value) { hideServerUpdateNotice = value; }, configurable: true },

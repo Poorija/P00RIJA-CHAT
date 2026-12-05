@@ -1,3 +1,61 @@
+# P00RIJA Chat 2.23.0
+
+Version 2.23.0 · build chat-v55
+
+**Fixed — messages sent while you were away arrived only once both sides were online**
+
+- The relay gives a newly connected device 15 seconds to prove its identity and
+  holds its mail until it has. A phone that went to sleep in those 15 seconds (the
+  app put in the background right after it opened, a slow network) stayed
+  connected but unproven: it got none of the messages waiting for it, and every
+  receipt it sent was refused. The app now proves itself again on its own, when
+  it comes back to the screen, when the network returns, and every 20 seconds
+  until the relay accepts it; receipts wait until then.
+- The app said "The server does not accept this version of the app" each time
+  that happened, on the web app and on Android. That message was wrong: nothing
+  was out of date. It is gone; if the relay still has not accepted the device
+  after several tries, the app reconnects and says so plainly.
+- A sticker sent a second time went by name only, without its picture, even to
+  someone who was away; the receiver then had to fetch it from the sender, who
+  had to be online. A sticker now goes by name only over a live connection to
+  someone known to have it; otherwise it carries its picture.
+
+**Fixed — iPhone (web app) notices without the sender and the message**
+
+- The keys that let a phone show who wrote and what are now confirmed by the
+  contact's device, and sent again every 6 hours until they are (weekly after).
+- Settings → Notifications shows how many contacts have confirmed them, and has a
+  "Send a test notification" button: the relay sends this device a notice sealed
+  as a contact's would be, so you can see on the phone itself whether the name
+  and the message open.
+
+**New — Android notifications pile up like a messenger's**
+
+- Each message is its own notice, in the order it came, instead of each one
+  replacing the last. They are grouped per account under a summary: "5 new
+  messages" with the name and the message off, "5 new messages from Sara" with
+  only the name on, and the messages themselves with both on. Expanding the
+  group shows each one. The same message reported twice (by the open app and by
+  the push) is one notice. Opening the app clears them.
+
+**New — photos and videos**
+
+- Before sending, a chosen video plays in the sheet, alone or in an album of
+  videos or of photos; a swipe moves between them.
+- Tapping a photo or a video in a conversation opens one viewer for all of them,
+  in the order they were sent: swipe left and right to the next or the previous
+  photo or video. A video plays there filling the screen, with its controls.
+- The conversation page has a Media tab with every photo and video, opening the
+  same viewer.
+
+**Checked**
+
+- A phone that sleeps through the identity check gets the text, the file and the
+  stickers sent while it was away, without the sender coming back online, and no
+  mailbox keeps anything (new suite; the same suite fails on 2.21.12).
+- Notices across relays, push carried by another relay, stickers, offline sending
+  and receiving, photos, albums and videos.
+
 # P00RIJA Chat 2.21.12
 
 Version 2.21.12 · build chat-v54

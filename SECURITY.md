@@ -109,6 +109,16 @@ These are known, documented properties, not vulnerabilities:
   with a relay's presence, so a contact on another relay never has one). The
   identity seal has no forward secrecy of its own; what it carries is only the
   pair of keys that opens the name and preview parts of a notice.
+- **A contact's device says when it has the notice keys** (a small sealed
+  "notice-key-ok" reply naming only a short tag of the keys), so a key that was
+  lost is sent again; the relay sees one more sealed message. **"Send a test
+  notification"** asks the relay to push this device a notice sealed with a key
+  pair that only this device holds; the relay learns only that a test was asked
+  for (at most three in ten minutes on one connection).
+- **Android keeps the lines of the notices it shows** until the app is opened or
+  the notice swiped away, in the app's private storage, so that each message is
+  its own notice under one summary. They are only what the notice already shows,
+  and only when "Show sender" or "Show message" is on.
 - **Locking hides; it does not erase keys.** A locked app goes on receiving, so
   the key that opens the stored data stays in memory until the tab or the app is
   closed.
@@ -223,6 +233,14 @@ These are known, documented properties, not vulnerabilities:
   تازه‌ای از او در دست نیست (prekey همراه حضور یک رله می‌آید، پس مخاطبِ رلهٔ دیگر هیچ‌وقت ندارد).
   مهر هویت به‌تنهایی پنهان‌ماندگی پیشرو ندارد؛ آنچه می‌برد فقط جفت کلیدی است که بخش نام و پیش‌نمایش
   اعلان را باز می‌کند.
+- **دستگاه مخاطب می‌گوید کلیدهای اعلان به دستش رسیده** (پاسخ کوچک مهرشدهٔ «notice-key-ok» که
+  فقط برچسب کوتاهی از کلیدها را دارد)، تا کلیدی که گم شده دوباره فرستاده شود؛ رله یک پیام مهرشدهٔ
+  دیگر می‌بیند. **«ارسال اعلان آزمایشی»** از رله می‌خواهد اعلانی به همین دستگاه بفرستد که با جفت
+  کلیدی مهر شده که فقط همین دستگاه دارد؛ رله فقط می‌فهمد که آزمایشی خواسته شده (حداکثر سه بار در ده
+  دقیقه روی یک اتصال).
+- **اندروید متن اعلان‌هایی را که نشان می‌دهد نگه می‌دارد** تا برنامه باز شود یا اعلان کنار زده شود،
+  در حافظهٔ خصوصی برنامه، تا هر پیام اعلان خودش را زیر یک خلاصه داشته باشد. همان چیزی است که اعلان
+  نشان می‌دهد، و فقط وقتی نمایش نام فرستنده یا متن پیام در اعلان روشن است.
 - **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
   کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
 - **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ

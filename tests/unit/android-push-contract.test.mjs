@@ -58,15 +58,47 @@ test('R8 keeps what is reached by name', () => {
 
 /* An app alive in the background gets the message over its connection AND a
    push (the relay pushes whenever the app says it is away). Its own notice goes
-   through the pushed notice's builder and tag, so one replaces the other. */
-test('the app\'s own notice shares the pushed notice\'s builder and tag', () => {
+   into the same stack as the pushed one, so one updates the other. */
+test('the app\'s own notice shares the pushed notice\'s stack', () => {
   const hint = read('src/main/java/com/p00rija/chat/NoticeHint.kt');
   assert.match(hint, /@JvmStatic\s+fun showFromApp\(context: Context, json: String\)/);
   assert.match(hint, /UnifiedPush\.showLocal\(/);
-  assert.match(kotlin, /fun showLocal\([^)]*\)\s*=\s*\n?\s*show\(/);
+  assert.match(kotlin, /fun showLocal\([^)]*\)\s*\{[\s\S]*?NoticeStack\.add\([\s\S]*?"app"/);
   const lib = fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8');
   assert.match(lib, /fn notice_show_native\(record: String\)/);
   assert.match(lib, /\n\s+notice_show_native,\n/);
   const js = fs.readFileSync(path.join(root, 'js/app.js'), 'utf8');
   assert.match(js, /invoke\('notice_show_native'/);
+});
+
+/* Owner's report, 2026-12-05: on Android only the last message showed; each
+   notice replaced the one before. Messages now pile up as their own notices in
+   one group per account, under a summary that counts them. */
+const stack = read('src/main/java/com/p00rija/chat/NoticeStack.kt');
+const activity = read('src/main/java/com/p00rija/chat/MainActivity.kt');
+
+test('each message is its own notice in a group with a summary', () => {
+  assert.match(stack, /\.setGroup\(groupFor\(arrival\.owner\)\)/);
+  assert.match(stack, /\.setGroupSummary\(true\)/);
+  assert.match(stack, /manager\.notify\(tag, item\.getInt\("nid"\)/);
+  assert.match(stack, /manager\.notify\(tag, SUMMARY_ID/);
+  assert.match(kotlin, /NoticeStack\.add\(/);
+  assert.doesNotMatch(kotlin, /notify\(if \(who\.isNullOrBlank\(\)\) "poorija-chat"/);
+});
+
+test('the summary says the count, with the names when only names may show', () => {
+  assert.match(stack, /new messages/);
+  assert.match(stack, /پیام جدید/);
+  assert.match(stack, /"\$head from \$who"/);
+  assert.match(stack, /InboxStyle/);
+});
+
+test('the same message reported twice is one notice', () => {
+  assert.match(stack, /fun sameAs\(/);
+  assert.match(stack, /mid == arrival\.mid/);
+});
+
+test('swiping a notice away and opening the app keep the count honest', () => {
+  assert.match(manifest, /android:name="\.NoticeDismissReceiver"\s+android:exported="false"/);
+  assert.match(activity, /NoticeStack\.clearAll\(applicationContext\)/);
 });

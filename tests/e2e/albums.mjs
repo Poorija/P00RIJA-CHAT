@@ -81,7 +81,7 @@ try {
   /* 1. a video, as a video */
   await A.setInputFiles('#chatGalleryInput', { name: 'clip.webm', mimeType: 'video/webm', buffer: clip });
   await A.waitForSelector('.pc.is-open', { timeout: 20000 });
-  const sheet = await A.evaluate(() => ({ mode: document.querySelector('.pc-mode .is-on')?.textContent.trim(), title: document.querySelector('[data-pc-title]')?.textContent, edit: !document.querySelector('[data-pc="edit"]')?.hidden, thumb: Boolean(document.querySelector('.pc-img')?.src) }));
+  const sheet = await A.evaluate(() => ({ mode: document.querySelector('.pc-mode .is-on')?.textContent.trim(), title: document.querySelector('[data-pc-title]')?.textContent, edit: !document.querySelector('[data-pc="edit"]')?.hidden, thumb: Boolean(document.querySelector('.pc-video')?.getAttribute('src') && document.querySelector('.pc-video')?.poster) }));
   check('a video opens the sheet, as a video (no Edit), and the tab says Media, not Photo', /video/i.test(sheet.title) && !sheet.edit && sheet.thumb && sheet.mode === 'Media', JSON.stringify(sheet));
   /* A video this browser cannot open (no codec, or iOS Safari, which says
      nothing until it plays) still goes as a video, not as a file. */
@@ -103,21 +103,21 @@ try {
   });
   check('in the thread it is a still with a play button and its length, not a card to download', player.ready >= 1 && player.w === 320 && player.play && !player.card && /^0:0[1-3]$/.test(player.length), JSON.stringify(player));
   await B.click('.chat-video');
-  await B.waitForSelector('.pv.pv-video.is-open', { timeout: 10000 });
+  await B.waitForSelector('#photoViewer.is-open.is-video-item', { timeout: 10000 });
   const viewer = await B.evaluate(async () => {
-    const v = document.querySelector('.pv-video .pv-video-el');
+    const v = document.querySelector('#photoViewer .pv-video-el');
     await new Promise((r) => { if (v.readyState >= 2) r(); else { v.onloadeddata = r; setTimeout(r, 5000); } });
     const box = v.getBoundingClientRect();
-    return { full: box.width >= innerWidth - 2 && box.height > innerHeight * 0.5, controls: v.controls, noFullscreen: /nofullscreen/.test(v.getAttribute('controlslist') || ''), save: Boolean(document.querySelector('.pv-video [data-pvv="save"]')), ready: v.readyState, browserFullscreen: Boolean(document.fullscreenElement) };
+    return { full: box.width >= innerWidth - 2 && box.height > innerHeight * 0.5, controls: v.controls, noFullscreen: /nofullscreen/.test(v.getAttribute('controlslist') || ''), save: Boolean(document.querySelector('#photoViewer [data-pv="save"]')), ready: v.readyState, browserFullscreen: Boolean(document.fullscreenElement) };
   });
   check('a tap opens it full screen in the app\'s own player, with Save (never the browser\'s full screen)', viewer.full && viewer.controls && viewer.noFullscreen && viewer.save && viewer.ready >= 2 && !viewer.browserFullscreen, JSON.stringify(viewer));
   const download = B.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-  await B.click('.pv-video [data-pvv="save"]');
+  await B.click('#photoViewer [data-pv="save"]');
   const saved = await download;
   check('Save hands the video over', Boolean(saved) && /clip\.webm$/.test(saved.suggestedFilename()), saved?.suggestedFilename());
   await B.keyboard.press('Escape');
   await B.waitForTimeout(400);
-  check('and Escape closes the player', await B.evaluate(() => !document.querySelector('.pv-video')));
+  check('and Escape closes the player', await B.evaluate(() => !document.querySelector('#photoViewer')));
 
   /* 2. a video, as a file */
   await A.setInputFiles('#chatGalleryInput', { name: 'asfile.webm', mimeType: 'video/webm', buffer: clip });
@@ -183,6 +183,98 @@ try {
   await B.mouse.click(target.x, target.y);
   await sleep(800);
   check('a plain tap on the photo still opens the viewer', await B.evaluate(() => Boolean(document.querySelector('#photoViewer.is-open'))));
+  await B.keyboard.press('Escape');
+  await sleep(400);
+
+  /* 6. the sheet before sending (owner's request, 2026-12-05): a video plays
+     there, from the file chosen, and a swipe moves to the next one; two
+     videos are "2 videos", three pictures "3 photos". */
+  await A.setInputFiles('#chatGalleryInput', [{ name: 'v1.webm', mimeType: 'video/webm', buffer: clip }, { name: 'v2.webm', mimeType: 'video/webm', buffer: clip }]);
+  await A.waitForSelector('.pc.is-open', { timeout: 20000 });
+  const review = await A.evaluate(async () => {
+    const v = document.querySelector('.pc-video');
+    const title = document.querySelector('[data-pc-title]')?.textContent || '';
+    await new Promise((r) => { if (v.readyState >= 1) r(); else { v.onloadedmetadata = r; setTimeout(r, 5000); } });
+    const src1 = v.currentSrc || v.src;
+    let played = false;
+    try { v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 600)); played = v.currentTime > 0; v.pause(); } catch (_e) { played = false; }
+    const box = v.getBoundingClientRect();
+    return { title, shown: !v.hidden && box.width > 100, still: document.querySelector('.pc-img').hidden, controls: v.controls, ready: v.readyState, played, src1, dur: v.duration };
+  });
+  check('a chosen video plays in the sheet before it is sent, with its controls', review.shown && review.still && review.controls && review.ready >= 1 && review.played && /^blob:/.test(review.src1), JSON.stringify(review));
+  check('two videos chosen are "2 videos"', /2/.test(review.title) && /video|ویدیو/i.test(review.title), review.title);
+  const swiped = await A.evaluate(async () => {
+    const stage = document.querySelector('.pc-stage');
+    const box = stage.getBoundingClientRect();
+    const y = box.top + box.height * 0.3;
+    const rtl = document.documentElement.dir === 'rtl';
+    const [from, to] = rtl ? [box.left + 40, box.right - 40] : [box.right - 40, box.left + 40];
+    stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: from, clientY: y, pointerId: 7, pointerType: 'touch' }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: to, clientY: y, pointerId: 7, pointerType: 'touch' }));
+    await new Promise((r) => setTimeout(r, 300));
+    return [...document.querySelectorAll('.pc-thumb')].findIndex((b) => b.classList.contains('is-on'));
+  });
+  check('a swipe in the sheet moves to the next one', swiped === 1, String(swiped));
+  await A.click('[data-pc="cancel"]');
+  await sleep(400);
+  check('cancelling leaves no player behind', await A.evaluate(() => !document.querySelector('.pc')));
+  const three = [];
+  for (let i = 0; i < 3; i++) three.push({ name: `q${i}.jpg`, mimeType: 'image/jpeg', buffer: await jpeg(A, 640, 480, 30 + i * 60) });
+  await A.setInputFiles('#chatGalleryInput', three);
+  await A.waitForSelector('.pc.is-open', { timeout: 20000 });
+  const photosTitle = await A.evaluate(() => ({ title: document.querySelector('[data-pc-title]')?.textContent || '', video: !document.querySelector('.pc-video').hidden }));
+  check('three pictures chosen are "3 photos", with no player', /3/.test(photosTitle.title) && /photo|عکس/i.test(photosTitle.title) && !photosTitle.video, JSON.stringify(photosTitle));
+  await A.click('[data-pc="cancel"]');
+  await sleep(400);
+
+  /* 7. the viewer moves through every photo and video of the conversation in
+     the order they came: the first video, then the album's three pictures and
+     its video. */
+  const order = await B.evaluate(() => mediaEntriesOf(chatState.activeConversationId).map((e) => (e.video ? 'v' : 'p')).join(''));
+  check('the media of the conversation, in order: a video, three photos, a video', order === 'vpppv', order);
+  await B.evaluate(() => { const first = mediaEntriesOf(chatState.activeConversationId)[0]; openMediaEntry(first.id); });
+  await B.waitForSelector('#photoViewer.is-open', { timeout: 10000 });
+  const walk = [];
+  for (let i = 0; i < 5; i++) {
+    await sleep(500);
+    walk.push(await B.evaluate(() => ({
+      video: document.getElementById('photoViewer').classList.contains('is-video-item'),
+      count: document.querySelector('[data-pv-when]')?.textContent || '',
+      src: Boolean(document.querySelector('#photoViewer .pv-video-el')?.getAttribute('src') || document.querySelector('#photoViewer .pv-img')?.getAttribute('src')),
+    })));
+    await B.keyboard.press(await B.evaluate(() => (document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowRight')));
+  }
+  check('the viewer steps video, photo, photo, photo, video, each shown', walk.map((w) => (w.video ? 'v' : 'p')).join('') === 'vpppv' && walk.every((w) => w.src) && /5/.test(walk[0].count), JSON.stringify(walk));
+  const swipeBack = await B.evaluate(async () => {
+    const stage = document.querySelector('#photoViewer .pv-stage');
+    const box = stage.getBoundingClientRect();
+    const y = box.top + box.height * 0.3;
+    const rtl = document.documentElement.dir === 'rtl';
+    const [from, to] = rtl ? [box.right - 40, box.left + 40] : [box.left + 40, box.right - 40];
+    stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: from, clientY: y, pointerId: 9, pointerType: 'touch' }));
+    stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: (from + to) / 2, clientY: y, pointerId: 9, pointerType: 'touch' }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: to, clientY: y, pointerId: 9, pointerType: 'touch' }));
+    await new Promise((r) => setTimeout(r, 600));
+    return { video: document.getElementById('photoViewer').classList.contains('is-video-item'), count: document.querySelector('[data-pv-when]')?.textContent || '' };
+  });
+  check('a swipe on a video goes back to the photo before it', !swipeBack.video && /4/.test(swipeBack.count), JSON.stringify(swipeBack));
+  await B.keyboard.press('Escape');
+  await sleep(400);
+  check('closing the viewer stops the video', await B.evaluate(() => !document.getElementById('photoViewer') && [...document.querySelectorAll('video')].every((v) => v.paused)));
+
+  /* 8. the conversation's Media tab holds them all, and opens the viewer. */
+  const tab = await B.evaluate(async () => {
+    openConversationInfo?.(chatState.activeConversationId);
+    await new Promise((r) => setTimeout(r, 1200));
+    const count = document.querySelector('[data-ci-count="media"]')?.textContent || '';
+    document.querySelector('[data-ci-category="media"]')?.click();
+    await new Promise((r) => setTimeout(r, 600));
+    const tiles = document.querySelectorAll('.ci-grid [data-ci-open]');
+    tiles[tiles.length - 1]?.click();
+    await new Promise((r) => setTimeout(r, 800));
+    return { count, tiles: tiles.length, viewer: Boolean(document.querySelector('#photoViewer.is-open')), when: document.querySelector('[data-pv-when]')?.textContent || '' };
+  });
+  check('the info sheet has a Media tab with every photo and video, opening the viewer', tab.count === '5' && tab.tiles === 5 && tab.viewer && /1 \/ 5|۱ \/ ۵/.test(tab.when), JSON.stringify(tab));
 } finally {
   await stacks.stop();
 }

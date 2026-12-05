@@ -2,7 +2,7 @@
 
 # Running the server
 
-This is the server package of P00RIJA Chat v2.21.12, and a P00RIJA Chat server is five containers: the **app** (nginx, serving the web
+This is the server package of P00RIJA Chat v2.23.0, and a P00RIJA Chat server is five containers: the **app** (nginx, serving the web
 app over HTTPS), the **relay** (messages waiting for people who are away, call
 signalling, push, the monitor), the **SFU** (which forwards the encrypted media of
 group calls of five or more), **coturn** (the TURN server that carries a call

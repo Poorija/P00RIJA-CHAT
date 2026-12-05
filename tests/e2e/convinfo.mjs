@@ -82,8 +82,8 @@ try {
   const shownName = await B.evaluate(() => conversationRecordById(chatState.activeConversationId).username);
   check('tapping the name opens the page: picture, name, status', s && s.avatar && s.name === shownName && s.status.length > 2, JSON.stringify([s, shownName]));
   check('with message, call, video, alerts, search and key actions', s && ['message', 'voice', 'video', 'mute', 'search', 'verify'].every((a) => s.actions.includes(a)), JSON.stringify(s?.actions));
-  const expected = { photos: '2', videos: '1', music: '1', voice: '1', links: '2', gifs: '1', stickers: '1', files: '1' };
-  check('every kind is counted: photos, videos, music, voice, links, GIFs, stickers, files', s && JSON.stringify(s.counts) === JSON.stringify(expected), JSON.stringify(s?.counts));
+  const expected = { media: '3', photos: '2', videos: '1', music: '1', voice: '1', links: '2', gifs: '1', stickers: '1', files: '1' };
+  check('every kind is counted: media, photos, videos, music, voice, links, GIFs, stickers, files', s && JSON.stringify(s.counts) === JSON.stringify(expected), JSON.stringify(s?.counts));
   const disk = await B.evaluate(async () => { const id = chatState.activeConversationId; return (await collectLocalFiles()).filter((f) => f.conversationId === id).reduce((n, f) => n + f.size, 0) + new Blob([JSON.stringify(chatState.history[id])]).size; });
   check('the space shown is what this chat holds on the device', s && Math.abs(s.total - disk) < 200 && disk > 14000, `${s?.total} vs ${disk}`);
   check('it has colours and two sounds, and fits a phone', s && s.themes >= 6 && s.sounds === 2 && s.overflow <= 1 && !s.wide.length, JSON.stringify(s));

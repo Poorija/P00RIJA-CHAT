@@ -91,6 +91,16 @@ function noticeTextOf(entry = {}) {
 }
 /* The title and body this device puts on its own system notification for an
    arrival, given the two switches. */
+function noticeShortId(id) { return String(id || '').slice(0, 16); }
+/* The two halves of noticeLineFor apart, for the Android stack (NoticeStack.kt):
+   "" for a half that may not show. */
+function noticePartsFor(entry, senderName, { strict = false } = {}) {
+  const name = String(senderName || '').trim().slice(0, 60);
+  const showName = !strict && noticeWantsSender() && name;
+  const showWhat = !strict && noticeWantsPreview();
+  const what = noticeKindOf(entry) === 'text' ? (noticeTextOf(entry) || noticeKindWord('text')) : noticeKindWord(noticeKindOf(entry));
+  return { name: showName ? name : '', line: showWhat ? what : '', mid: noticeShortId(entry?.id) };
+}
 function noticeLineFor(entry, senderName, { strict = false } = {}) {
   const name = String(senderName || '').trim().slice(0, 60);
   /* A locked app, a locked chat tab or a locked conversation says the bare line
@@ -117,7 +127,8 @@ function noticeFromB64(text) { return new Uint8Array(app().base64ToArrayBuffer(S
 function noticeKeysOf(prefs) {
   const stored = prefs?.noticeKeys && typeof prefs.noticeKeys === 'object' ? prefs.noticeKeys : {};
   const per = stored.per && typeof stored.per === 'object' ? stored.per : {};
-  return { per, at: Number(stored.at || 0) };
+  const self = stored.self && typeof stored.self === 'object' && stored.self.s ? stored.self : null;
+  return { per, at: Number(stored.at || 0), ...(self ? { self } : {}) };
 }
 
 /* IndexedDB, because a service worker has no other way to read what the page
@@ -191,6 +202,11 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
       }
     }
   }
+  /* A pair of this device's own, used only by "send a test notification": the
+     relay pushes a hint sealed under it, exactly as a contact's would be, so the
+     person sees on the real phone whether a hint opens there. */
+  if ((wants.s || wants.p) && (!keys.self?.s || !keys.self?.p)) { keys.self = { s: noticeRandomKey(), p: noticeRandomKey() }; changed = true; }
+  if (!wants.s && !wants.p && keys.self) { delete keys.self; changed = true; }
   if (changed) keys.at = Date.now();
   chatState.prefs.noticeKeys = keys;
   if (changed) saveChatPrefs();
@@ -201,6 +217,7 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
         const peer = audience.get(id);
         list.push({ s: await noticeOpeningKey(mine.s), p: await noticeOpeningKey(mine.p), name: noticeSavedName(peer) });
       }
+      if (keys.self?.s) list.push({ s: await noticeOpeningKey(keys.self.s), p: await noticeOpeningKey(keys.self.p), name: t('آزمایش اعلان', 'Notification test') });
       await noticeStoreWrite({ list, show: wants, at: keys.at });
     } else {
       await noticeStoreWrite(null);
@@ -218,7 +235,10 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
           owner: noticeOwner(),
           profile: noticeOpenProfile(),
           label: noticeAccountLabel(),
-          list: Object.entries(keys.per).map(([id, mine]) => ({ s: mine.s || '', p: mine.p || '', name: noticeSavedName(audience.get(id)) })),
+          list: [
+            ...Object.entries(keys.per).map(([id, mine]) => ({ s: mine.s || '', p: mine.p || '', name: noticeSavedName(audience.get(id)) })),
+            ...(keys.self?.s ? [{ s: keys.self.s, p: keys.self.p, name: t('آزمایش اعلان', 'Notification test') }] : []),
+          ],
           show: wants,
           at: keys.at,
         }
@@ -278,6 +298,17 @@ function noticeAudience() {
 function noticeSavedName(peer) {
   return String(peer?.nickname || peer?.username || peer?.name || '').trim().slice(0, 60);
 }
+function noticeKeyTag(mine) { return `${String(mine?.s || '').slice(0, 6)}|${String(mine?.p || '').slice(0, 6)}`; }
+function noticeConfirmedBy(id) {
+  const confirmed = chatState.prefs?.noticeConfirmed;
+  return confirmed && typeof confirmed === 'object' ? String(confirmed[id] || '') : '';
+}
+/* How many of the contacts this device gives keys to have said they hold them. */
+function noticeKeyStatus() {
+  const keys = noticeKeysOf(chatState.prefs);
+  const ids = noticeAudience().map((peer) => peer.fingerprint || peer.peerId).filter((id) => keys.per[id]);
+  return { total: ids.length, confirmed: ids.filter((id) => noticeConfirmedBy(id) === noticeKeyTag(keys.per[id])).length };
+}
 async function giveNoticeKeysToContacts({ revoked = [] } = {}) {
   const keys = noticeKeysOf(chatState.prefs);
   const given = chatState.prefs.noticeGivenTo && typeof chatState.prefs.noticeGivenTo === 'object' ? chatState.prefs.noticeGivenTo : {};
@@ -306,11 +337,15 @@ async function giveNoticeKeysToContacts({ revoked = [] } = {}) {
     const id = peer.fingerprint || peer.peerId;
     const mine = keys.per[id];
     if (!id || !mine || !reachable(peer)) continue;
-    /* Given again once a week as well: a contact whose app lost the keys (before
-       2.21.10 every restart did) gets them back without anybody switching
-       anything off and on. */
-    const week = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000));
-    const tag = `${mine.s.slice(0, 6)}|${mine.p.slice(0, 6)}|${week}`;
+    /* Until the contact says it holds these keys (notice-key-ok, from 2.23), they
+       go again every six hours: one sent through a mailbox the contact never
+       collected, or into an app that could not open it, used to count as given
+       for a whole week, and every notice from that contact stayed bare.
+       Confirmed, they go again once a week, as before. */
+    const keyTag = noticeKeyTag(mine);
+    const confirmed = noticeConfirmedBy(id) === keyTag;
+    const period = confirmed ? 7 * 24 * 60 * 60 * 1000 : 6 * 60 * 60 * 1000;
+    const tag = `${keyTag}|${confirmed ? 'w' : 'h'}${Math.floor(Date.now() / period)}`;
     if (given[id] === tag) continue;
     try {
       if (await sendNoticeKeyToPeer(peer, mine)) { given[id] = tag; sent += 1; }
@@ -343,6 +378,62 @@ async function handleNoticeKeyMessage(session, message) {
   const newest = Object.entries(devices).sort((x, y) => (y[1].at || 0) - (x[1].at || 0)).slice(0, NOTICE_DEVICES_MAX);
   if (newest.length) peer.noticeKeys = { devices: Object.fromEntries(newest) }; else delete peer.noticeKeys;
   if (before !== JSON.stringify(peer.noticeKeys || {}) && typeof saveContacts === 'function') saveContacts();
+  /* Said back, so the giver stops sending them and knows notices will open. */
+  try {
+    const body = { type: 'notice-key-ok', v: 1, t: noticeKeyTag(next), createdAt: new Date().toISOString() };
+    const live = chatState.sessions.get(peer.peerId);
+    if (live?.connection?.open && live.cryptoKey && typeof encryptForSession === 'function') {
+      const payload = await encryptForSession(live, new TextEncoder().encode(JSON.stringify(body)), 'notice-key');
+      if (typeof safeConnectionSend === 'function' && safeConnectionSend(live.connection, { type: 'notice-key-ok', v: 1, payload, createdAt: body.createdAt }, 'notice-key')) return;
+    }
+    if (typeof sendSealedRelay === 'function') await sendSealedRelay(peer, live || null, body, { createdAt: body.createdAt, notify: false, requireSealed: true });
+  } catch (error) { console.warn('[Chat] could not confirm a notification key:', error?.message || error); }
+}
+/* A contact says it holds the keys this device gave it. */
+function handleNoticeKeyOk(session, message) {
+  const peer = typeof findPeerBySession === 'function' ? findPeerBySession(session) : null;
+  if (!peer || peer.type || peer.system) return;
+  const id = peer.fingerprint || peer.peerId;
+  const tag = String(message.t || '').slice(0, 20);
+  if (!id || !/^[A-Za-z0-9+/=]{0,6}\|[A-Za-z0-9+/=]{0,6}$/.test(tag)) return;
+  chatState.prefs.noticeConfirmed = { ...(chatState.prefs.noticeConfirmed || {}), [id]: tag };
+  saveChatPrefs();
+  renderNoticeKeyStatus();
+}
+
+/* ---- the test notification ---------------------------------------------------- */
+
+/* The relay pushes this device a notice sealed under its own test pair, the same
+   way a contact's would be. What the phone then shows answers the question
+   nothing else can: whether a hint opens on this device. */
+async function sendNoticeTest() {
+  const out = document.getElementById('chatNoticeTestResult');
+  const say = (text) => { if (out) { out.textContent = text; out.classList.remove('hidden'); } };
+  if (!noticeWantsSender() && !noticeWantsPreview()) { say(t('اول یکی از دو گزینهٔ بالا را روشن کنید.', 'Turn on one of the two switches above first.')); return; }
+  await syncNoticeKeys();
+  const self = noticeKeysOf(chatState.prefs).self;
+  if (!self?.s || chatState.ws?.readyState !== WebSocket.OPEN) { say(t('به سرور وصل نیستید؛ کمی بعد دوباره امتحان کنید.', 'Not connected to the server; try again in a moment.')); return; }
+  const at = Date.now();
+  const hint = {
+    n: await noticeSeal(self.s, { n: '-', at }, [NOTICE_NAME_BYTES]),
+    p: await noticeSeal(self.p, { k: 'text', t: t('این یک اعلان آزمایشی است', 'This is a test notification'), at }, NOTICE_BODY_BUCKETS),
+  };
+  chatState.ws.send(JSON.stringify({ type: 'push-test', hint }));
+  say(t(
+    'فرستاده شد. برنامه را ببندید یا به صفحهٔ اصلی بروید: تا چند ثانیه اعلانی با عنوان «آزمایش اعلان» و متن «این یک اعلان آزمایشی است» باید برسد. اگر فقط «پیام رمزنگاری‌شدهٔ تازه» نوشته بود، باز کردن نام و متن روی این دستگاه کار نمی‌کند.',
+    'Sent. Close the app or go to the home screen: within a few seconds a notice titled "Notification test" saying "This is a test notification" should arrive. If it says only "new encrypted message", names and texts do not open on this device.',
+  ));
+}
+function renderNoticeKeyStatus() {
+  const el = document.getElementById('chatNoticeKeyStatus');
+  if (!el) return;
+  if (!noticeWantsSender() && !noticeWantsPreview()) { el.classList.add('hidden'); return; }
+  const { total, confirmed } = noticeKeyStatus();
+  el.textContent = t(
+    `${confirmed} از ${total} مخاطب تأیید کرده‌اند که کلید اعلان‌های شما را دارند. اعلان پیام مخاطبی که هنوز تأیید نکرده (یا نسخهٔ قدیمی دارد) ممکن است بی‌نام بیاید.`,
+    `${confirmed} of ${total} contacts have confirmed they hold your notification keys. A notice from a contact who has not (or runs an older version) may arrive without the name.`,
+  );
+  el.classList.remove('hidden');
 }
 
 /* ---- the hint a sender adds --------------------------------------------------- */
@@ -394,7 +485,9 @@ async function noticeHintFor(peerRecord, message) {
        the part only has to exist: it is made even when this profile has no name
        (it was skipped, and a receiver with only "show sender" on saw nothing). */
     const name = String(chatState.profile?.name || '').trim().slice(0, 48) || '-';
-    const body = { k: noticeKindOf(entry.mime || !message.mime ? entry : { ...entry, mime: message.mime }), t: noticeTextOf(entry) };
+    /* i: the message's short id, so a phone told of it twice (its own open
+       connection and the push) shows one notice (NoticeStack.kt). */
+    const body = { k: noticeKindOf(entry.mime || !message.mime ? entry : { ...entry, mime: message.mime }), t: noticeTextOf(entry), i: noticeShortId(entry.id) };
     for (const device of devices) {
       if (device.s && name) names.push(await noticeSeal(device.s, { n: name, at: Date.now() }, [NOTICE_NAME_BYTES]));
       if (device.p) bodies.push(await noticeSeal(device.p, { ...body, at: Date.now() }, NOTICE_BODY_BUCKETS));
@@ -417,6 +510,7 @@ function syncNoticeToggles() {
   const preview = document.getElementById('chatNoticeShowPreview');
   if (sender) sender.checked = noticeWantsSender();
   if (preview) preview.checked = noticeWantsPreview();
+  renderNoticeKeyStatus();
 }
 function onNoticeToggle(which, event) {
   chatState.prefs = chatState.prefs || {};
@@ -427,6 +521,7 @@ function onNoticeToggle(which, event) {
 }
 document.getElementById('chatNoticeShowSender')?.addEventListener('change', (event) => onNoticeToggle('notifyShowSender', event));
 document.getElementById('chatNoticeShowPreview')?.addEventListener('change', (event) => onNoticeToggle('notifyShowPreview', event));
+document.getElementById('chatNoticeTestBtn')?.addEventListener('click', () => { sendNoticeTest().catch((error) => console.warn('[Chat] test notification:', error)); });
 /* On the way up, and when a contact appears: whoever has not been given the
    keys yet is. Not before the vault is open (the keys live in the prefs). */
 window.addEventListener('poorija:unlock', () => {
@@ -453,6 +548,8 @@ Object.defineProperties(globalThis, {
   "noticeKindWord": { get() { return noticeKindWord; }, set(value) { noticeKindWord = value; }, configurable: true },
   "noticeKindOf": { get() { return noticeKindOf; }, set(value) { noticeKindOf = value; }, configurable: true },
   "noticeTextOf": { get() { return noticeTextOf; }, set(value) { noticeTextOf = value; }, configurable: true },
+  "noticeShortId": { get() { return noticeShortId; }, set(value) { noticeShortId = value; }, configurable: true },
+  "noticePartsFor": { get() { return noticePartsFor; }, set(value) { noticePartsFor = value; }, configurable: true },
   "noticeLineFor": { get() { return noticeLineFor; }, set(value) { noticeLineFor = value; }, configurable: true },
   "noticeB64": { get() { return noticeB64; }, set(value) { noticeB64 = value; }, configurable: true },
   "noticeFromB64": { get() { return noticeFromB64; }, set(value) { noticeFromB64 = value; }, configurable: true },
@@ -469,8 +566,14 @@ Object.defineProperties(globalThis, {
   "sendNoticeKeyToPeer": { get() { return sendNoticeKeyToPeer; }, set(value) { sendNoticeKeyToPeer = value; }, configurable: true },
   "noticeAudience": { get() { return noticeAudience; }, set(value) { noticeAudience = value; }, configurable: true },
   "noticeSavedName": { get() { return noticeSavedName; }, set(value) { noticeSavedName = value; }, configurable: true },
+  "noticeKeyTag": { get() { return noticeKeyTag; }, set(value) { noticeKeyTag = value; }, configurable: true },
+  "noticeConfirmedBy": { get() { return noticeConfirmedBy; }, set(value) { noticeConfirmedBy = value; }, configurable: true },
+  "noticeKeyStatus": { get() { return noticeKeyStatus; }, set(value) { noticeKeyStatus = value; }, configurable: true },
   "giveNoticeKeysToContacts": { get() { return giveNoticeKeysToContacts; }, set(value) { giveNoticeKeysToContacts = value; }, configurable: true },
   "handleNoticeKeyMessage": { get() { return handleNoticeKeyMessage; }, set(value) { handleNoticeKeyMessage = value; }, configurable: true },
+  "handleNoticeKeyOk": { get() { return handleNoticeKeyOk; }, set(value) { handleNoticeKeyOk = value; }, configurable: true },
+  "sendNoticeTest": { get() { return sendNoticeTest; }, set(value) { sendNoticeTest = value; }, configurable: true },
+  "renderNoticeKeyStatus": { get() { return renderNoticeKeyStatus; }, set(value) { renderNoticeKeyStatus = value; }, configurable: true },
   "NOTICE_WAKING_TYPES": { get() { return NOTICE_WAKING_TYPES; }, set() { throw new TypeError('Assignment to constant variable NOTICE_WAKING_TYPES.'); }, configurable: true },
   "noticePadded": { get() { return noticePadded; }, set(value) { noticePadded = value; }, configurable: true },
   "noticeSeal": { get() { return noticeSeal; }, set(value) { noticeSeal = value; }, configurable: true },

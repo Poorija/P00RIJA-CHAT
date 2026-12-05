@@ -1928,7 +1928,9 @@ if (typeof window.sendChatSystemNotice === 'function') {
    says anything, nothing when it is the bare line). */
 const revealing = !strict && typeof noticeWantsSender === 'function' && (noticeWantsSender() || noticeWantsPreview());
 const several = typeof window.chatAccountList === 'function' && window.chatAccountList().length > 1;
+const parts = typeof noticePartsFor === 'function' ? noticePartsFor(entry, senderName, { strict }) : { name: '', line: '', mid: '' };
 window.sendChatSystemNotice(line, {
+...parts,
 who: revealing ? line.title : '',
 owner: typeof noticeOwner === 'function' ? noticeOwner() : '',
 label: several && typeof noticeAccountLabel === 'function' ? noticeAccountLabel() : '',

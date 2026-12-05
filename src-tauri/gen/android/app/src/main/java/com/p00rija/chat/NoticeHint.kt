@@ -92,11 +92,18 @@ object NoticeHint {
             record.optString("who").takeIf { it.isNotBlank() },
             record.optString("owner"),
             record.optString("label"),
+            record.optString("name"),
+            record.optString("line"),
+            record.optString("mid"),
         )
     }
 
-    /** What a notice says, and for which account. */
-    data class Said(val title: String, val body: String, val owner: String, val label: String)
+    /** What a notice says, and for which account. name and line are the two
+        halves apart ("" for a half the person keeps off, or that did not open);
+        id is the message's short id when the message half carried one, so the
+        same message reported by the app and by the push is one notice. */
+    data class Said(val title: String, val body: String, val owner: String, val label: String,
+        val name: String = "", val line: String = "", val id: String = "")
 
     private fun b64(text: String): ByteArray =
         Base64.decode(text.replace('-', '+').replace('_', '/'), Base64.DEFAULT)
@@ -141,12 +148,12 @@ object NoticeHint {
         val several = records.size > 1
         for (record in records) {
             val said = readOne(record, hint, persian) ?: continue
-            return Said(said.first, said.second, record.optString("owner"), if (several) record.optString("label") else "")
+            return said.copy(owner = record.optString("owner"), label = if (several) record.optString("label") else "")
         }
         return null
     }
 
-    private fun readOne(record: JSONObject, hint: JSONObject, persian: Boolean): Pair<String, String>? {
+    private fun readOne(record: JSONObject, hint: JSONObject, persian: Boolean): Said? {
         val show = record.optJSONObject("show") ?: return null
         val list = record.optJSONArray("list") ?: return null
         val nameParts = if (show.optBoolean("s")) parts(hint.opt("n")) else emptyList()
@@ -170,10 +177,12 @@ object NoticeHint {
         val kind = what?.optString("k")?.takeIf { table.containsKey(it) } ?: "text"
         val text = what?.optString("t")?.trim().orEmpty()
         val line = if (what == null) "" else if (kind == "text" && text.isNotEmpty()) text.take(140) else table[kind]!!
-        return when {
+        val id = what?.optString("i").orEmpty().take(24)
+        val (title, body) = when {
             name.isNotEmpty() && line.isNotEmpty() -> name to line
             name.isNotEmpty() -> "P00RIJA Chat" to (if (persian) "پیام تازه از $name" else "New message from $name")
             else -> "P00RIJA Chat" to line
         }
+        return Said(title, body, "", "", name, line, id)
     }
 }

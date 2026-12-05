@@ -604,6 +604,22 @@ wsServer.on('connection', (ws, req) => {
        the capability that admits a socket to it for six hours. Only for a
        proven account, at most twenty an hour; the host hands it to the
        members inside the encrypted call invite. */
+    /* "Send a test notification" from the app's settings: a push to this
+       account's own devices, with the hint the app sealed for itself, so a
+       person can see on the real phone whether names and texts open there.
+       Only for a proven account, three in ten minutes. */
+    if (message.type === 'push-test') {
+      if (!record.identityVerified || !isFingerprintKey(record.fingerprint)) {
+        safeSend(ws, { type: 'error', reason: 'identity-unverified' });
+        return;
+      }
+      const now = Date.now();
+      record.pushTests = (record.pushTests || []).filter((at) => now - at < 10 * 60 * 1000);
+      if (record.pushTests.length >= 3) return;
+      record.pushTests.push(now);
+      sendPushNotification(record.fingerprint, 'chat', sanitizeNoticeHint(message.hint), { test: true }).catch((error) => console.error(error));
+      return;
+    }
     if (message.type === 'sfu-room') {
       if (!record.identityVerified || !isFingerprintKey(record.fingerprint)) {
         safeSend(ws, { type: 'error', reason: 'identity-unverified', tag: message.tag });

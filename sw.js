@@ -7,7 +7,7 @@
  * version as a network service and its users are entitled to your source.
  */
 
-const CACHE_NAME = 'poorija-chat-v2.21.12-chat-v54';
+const CACHE_NAME = 'poorija-chat-v2.23.0-chat-v55';
 
 // Live endpoints proxied by nginx: never cached, always straight to the network.
 const NETWORK_ONLY_PREFIXES = [
@@ -595,7 +595,8 @@ async function showPushNotice(payload) {
   const tag = payload.tag || 'poorija-chat';
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const onScreen = windows.some((client) => client.visibilityState === 'visible' && client.focused);
-  if (onScreen) {
+  /* A test the person asked for is shown even with the app in front. */
+  if (onScreen && !payload.test) {
     await reportBadgeCount();
     return;
   }
@@ -616,7 +617,7 @@ async function showPushNotice(payload) {
   /* Said more, if the person asked for it and the keys are here. */
   let said = null;
   try { said = payload.hint ? await noticeFromHint(payload.hint, payload.lang) : null; } catch (error) { said = null; }
-  const body = [(said ? said.body : payload.body) || '', unreadCountLine(count, payload.lang)].filter(Boolean).join(' ');
+  const body = [(said ? said.body : payload.body) || '', payload.test ? '' : unreadCountLine(count, payload.lang)].filter(Boolean).join(' ');
   /* With several chat accounts, which one it is for (as Telegram does), and the
      tap opens that account. */
   const title = (said && said.title) || payload.title || 'P00RIJA Chat';

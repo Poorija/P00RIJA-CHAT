@@ -170,7 +170,7 @@ function receivePushCarry(payload, link) {
   }).catch(() => answer(0));
 }
 
-async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
+async function sendPushNotification(toFingerprint, kind = 'chat', hint = null, { test = false } = {}) {
   const fingerprint = sanitizeFingerprint(toFingerprint);
   const key = pushIndexKey(fingerprint);
   const now = Date.now();
@@ -239,8 +239,9 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null) {
     lang: normalizePushLang(subscription.lang),
     /* Calls and messages stack separately, so a missed call is not swallowed
        by the message it arrives beside. */
-    tag: pushTagFor(kind),
+    tag: test ? 'poorija-test' : pushTagFor(kind),
     url: './index.html#chat',
+    ...(test ? { test: 1 } : {}),
     /* Opaque to this relay: what the sender encrypted for a device that asked
        for its notifications to say more. Present only then. */
     ...(hintNow ? { hint: hintNow } : {}),

@@ -246,17 +246,46 @@ object UnifiedPush {
         val call = kind.startsWith("call") || kind.startsWith("gcall")
         val plain = if (call) (payload?.optString("body")?.takeIf { it.isNotBlank() } ?: fallbackBody ?: (if (fa) "تماس ورودی" else "Incoming call"))
             else (if (fa) "پیام جدید" else "New message")
-        show(context, said?.title ?: fallbackTitle ?: "P00RIJA Chat", said?.body ?: plain, said != null, said?.title, said?.owner.orEmpty(), said?.label.orEmpty())
+        if (call) {
+            showCall(context, said?.title ?: fallbackTitle ?: "P00RIJA Chat", said?.body ?: plain, said != null, said?.owner.orEmpty(), said?.label.orEmpty())
+            return
+        }
+        /* A message: one notice of its own in the account's group (NoticeStack). */
+        ensureChannel(context)
+        NoticeStack.add(
+            context,
+            NoticeStack.Arrival(
+                owner = said?.owner.orEmpty(),
+                label = said?.label.orEmpty(),
+                name = said?.name.orEmpty(),
+                line = said?.line.orEmpty(),
+                mid = said?.id.orEmpty(),
+                route = "push",
+                revealing = said != null,
+            ),
+            CHANNEL_ID,
+            fa,
+        )
     }
 
-    /* owner/label: the chat account the notice is for (NoticeHint.kt); the label
-       is shown under the title when several accounts are on this phone, and a
-       tap opens that account (MainActivity hands it to the webview). */
-    /* The same notice for one the app raised itself (NoticeHint.showFromApp). */
-    fun showLocal(context: Context, title: String, body: String, revealing: Boolean, who: String?, owner: String, label: String) =
-        show(context, title, body, revealing, who, owner, label)
+    /* The notice for a message the app itself read over its open connection
+       while it was in the background (NoticeHint.showFromApp): the same stack,
+       so the relay's push for the same message updates it instead of adding a
+       second one. */
+    fun showLocal(context: Context, title: String, body: String, revealing: Boolean, who: String?, owner: String, label: String,
+                  name: String = "", line: String = "", mid: String = "") {
+        ensureChannel(context)
+        NoticeStack.add(
+            context,
+            NoticeStack.Arrival(owner, label, name.ifEmpty { if (revealing) who.orEmpty() else "" }, line, mid, "app", revealing),
+            CHANNEL_ID,
+            persian(context),
+        )
+    }
 
-    private fun show(context: Context, title: String, body: String, revealing: Boolean, who: String?, owner: String = "", label: String = "") {
+    /* A call: one notice of its own that the next call replaces, apart from
+       the message stack. */
+    private fun showCall(context: Context, title: String, body: String, revealing: Boolean, owner: String = "", label: String = "") {
         ensureChannel(context)
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.apply {
@@ -278,26 +307,19 @@ object UnifiedPush {
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            // A notice that names somebody or quotes them is hidden on the lock
-            // screen until it is unlocked (PRIVATE); a plain one shows as is.
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            // A notice that names somebody is hidden on the lock screen until
+            // it is unlocked (PRIVATE); a plain one shows as is.
             .setVisibility(if (revealing) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .apply { if (pending != null) setContentIntent(pending) }
             .build()
         try {
-            /* The tag FCM's own notices use too, so a notice from either route
-               replaces the other's instead of adding a second. */
-            /* One notice per contact when the notice names them (as messengers
-               do); one shared notice otherwise, replaced by the next. */
-            NotificationManagerCompat.from(context).notify(if (who.isNullOrBlank()) "poorija-chat" else "poorija-chat:$owner:$who", 0, notification)
+            NotificationManagerCompat.from(context).notify("poorija-call", 0, notification)
         } catch (error: Throwable) {
-            /* Catching only SecurityException here meant a refused
-               POST_NOTIFICATIONS was handled and everything else -- a channel
-               the system would not take, a builder that threw -- vanished
-               without a trace, which is how a push that arrives and shows
-               nothing becomes impossible to diagnose. The message is still
-               queued on the relay either way and arrives when the app opens. */
-            android.util.Log.w("P00RIJA", "could not post the arrival notice: $error")
+            /* Everything is caught, not only a refused POST_NOTIFICATIONS: a
+               notice that throws and vanishes without a trace cannot be
+               diagnosed. The call is still offered when the app opens. */
+            android.util.Log.w("P00RIJA", "could not post the call notice: $error")
         }
     }
 

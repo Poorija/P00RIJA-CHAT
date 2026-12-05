@@ -2792,6 +2792,20 @@ return;
 if (typeof handleNoticeKeyMessage === 'function') await handleNoticeKeyMessage(session, notice || {});
 return;
 }
+/* A contact saying it holds the notification keys this device gave it; believed
+   on the same terms as the keys themselves. */
+if (message.type === 'notice-key-ok') {
+let said = null;
+if (message.payload && session?.cryptoKey && typeof decryptForSession === 'function') {
+try { said = JSON.parse(new TextDecoder().decode(await decryptForSession(session, message.payload, 'notice-key'))); } catch (error) { if (error?.name === 'SessionPayloadRefused') return; throw error; }
+} else if (session?.viaSealedBody) {
+said = message;
+} else {
+return;
+}
+if (typeof handleNoticeKeyOk === 'function') handleNoticeKeyOk(session, said || {});
+return;
+}
 if (message.type === 'member-cards' || message.type === 'member-cards-request') {
 if (typeof handleMemberCardsMessage === 'function') await handleMemberCardsMessage(session, message);
 return;
@@ -3485,11 +3499,22 @@ consent: 'auto',
    library when it is there, asked for at once when it is not. */
 if (message.byRef === 1 && String(message.kind) === 'sticker' && typeof readStickerByHash === 'function') {
 const record = chatState.incomingFiles.get(message.transferId);
-const found = await readStickerByHash(String(message.stickerHash || '')).catch(() => null);
-if (found?.blob && record) {
-await completeIncomingFile(message.transferId, record, session, found.blob);
+const hash = String(message.stickerHash || '');
+let found = await readStickerByHash(hash).catch(() => null);
+/* The same sticker sent twice while this device was away (by an app before
+   2.23): the second came by name, and the first, with the bytes, may still be
+   arriving behind it. It is waited for rather than asked of a sender who may
+   be gone. */
+const sameOnTheWay = () => Array.from(chatState.incomingFiles.entries()).some(([id, item]) => id !== message.transferId && String(item?.meta?.stickerHash || '') === hash);
+for (let tries = 0; !found?.blob && tries < 30 && sameOnTheWay(); tries += 1) {
+await new Promise((resolve) => setTimeout(resolve, 2000));
+found = await readStickerByHash(hash).catch(() => null);
+}
+if (found?.blob && chatState.incomingFiles.get(message.transferId)) {
+await completeIncomingFile(message.transferId, chatState.incomingFiles.get(message.transferId), session, found.blob);
 return;
 }
+void record;
 onTransferStalled(message.transferId);
 return;
 }
@@ -3883,6 +3908,7 @@ const identity = chatState.identity;
    it is asleep. Only the public half goes; the private half never leaves, and
    is deleted the moment it expires. */
 const prekey = (chatState.prekeys || []).slice(-1)[0] || null;
+chatState.lastHelloAt = Date.now();
 chatState.ws.send(JSON.stringify({
 type: 'hello',
 clientId: chatState.clientId,
@@ -3999,6 +4025,8 @@ chatState.heldMailAckTimer = setTimeout(() => { chatState.heldMailAckTimer = nul
 return 0;
 }
 if (chatState.ws?.readyState !== WebSocket.OPEN) return 0;
+/* Refused before the relay has taken the proof; sent the moment it has. */
+if (typeof relaySocketProven === 'function' && !relaySocketProven()) return 0;
 const ids = Array.from(held);
 held.clear();
 for (let at = 0; at < ids.length; at += 200) {
@@ -4010,6 +4038,7 @@ window.addEventListener('poorija:unlock', () => { setTimeout(releaseHeldMailAcks
 function ackRelayMessage(relayId) {
 if (!relayId) return;
 if (!mailIsDurable()) { holdMailAck(relayId); return; }
+if (typeof relaySocketProven === 'function' && !relaySocketProven()) { holdMailAck(relayId); return; }
 if (chatState.ws?.readyState !== WebSocket.OPEN) return;
 /* Acknowledged at once, whether or not this account has other devices. A
    device with siblings used to hold its acknowledgements while any sibling
@@ -4025,6 +4054,7 @@ chatState.ws.send(JSON.stringify({ type: 'relay-ack', ids: [relayId], auto: 1 })
 function flushDeferredMailAcks() {
 const held = chatState.deferredMailAcks || [];
 if (!held.length || chatState.ws?.readyState !== WebSocket.OPEN) return;
+if (typeof relaySocketProven === 'function' && !relaySocketProven()) return;
 const batch = held.splice(0, 500);
 chatState.ws.send(JSON.stringify({ type: 'relay-ack', ids: batch, auto: 1 }));
 if (held.length) flushDeferredMailAcks();

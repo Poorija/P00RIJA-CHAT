@@ -107,6 +107,11 @@
              the app from cold, which is the entire point: a receiver
              registered at runtime dies with the process that registered it.
              exported, because the sender is another app. -->
+        <!-- Told when a message notice is swiped away, so the summary's count
+             follows (NoticeStack.kt). Only this app's own PendingIntents send it. -->
+        <receiver
+            android:name=".NoticeDismissReceiver"
+            android:exported="false" />
         <receiver
             android:name=".UnifiedPushReceiver"
             android:exported="true">
