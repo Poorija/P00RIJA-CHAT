@@ -7,7 +7,7 @@
  * version as a network service and its users are entitled to your source.
  */
 
-const CACHE_NAME = 'poorija-chat-v2.23.0-chat-v55';
+const CACHE_NAME = 'poorija-chat-v2.24.0-chat-v56';
 
 // Live endpoints proxied by nginx: never cached, always straight to the network.
 const NETWORK_ONLY_PREFIXES = [
@@ -225,7 +225,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(
-      keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+      /* The notification keys' second copy is not an app cache and outlives
+         every version (js/chat/69-notice-hints.js noticeCacheWrite). */
+      keys.filter(key => key !== CACHE_NAME && key !== 'poorija-notice-v1').map(key => caches.delete(key))
     );
 
     // Background cache lazy assets — awaited, inside the waitUntil: the
@@ -446,8 +448,8 @@ async function reportBadgeCount() {
 function unreadCountLine(count, lang) {
   if (count < 2) return '';
   return String(lang || '').toLowerCase().startsWith('fa')
-    ? `${count} پیام خوانده‌نشده.`
-    : `${count} unread.`;
+    ? `${String(count).replace(/[0-9]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit])} پیام خوانده‌نشده.`
+    : `${count} unread messages.`;
 }
 
 /* One arrival, one notice — and never the same arrival twice.
@@ -472,7 +474,53 @@ function unreadCountLine(count, lang) {
  * push service saw bytes; the worker opens them and builds the line below.
  * Without the keys, or when anything fails to open, the fixed line is what is
  * shown: a notification that cannot say more says what it always said. */
-function readNoticeKeys() {
+/* The keys as last read, kept while this worker lives: a locked iPhone has been
+   seen to give the worker nothing from IndexedDB after the first notice. */
+let noticeKeysInMemory = null;
+let noticeLastMiss = '';
+async function readNoticeKeys() {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const records = await readNoticeKeysFromDb();
+    if (records) { noticeKeysInMemory = records; return records; }
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  if (noticeKeysInMemory) { noticeLastMiss = 'idb:memory'; return noticeKeysInMemory; }
+  const cached = await readNoticeKeysFromCache();
+  noticeLastMiss = cached ? 'idb:cache' : 'idb:none';
+  if (cached) noticeKeysInMemory = cached;
+  return cached;
+}
+/* The second copy (js/chat/69-notice-hints.js noticeCacheWrite): raw keys,
+   imported here. Only the open profile's accounts, as above. */
+async function readNoticeKeysFromCache() {
+  try {
+    if (typeof caches === 'undefined') return null;
+    const cache = await caches.open('poorija-notice-v1');
+    const requests = await cache.keys();
+    const records = [];
+    let openProfile = '';
+    const found = [];
+    for (const request of requests) {
+      if (!/\/__notice-keys\//.test(request.url)) continue;
+      const response = await cache.match(request);
+      const value = response ? await response.json().catch(() => null) : null;
+      if (value && Array.isArray(value.raw)) found.push(value);
+    }
+    found.sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
+    openProfile = found[0]?.profile || '';
+    for (const value of found) {
+      if (openProfile && value.profile && value.profile !== openProfile) continue;
+      const list = [];
+      for (const pair of value.raw.slice(0, 600)) {
+        const key = async (b64) => (b64 ? self.crypto.subtle.importKey('raw', noticeFromBase64(b64), { name: 'AES-GCM' }, false, ['decrypt']) : null);
+        list.push({ s: await key(pair.s), p: await key(pair.p), name: pair.name || '', ...(pair.pic ? { pic: pair.pic } : {}) });
+      }
+      records.push({ list, show: value.show || {}, at: value.at, owner: value.owner || '', label: value.label || '', accounts: value.accounts || 1 });
+    }
+    return records.length ? records : null;
+  } catch (error) { return null; }
+}
+function readNoticeKeysFromDb() {
   return new Promise((resolve) => {
     try {
       const factory = self.indexedDB || (typeof indexedDB !== 'undefined' ? indexedDB : null);
@@ -547,17 +595,20 @@ async function noticeFromHint(hint, lang) {
   if (!hint || typeof hint !== 'object') return null;
   const records = await readNoticeKeys();
   if (!Array.isArray(records)) return null;
-  const several = records.filter((item) => item && item.show && Array.isArray(item.list)).length > 1;
+  const usable = records.filter((item) => item && item.show && Array.isArray(item.list));
+  const several = usable.length > 1 || usable.some((item) => Number(item.accounts || 1) > 1);
   for (const record of records) {
     const said = await noticeFromRecord(hint, lang, record);
     if (said) return { ...said, account: record.owner || '', accountLabel: several ? String(record.label || '') : '' };
   }
+  noticeLastMiss = 'nokey';
   return null;
 }
 async function noticeFromRecord(hint, lang, record) {
   if (!record || !record.show || !Array.isArray(record.list)) return null;
   let name = '';
   let what = null;
+  let pic = '';
   /* A part, or a list of them (a contact with several devices: one each). */
   const asList = (part) => (Array.isArray(part) ? part.slice(0, 4) : (part ? [part] : []));
   const nameParts = record.show.s ? asList(hint.n) : [];
@@ -578,6 +629,7 @@ async function noticeFromRecord(hint, lang, record) {
     const whatOk = !whatParts.length || whatBox;
     if (!nameOk || !whatOk || (!nameBox && !whatBox)) continue;
     if (nameBox) name = String(pair.name || '').trim().slice(0, 60);
+    if (nameBox && pair.pic) pic = String(pair.pic);
     if (whatBox) what = whatBox;
     break;
   }
@@ -586,9 +638,11 @@ async function noticeFromRecord(hint, lang, record) {
   const words = NOTICE_KIND_WORDS[fa ? 'fa' : 'en'];
   const kind = what && words[what.k] ? what.k : 'text';
   const line = what ? ((kind === 'text' && String(what.t || '').trim()) ? String(what.t).trim().slice(0, 140) : words[kind]) : '';
-  if (name && line) return { title: name, body: line };
-  if (name) return { title: '', body: fa ? `پیام تازه از ${name}` : `New message from ${name}` };
-  return { title: '', body: line };
+  /* Two lines, as a messenger's: who, then what. Only the name on: the name,
+     then "New message"; only the message on: the app's name, then the message. */
+  const id = what ? String(what.i || '').slice(0, 24) : '';
+  if (name) return { title: name, body: line || words.text, name, pic, id };
+  return { title: '', body: line, name: '', pic: '', id };
 }
 
 async function showPushNotice(payload) {
@@ -610,24 +664,45 @@ async function showPushNotice(payload) {
      2^0..2^(n-1) plus one is 2^n, which is exactly the 1, 2, 4, 8, 16, 32, 64
      a phone reported. The newest row already knows the total, so the highest
      one is the answer and the new count is that plus this single arrival. */
-  const showing = await self.registration.getNotifications({ tag });
-  const running = showing.reduce((highest, item) => Math.max(highest, Number(item.data?.count) || 1), 0);
-  const count = running + 1;
-  showing.forEach((item) => item.close());
   /* Said more, if the person asked for it and the keys are here. */
   let said = null;
-  try { said = payload.hint ? await noticeFromHint(payload.hint, payload.lang) : null; } catch (error) { said = null; }
-  const body = [(said ? said.body : payload.body) || '', payload.test ? '' : unreadCountLine(count, payload.lang)].filter(Boolean).join(' ');
-  /* With several chat accounts, which one it is for (as Telegram does), and the
-     tap opens that account. */
-  const title = (said && said.title) || payload.title || 'P00RIJA Chat';
-  await self.registration.showNotification(said && said.accountLabel ? `${title} · ${said.accountLabel}` : title, {
+  noticeLastMiss = '';
+  try { said = payload.hint ? await noticeFromHint(payload.hint, payload.lang) : null; } catch (error) { said = null; noticeLastMiss = 'error'; }
+  const fa = String(payload.lang || '').toLowerCase().startsWith('fa');
+  /* The bare notices of one account stack into one row that counts them
+     ("4 unread messages"); a notice that says who and what stands on its own,
+     one per message, as a messenger's do. iOS does not replace a row by its
+     tag, so the counted row is closed by hand. */
+  const showing = said ? [] : await self.registration.getNotifications({ tag });
+  const running = showing.reduce((highest, item) => Math.max(highest, Number(item.data?.count) || 1), 0);
+  const count = said ? 1 : running + 1;
+  showing.forEach((item) => item.close());
+  let title;
+  let body;
+  if (said) {
+    const who = said.title || payload.title || 'P00RIJA Chat';
+    /* With several chat accounts on the device, which one it is for first:
+       "account ← sender" (fa) / "account → sender". */
+    title = said.accountLabel ? `${said.accountLabel} ${fa ? '←' : '→'} ${who}` : who;
+    body = said.body || '';
+  } else {
+    title = payload.title || 'P00RIJA Chat';
+    body = payload.test ? (payload.body || '') : (count > 1 ? unreadCountLine(count, payload.lang) : (payload.body || ''));
+  }
+  const ownTag = said ? `${tag}:${said.id || Date.now().toString(36)}` : tag;
+  await self.registration.showNotification(title, {
     body,
-    tag,
+    tag: ownTag,
     renotify: true,
-    icon: './assets/pwa-icons/icon-192.png',
+    icon: (said && said.pic) || './assets/pwa-icons/icon-192.png',
     badge: './assets/pwa-icons/icon-192.png',
-    data: { url: payload.url || './index.html#chat', ...(payload.data || {}), count, ...(said && said.account ? { account: said.account } : {}) },
+    data: {
+      url: payload.url || './index.html#chat', ...(payload.data || {}), count,
+      ...(said && said.account ? { account: said.account } : {}),
+      /* Why a hint was there and did not open: read back by the page's
+         notification settings (69-notice-hints.js), so a phone can say it. */
+      ...(payload.hint && !said ? { why: noticeLastMiss || 'nokey' } : {}),
+    },
   });
   await reportBadgeCount();
 }
@@ -639,8 +714,25 @@ self.addEventListener('push', (event) => {
   } catch (error) {
     payload = { body: event.data ? event.data.text() : '' };
   }
-  event.waitUntil(showPushNotice(payload));
+  event.waitUntil(Promise.all([showPushNotice(payload), acknowledgePush(payload)]));
 });
+
+/* "Delivered": the relay put a one-time token on the push of a message, and
+   telling it the push reached this device lets it give the sender the second
+   tick, as a messenger does when the notification arrives. The token says
+   nothing else; the relay forgets it once used. */
+async function acknowledgePush(payload) {
+  const token = String(payload?.ack || '');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return;
+  let url = '';
+  try {
+    const given = new URL(String(payload.au || ''), self.registration.scope);
+    url = /^https?:$/.test(given.protocol) && /\/chat-push-ack$/.test(given.pathname) ? given.href : new URL('./chat-push-ack', self.registration.scope).href;
+  } catch (error) { url = new URL('./chat-push-ack', self.registration.scope).href; }
+  try {
+    await fetch(url, { method: 'POST', body: token, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', cache: 'no-store', keepalive: true });
+  } catch (error) { /* the app opening says delivered anyway */ }
+}
 
 /* Swiping a notice away is the user saying they have seen it; the bubble has
    to agree or it counts things that are no longer anywhere on the device. */

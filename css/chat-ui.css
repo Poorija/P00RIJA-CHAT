@@ -1680,8 +1680,17 @@ html.msgr .ui-row-tick {
   vertical-align: middle !important;
   margin-inline-end: 4px !important;
 }
+html.msgr .ui-row-tick.is-sent, html.msgr .ui-row-tick.is-relayed {
+  color: var(--ap-sent-tick, var(--label-2)) !important;
+  background-color: currentColor !important;
+}
+html.msgr .ui-row-tick.is-delivered {
+  color: var(--ap-delivered-tick, var(--ap-sent-tick, var(--label-2))) !important;
+  background-color: currentColor !important;
+}
 html.msgr .ui-row-tick.is-seen {
-  background-color: var(--tick-read) !important;
+  color: var(--ap-seen-tick, var(--tick-read)) !important;
+  background-color: var(--ap-seen-tick, var(--tick-read)) !important;
 }
 html.msgr .chat-session-banner:not(.hidden),
 html.msgr .chat-messages-panel .chat-empty-state {
@@ -9697,6 +9706,46 @@ html.msgr .ui-head-account-dot.hidden {
 }
 .chat-account-remove {
   color: #f87171 !important;
+}
+html.msgr .ui-head-account.has-picture {
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+html.msgr .ui-head-account .ui-head-account-initial img,
+.chat-account-avatar img,
+.poorija-dialog-choice-face img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 50% !important;
+  display: block !important;
+}
+html.msgr .ui-head-account.has-picture .ui-head-account-initial {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+.chat-account-avatar {
+  overflow: hidden !important;
+}
+.poorija-dialog-choice.has-face {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+.poorija-dialog-choice-face {
+  flex: 0 0 auto !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: linear-gradient(135deg, #6366f1, #0ea5e9) !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+  font-size: 14px !important;
 }
 
 

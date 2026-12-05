@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.23.0';
+const APP_VERSION_SEMVER = '2.24.0';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v55';
+  return 'chat-v56';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -4980,12 +4980,12 @@ console.error(error);
    a message read over the open connection while the app is in the background is
    pushed by the relay as well, and the second notice replaces the first instead
    of standing beside it. Anywhere else, the system notification as before. */
-async function sendChatSystemNotice(line, { who = '', owner = '', label = '', revealing = false, name = '', line: said = '', mid = '' } = {}) {
+async function sendChatSystemNotice(line, { who = '', owner = '', label = '', revealing = false, name = '', line: said = '', mid = '', pic = '' } = {}) {
 if (!state.settings.notifications) return;
 const api = unifiedPushApi();
 if (api) {
 try {
-await api.invoke('notice_show_native', { record: JSON.stringify({ title: line.title, body: line.body, who, owner, label, revealing, name, line: said, mid }) });
+await api.invoke('notice_show_native', { record: JSON.stringify({ title: line.title, body: line.body, who, owner, label, revealing, name, line: said, mid, pic }) });
 return;
 } catch (_error) { /* an older shell: the plugin below */ }
 }
@@ -5428,7 +5428,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.23.0-chat-v55';
+const reloadKey = 'poorija-sw-reload-2.24.0-chat-v56';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5441,7 +5441,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.23.0-chat-v55', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.24.0-chat-v56', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -6621,7 +6621,7 @@ function getPinUnlockRecord() {
 try {
 const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
 if (record?.v === 2 && Array.isArray(record.slots) && record.slots.length === PIN_SLOT_COUNT) return record;
-/* 2.23.0 kept one slot, the password unpadded: read as slot 0 of two. */
+/* 2.24.0 kept one slot, the password unpadded: read as slot 0 of two. */
 if (record?.v === 1 && record.cipher && record.iv && record.salt) {
 return { v: 2, iterations: record.iterations, tries: record.tries || 0, slots: [{ salt: record.salt, iv: record.iv, cipher: record.cipher, legacy: true }, pinFillerSlot()] };
 }
@@ -6637,7 +6637,7 @@ try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* not
 function pinLocalSlots() {
 let local = {};
 try { local = JSON.parse(localStorage.getItem(PIN_SLOT_LOCAL_KEY) || '{}') || {}; } catch (_error) { local = {}; }
-/* A 2.23.0 record (one slot, read as slot 0) belongs to the profile that set it,
+/* A 2.24.0 record (one slot, read as slot 0) belongs to the profile that set it,
    which in practice is the primary one. */
 if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) {
 try { if (JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null')?.v === 1 && profileIsPrimaryHere()) local = { mine: 0 }; } catch (_error) { /* none */ }
@@ -6783,7 +6783,7 @@ setPinLocalSlots({ ...local, [which]: index });
 setPinKeys({ ...pinKeys(), [which]: pinB64(sealed.rawKey) });
 }
 /* A new password for the profile whose slot this is: sealed again under the same
-   K, so the PIN goes on opening it. Without K (a slot from before 2.23.0) the PIN
+   K, so the PIN goes on opening it. Without K (a slot from before 2.24.0) the PIN
    is turned off instead, as before. */
 async function resealPinSlot(which, password) {
 const record = getPinUnlockRecord();
@@ -7135,7 +7135,7 @@ const stored = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
 try { const raw = JSON.parse(stored || '{}'); raw.tries = tries; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* counted next time */ }
 return { result: 'retry', message: fa ? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.` : `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.` };
 }
-/* 2.23.0's single unpadded slot becomes a padded one now that the PIN is known. */
+/* 2.24.0's single unpadded slot becomes a padded one now that the PIN is known. */
 /* A slot from an older version (no key of its own) is sealed again now that
    the PIN is known, so it survives the next password change. */
 const older = !record.slots[found.index]?.wrap;
@@ -8138,11 +8138,15 @@ const nativeGet = api.__native?.getItem || ((key) => localStorage.getItem(key));
 return api.listAccounts(profile).map((n) => {
 const prefix = api.accountPrefix(profile, n);
 let name = '';
+let avatar = '';
 let unread = 0;
 try {
 const chatProfile = decryptStorageData(nativeGet(`${prefix}chat_profile`) || '');
 name = String(chatProfile?.name || '').trim();
+avatar = chatAccountAvatar(chatProfile?.avatarData);
 } catch (_error) { name = ''; }
+/* The open account's picture as it is now, not as last written. */
+if (n === active && typeof chatState === 'object' && chatState?.profile?.avatarData) avatar = chatAccountAvatar(chatState.profile.avatarData) || avatar;
 if (n !== active) {
 try {
 const contacts = decryptStorageData(nativeGet(`${prefix}chat_contacts`) || '');
@@ -8150,8 +8154,14 @@ const list = Array.isArray(contacts) ? contacts : (Array.isArray(contacts?.peers
 unread = list.reduce((sum, peer) => sum + (Number(peer?.unread) || 0), 0);
 } catch (_error) { unread = 0; }
 }
-return { n, name, active: n === active, unread };
+return { n, name, avatar, active: n === active, unread };
 });
+}
+/* A picture the switcher may draw: an image data: URL, nothing else. */
+function chatAccountAvatar(value) {
+const text = String(value || '');
+if (!text || text.length > 2_100_000) return '';
+return /^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+/=]+$/.test(text) ? text : '';
 }
 function chatAccountLabel(account) {
 const fa = state.language === 'fa';
@@ -8234,7 +8244,12 @@ row.className = 'chat-account-row' + (account.active ? ' is-active' : '');
 row.dataset.account = String(account.n);
 const avatar = document.createElement('span');
 avatar.className = 'chat-account-avatar';
-avatar.textContent = (chatAccountLabel(account).trim()[0] || '?').toUpperCase();
+if (account.avatar) {
+const picture = document.createElement('img');
+picture.src = account.avatar;
+picture.alt = '';
+avatar.append(picture);
+} else avatar.textContent = (chatAccountLabel(account).trim()[0] || '?').toUpperCase();
 const label = document.createElement('span');
 label.className = 'chat-account-name';
 label.textContent = chatAccountLabel(account);
@@ -8282,6 +8297,9 @@ const accounts = chatAccountList();
 const options = accounts.map((account) => ({
 value: `a${account.n}`,
 label: `${account.active ? '✓ ' : ''}${chatAccountLabel(account)}${account.unread ? ` (${account.unread})` : ''}`,
+/* The account's picture beside its name, or its initial. */
+image: account.avatar || '',
+initial: (chatAccountLabel(account).trim()[0] || '?').toUpperCase(),
 }));
 if (api && accounts.length < api.ACCOUNTS_MAX) options.push({ value: 'add', label: fa ? '+ افزودن حساب' : '+ Add account' });
 const choice = await PoorijaDialogs.choose(fa ? 'حساب چت را انتخاب کنید. هر حساب هویت، مخاطبان و گفتگوهای خودش را دارد.' : 'Choose a chat account. Each has its own identity, contacts and conversations.', options, { title: fa ? 'حساب‌ها' : 'Accounts' }).catch(() => null);
@@ -8352,7 +8370,7 @@ try { const owner = String(await window.PoorijaDesktop.invoke('notice_open_accou
 
 /* ---- the decoy profile, made clean once ---------------------------------------
  *
- * Versions before 2.23.0 opened the decoy over the real profile's memory when it
+ * Versions before 2.24.0 opened the decoy over the real profile's memory when it
  * was entered at the lock screen, and saved what they found into the decoy: the
  * real conversations, the real name and the real chat identity (with which the
  * decoy then went online and kept receiving the real profile's mail, shown under

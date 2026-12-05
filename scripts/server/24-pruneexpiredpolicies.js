@@ -170,7 +170,7 @@ function receivePushCarry(payload, link) {
   }).catch(() => answer(0));
 }
 
-async function sendPushNotification(toFingerprint, kind = 'chat', hint = null, { test = false } = {}) {
+async function sendPushNotification(toFingerprint, kind = 'chat', hint = null, { test = false, ack = '' } = {}) {
   const fingerprint = sanitizeFingerprint(toFingerprint);
   const key = pushIndexKey(fingerprint);
   const now = Date.now();
@@ -245,6 +245,7 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null, {
     /* Opaque to this relay: what the sender encrypted for a device that asked
        for its notifications to say more. Present only then. */
     ...(hintNow ? { hint: hintNow } : {}),
+    ...(ack ? { ack, ...(publicOriginForPeers() ? { au: `${publicOriginForPeers()}/chat-push-ack` } : {}) } : {}),
     data: {
       kind,
       timestamp: Date.now(),
@@ -338,6 +339,9 @@ async function sendPushNotification(toFingerprint, kind = 'chat', hint = null, {
              opens it with the keys it holds, if the person asked for names or
              previews (PushService.kt). */
           hint: JSON.parse(payloadFor(subscription)).hint || null,
+          /* The one-time token the phone sends back once it has shown the
+             notice: the sender's two ticks (24-push-acks.js). */
+          ...(ack ? { ack, ...(publicOriginForPeers() ? { au: `${publicOriginForPeers()}/chat-push-ack` } : {}) } : {}),
         };
         if (subscription.type === 'fcm') await nativePush.sendFcm(subscription.token, notice);
         else await nativePush.sendApns(subscription.token, Boolean(subscription.sandbox), notice);

@@ -210,6 +210,7 @@ totalRelays++;
          was a notification for a message this relay's address would never
          show them. */
       if (wakes && !sentOn) {
+        const ack = isReceiptEnvelope ? '' : pushAckToken({ tag, fromFingerprint, reply });
         /* A sealed envelope hides what it is, so a group call to a sleeping
            phone used to ring as "chat update". The sender marks the outside
            of the envelope with the call verb and, for a group, the word
@@ -217,7 +218,7 @@ totalRelays++;
            itself lives in scripts/lib/push-wording.js so it can be read and
            tested without starting a server. */
         const kind = pushKindFor(payloadType, message.payload || {});
-        sendPushNotification(toFingerprint, kind, sanitizeNoticeHint(message.payload?.hint)).catch((error) => console.error(error));
+        sendPushNotification(toFingerprint, kind, sanitizeNoticeHint(message.payload?.hint), { ack }).catch((error) => console.error(error));
       }
       return;
     }
@@ -288,7 +289,8 @@ totalRelays++;
       : PUSHABLE_PAYLOADS.has(payloadType);
     if (wakes) {
       const kind = pushKindFor(payloadType, message.payload || {});
-      sendPushNotification(toFingerprint, kind, sanitizeNoticeHint(message.payload?.hint)).catch((error) => console.error(error));
+      const ack = isReceiptEnvelope ? '' : pushAckToken({ tag, fromFingerprint, reply });
+      sendPushNotification(toFingerprint, kind, sanitizeNoticeHint(message.payload?.hint), { ack }).catch((error) => console.error(error));
     }
   }
   for (const recipient of allTargets) {

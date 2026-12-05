@@ -43,6 +43,8 @@ class PushService : FirebaseMessagingService() {
             put("body", data["body"] ?: message.notification?.body ?: "")
             put("data", org.json.JSONObject().put("kind", data["kind"] ?: "chat"))
             data["hint"]?.let { put("hint", it) }
+            data["ack"]?.let { put("ack", it) }
+            data["au"]?.let { put("au", it) }
         }
         UnifiedPush.notifyPayload(applicationContext, payload, message.notification?.title)
     }

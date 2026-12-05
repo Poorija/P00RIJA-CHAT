@@ -262,10 +262,38 @@ object UnifiedPush {
                 mid = said?.id.orEmpty(),
                 route = "push",
                 revealing = said != null,
+                pic = said?.pic.orEmpty(),
             ),
             CHANNEL_ID,
             fa,
         )
+        acknowledge(payload)
+    }
+
+    /* The notice is on the screen: hand the relay's one-time token back, so the
+       sender sees two ticks while this app is still closed (24-push-acks.js).
+       Only to an https address ending in /chat-push-ack, never with cookies;
+       a failure costs nothing but the early tick. */
+    private fun acknowledge(payload: org.json.JSONObject?) {
+        val token = payload?.optString("ack").orEmpty()
+        val address = payload?.optString("au").orEmpty()
+        if (!Regex("^[A-Za-z0-9_-]{16,64}$").matches(token)) return
+        val url = try { java.net.URL(address) } catch (_: Throwable) { return }
+        if (url.protocol != "https" || !url.path.endsWith("/chat-push-ack")) return
+        Thread {
+            try {
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.doOutput = true
+                connection.useCaches = false
+                connection.setRequestProperty("Content-Type", "text/plain")
+                connection.outputStream.use { it.write(token.toByteArray(Charsets.US_ASCII)) }
+                connection.responseCode
+                connection.disconnect()
+            } catch (_: Throwable) { /* the early tick only */ }
+        }.start()
     }
 
     /* The notice for a message the app itself read over its open connection
@@ -273,11 +301,11 @@ object UnifiedPush {
        so the relay's push for the same message updates it instead of adding a
        second one. */
     fun showLocal(context: Context, title: String, body: String, revealing: Boolean, who: String?, owner: String, label: String,
-                  name: String = "", line: String = "", mid: String = "") {
+                  name: String = "", line: String = "", mid: String = "", pic: String = "") {
         ensureChannel(context)
         NoticeStack.add(
             context,
-            NoticeStack.Arrival(owner, label, name.ifEmpty { if (revealing) who.orEmpty() else "" }, line, mid, "app", revealing),
+            NoticeStack.Arrival(owner, label, name.ifEmpty { if (revealing) who.orEmpty() else "" }, line, mid, "app", revealing, pic),
             CHANNEL_ID,
             persian(context),
         )

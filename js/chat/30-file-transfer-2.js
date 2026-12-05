@@ -876,6 +876,23 @@ if (typeof handleSiblingHeld === 'function') handleSiblingHeld(message).catch((e
 return;
 }
 if (message.type === 'sibling-hold-ok') return;
+/* The other person's phone showed the notice for one of our messages, though
+   the app there is still closed: two ticks now, as a messenger shows them.
+   A group member's phone says nothing about the others, so groups wait for
+   their own receipts. */
+if (message.type === 'push-delivered') {
+const deliveredTag = String(message.tag || '');
+if (!deliveredTag) return;
+for (const [conversationKey, list] of Object.entries(chatState.history || {})) {
+  if (conversationKey.startsWith('group:')) continue;
+  const entry = (list || []).find((item) => item.id === deliveredTag && item.direction === 'out');
+  if (!entry) continue;
+  if (entry.groupId) break;
+  markMessageStatus(conversationKey, deliveredTag, 'delivered');
+  break;
+}
+return;
+}
 if (message.type === 'queued') {
 /* The relay stored an envelope we asked it to keep. The tag is the outbound
    message id we sent it with; matching it back moves that message to

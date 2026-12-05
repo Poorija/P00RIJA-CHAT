@@ -95,6 +95,7 @@ object NoticeHint {
             record.optString("name"),
             record.optString("line"),
             record.optString("mid"),
+            record.optString("pic").takeIf { it.startsWith("data:image/") && it.length <= 16000 }.orEmpty(),
         )
     }
 
@@ -103,7 +104,7 @@ object NoticeHint {
         id is the message's short id when the message half carried one, so the
         same message reported by the app and by the push is one notice. */
     data class Said(val title: String, val body: String, val owner: String, val label: String,
-        val name: String = "", val line: String = "", val id: String = "")
+        val name: String = "", val line: String = "", val id: String = "", val pic: String = "")
 
     private fun b64(text: String): ByteArray =
         Base64.decode(text.replace('-', '+').replace('_', '/'), Base64.DEFAULT)
@@ -145,7 +146,8 @@ object NoticeHint {
             .filter { (key, _) -> key == KEY || (key.startsWith("$KEY:") && (open.isEmpty() || key.removePrefix("$KEY:").substringBefore(':') == open)) }
             .mapNotNull { (_, value) -> try { JSONObject(value as String) } catch (_: Throwable) { null } }
             .filter { it.optJSONObject("show") != null && it.optJSONArray("list") != null }
-        val several = records.size > 1
+        /* Several accounts on this phone: each notice says which one it is for. */
+        val several = records.size > 1 || records.any { it.optInt("accounts", 1) > 1 }
         for (record in records) {
             val said = readOne(record, hint, persian) ?: continue
             return said.copy(owner = record.optString("owner"), label = if (several) record.optString("label") else "")
@@ -160,6 +162,7 @@ object NoticeHint {
         val whatParts = if (show.optBoolean("p")) parts(hint.opt("p")) else emptyList()
         if (nameParts.isEmpty() && whatParts.isEmpty()) return null
         var name = ""
+        var pic = ""
         var what: JSONObject? = null
         for (i in 0 until list.length()) {
             val pair = list.optJSONObject(i) ?: continue
@@ -168,7 +171,10 @@ object NoticeHint {
             val nameOk = nameParts.isEmpty() || nameBox != null
             val whatOk = whatParts.isEmpty() || whatBox != null
             if (!nameOk || !whatOk || (nameBox == null && whatBox == null)) continue
-            if (nameBox != null) name = pair.optString("name").trim().take(60)
+            if (nameBox != null) {
+                name = pair.optString("name").trim().take(60)
+                pic = pair.optString("pic").takeIf { it.startsWith("data:image/") && it.length <= 16000 }.orEmpty()
+            }
             if (whatBox != null) what = whatBox
             break
         }
@@ -183,6 +189,6 @@ object NoticeHint {
             name.isNotEmpty() -> "P00RIJA Chat" to (if (persian) "پیام تازه از $name" else "New message from $name")
             else -> "P00RIJA Chat" to line
         }
-        return Said(title, body, "", "", name, line, id)
+        return Said(title, body, "", "", name, line, id, pic)
     }
 }

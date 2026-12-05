@@ -92,7 +92,7 @@ function createNativePush({ pushDir = path.join('.', 'push'), env = process.env,
   /* A notification message: Android shows it from the system even when the app
      is not running at all, and the app (PushService.kt) shows the same when it
      is in front. One tag per kind, so a burst stays one notice. */
-  async function sendFcm(token, { title, body, tag, kind, lang, ttlSeconds, urgent, hint }) {
+  async function sendFcm(token, { title, body, tag, kind, lang, ttlSeconds, urgent, hint, ack, au }) {
     if (!fcmAccount) throw Object.assign(new Error('FCM is not configured on this relay'), { statusCode: 0 });
     const access = await fcmAccessToken();
     const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcmAccount.project_id)}/messages:send`, {
@@ -111,6 +111,8 @@ function createNativePush({ pushDir = path.join('.', 'push'), env = process.env,
             lang: String(lang || 'en'),
             tag: String(tag || 'poorija-chat'),
             ...(hint ? { hint: JSON.stringify(hint) } : {}),
+            ...(ack ? { ack: String(ack) } : {}),
+            ...(ack && au ? { au: String(au) } : {}),
           },
           android: {
             priority: urgent ? 'HIGH' : 'NORMAL',

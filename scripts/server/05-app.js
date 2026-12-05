@@ -197,6 +197,23 @@ app.get('/relay-speed', (req, res) => {
   res.end(relaySpeedBlock.subarray(0, bytes));
 });
 
+/* The device's worker handing back a push's one-time token (24-pruneexpiredpolicies.js
+   takePushAck). Plain text, no cookies, any origin: the token is the only thing
+   that counts, and it is useless once used. Always 204, so a guesser learns
+   nothing from the answer. */
+app.options('/chat-push-ack', (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.status(204).end();
+});
+app.post('/chat-push-ack', express.text({ type: () => true, limit: '256b' }), (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  try { takePushAck(typeof req.body === 'string' ? req.body : ''); } catch (_error) { /* nothing to say */ }
+  res.status(204).end();
+});
+
 app.get('/chat-health', (req, res) => {
   if (sendRestrictionResponse(req, res)) return;
   const publicUrls = publicRelayUrls(req);

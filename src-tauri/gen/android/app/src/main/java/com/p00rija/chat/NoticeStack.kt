@@ -22,11 +22,11 @@ import org.json.JSONObject
  *
  * Until 2.23 each notice replaced the one before it, so five messages left one
  * notice saying only the last. Now each message is its own notice, in the
- * order it came, inside one group per chat account, under a summary that
- * counts them:
- *   - name and message off: "5 new messages";
- *   - only the name on:     "5 new messages from Sara";
- *   - the message on too:   the summary lists "Sara: the text" lines.
+ * order it came, inside one group per chat account. A notice says who wrote
+ * on its title and the message on the line below; with several accounts on
+ * this phone the title names the account first ("Account → Sara"), and the
+ * sender's picture is shown beside it. Only with the name and the message
+ * both off does the summary count: "5 new messages".
  * Expanding the group shows every message on its own.
  *
  * The same message can reach this phone twice -- read over the open connection
@@ -63,6 +63,7 @@ object NoticeStack {
         val mid: String,
         val route: String,
         val revealing: Boolean,
+        val pic: String = "",
     )
 
     private fun load(context: Context, owner: String): JSONArray =
@@ -178,17 +179,44 @@ object NoticeStack {
 
     private fun plain(persian: Boolean) = if (persian) "پیام جدید" else "New message"
 
+    /* "Account ← Sara" (Persian reads right to left) or "Account → Sara" when
+       several accounts share this phone; just "Sara" otherwise. */
+    private fun titled(label: String, who: String, persian: Boolean): String = when {
+        label.isBlank() -> who
+        who.isBlank() -> label
+        persian -> "$label ← $who"
+        else -> "$label → $who"
+    }
+
+    /* The sender's picture (a small data: URL the app put in the notice keys),
+       cut round, or null to leave the notice without one. */
+    private fun picture(pic: String): android.graphics.Bitmap? {
+        if (!pic.startsWith("data:image/")) return null
+        return try {
+            val bytes = android.util.Base64.decode(pic.substringAfter(','), android.util.Base64.DEFAULT)
+            val source = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val side = minOf(source.width, source.height)
+            val round = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(round)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            canvas.drawCircle(side / 2f, side / 2f, side / 2f, paint)
+            paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(source, ((side - source.width) / 2f), ((side - source.height) / 2f), paint)
+            round
+        } catch (_: Throwable) { null }
+    }
+
     private fun child(context: Context, arrival: Arrival, item: JSONObject, channel: String, persian: Boolean, alert: Boolean): android.app.Notification {
         val name = item.optString("name")
         val line = item.optString("line")
-        val title = name.ifEmpty { "P00RIJA Chat" }
+        val title = titled(arrival.label, name, persian).ifEmpty { "P00RIJA Chat" }
         val body = line.ifEmpty { plain(persian) }
         val revealing = item.optBoolean("rev")
         return NotificationCompat.Builder(context, channel)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .apply { if (arrival.label.isNotBlank()) setSubText(arrival.label) }
+            .setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(body))
+            .apply { if (name.isNotEmpty()) picture(arrival.pic)?.let { setLargeIcon(it) } }
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -219,7 +247,7 @@ object NoticeStack {
         val items = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
         val count = items.size
         val names = items.map { it.optString("name") }.filter { it.isNotEmpty() }.distinct()
-        val head = words(persian, count, names)
+        val head = words(persian, count, emptyList())
         val revealing = items.any { it.optBoolean("rev") }
         val inbox = NotificationCompat.InboxStyle().setBigContentTitle(head)
         val shown = items.takeLast(7)
@@ -237,16 +265,18 @@ object NoticeStack {
         if (arrival.label.isNotBlank()) inbox.setSummaryText(arrival.label)
         val last = shown.lastOrNull()
         /* Collapsed: the count, and the newest line when lines are shown. */
-        val collapsedText = if (lines > 0 && last != null) {
-            val name = last.optString("name"); val line = last.optString("line")
-            if (line.isEmpty()) head else if (name.isNotEmpty()) "$name: $line" else line
-        } else head
+        /* Who wrote (and what) when the person asked for it -- no count then;
+           only with both halves off does the summary say how many. */
+        val telling = names.isNotEmpty() || lines > 0
+        val newestName = items.lastOrNull { it.optString("name").isNotEmpty() }?.optString("name").orEmpty()
+        val summaryTitle = if (telling) titled(arrival.label, names.joinToString(if (persian) "، " else ", ").ifEmpty { newestName }, persian).ifEmpty { "P00RIJA Chat" } else titled(arrival.label, "", persian).ifEmpty { "P00RIJA Chat" }
+        val collapsedText = if (telling) (last?.optString("line")?.takeIf { it.isNotEmpty() } ?: plain(persian)) else head
+        if (telling) inbox.setBigContentTitle(summaryTitle)
         return NotificationCompat.Builder(context, channel)
-            .setContentTitle(if (lines > 0) head else "P00RIJA Chat")
+            .setContentTitle(summaryTitle)
             .setContentText(collapsedText)
             .apply { if (lines > 0) setStyle(inbox) }
-            .apply { if (arrival.label.isNotBlank()) setSubText(arrival.label) }
-            .setNumber(count)
+            .apply { if (!telling) setNumber(count) }
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

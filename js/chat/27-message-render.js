@@ -1934,6 +1934,9 @@ window.sendChatSystemNotice(line, {
 who: revealing ? line.title : '',
 owner: typeof noticeOwner === 'function' ? noticeOwner() : '',
 label: several && typeof noticeAccountLabel === 'function' ? noticeAccountLabel() : '',
+/* The sender's small picture beside the name, made when the notice keys
+   were written (69-notice-hints.js noticePicOf). */
+pic: parts.name && sender?.avatarData && typeof noticePicCached === 'function' ? noticePicCached(sender.avatarData) : '',
 revealing,
 });
 } else sendDesktopSystemNotification(line.body, 'info', { title: line.title });

@@ -119,6 +119,21 @@ These are known, documented properties, not vulnerabilities:
   the notice swiped away, in the app's private storage, so that each message is
   its own notice under one summary. They are only what the notice already shows,
   and only when "Show sender" or "Show message" is on.
+- **A second copy of the notice keys sits in the web app's Cache Storage**
+  (the raw keys, the contact names and small pictures, readable by the service
+  worker), because a locked iPhone has been seen to refuse the worker its
+  IndexedDB after the first notice. It is written and deleted with the
+  IndexedDB copy, only while a notification switch is on, and erased with the
+  rest of the app's caches by the emergency wipe. With "Show sender" on, the
+  contact's small profile picture is shown on the notice where the platform
+  draws one.
+- **"Delivered" while the app is closed.** Each message push carries a one-time
+  token (random, 18 bytes, good for 48 hours) and the address to hand it back
+  to; the phone posts it there once the notice is on its screen, without
+  cookies, and the sender's message turns "delivered". The relay learns when
+  that phone showed the notice; the sender learns no more than a delivered
+  receipt already told them. For a group message the sender's app ignores it: one
+  member's phone says nothing about the others.
 - **Locking hides; it does not erase keys.** A locked app goes on receiving, so
   the key that opens the stored data stays in memory until the tab or the app is
   closed.
@@ -241,6 +256,16 @@ These are known, documented properties, not vulnerabilities:
 - **اندروید متن اعلان‌هایی را که نشان می‌دهد نگه می‌دارد** تا برنامه باز شود یا اعلان کنار زده شود،
   در حافظهٔ خصوصی برنامه، تا هر پیام اعلان خودش را زیر یک خلاصه داشته باشد. همان چیزی است که اعلان
   نشان می‌دهد، و فقط وقتی نمایش نام فرستنده یا متن پیام در اعلان روشن است.
+- **نسخهٔ دومی از کلیدهای اعلان در Cache Storage برنامهٔ وب است** (خود کلیدها، نام مخاطبان و
+  عکس کوچکشان، که service worker می‌تواند بخواند)، چون دیده شده آیفونِ قفل پس از اولین اعلان
+  IndexedDB را به worker نمی‌دهد. همراه نسخهٔ IndexedDB نوشته و پاک می‌شود، فقط وقتی یکی از
+  سوییچ‌های اعلان روشن است، و پاک‌سازی اضطراری آن را با بقیهٔ حافظهٔ برنامه پاک می‌کند. با روشن
+  بودن نمایش نام فرستنده، عکس کوچک پروفایل مخاطب هم هرجا سیستم بکشد روی اعلان می‌آید.
+- **«تحویل شد» در حالی که برنامه بسته است.** هر پوش پیام یک توکن یک‌بارمصرف (تصادفی، ۱۸ بایت،
+  معتبر ۴۸ ساعت) و نشانی بازگرداندنش را دارد؛ گوشی همین که اعلان روی صفحه آمد آن را بی‌کوکی به آن
+  نشانی می‌فرستد و پیام فرستنده «تحویل شد» می‌شود. رله می‌فهمد آن گوشی کی اعلان را نشان داد؛
+  فرستنده چیزی بیش از رسید تحویل نمی‌فهمد. در پیام گروهی برنامهٔ فرستنده آن را نادیده می‌گیرد: گوشی یک عضو
+  چیزی دربارهٔ دیگران نمی‌گوید.
 - **قفل‌کردن پنهان می‌کند، کلید را پاک نمی‌کند.** برنامهٔ قفل‌شده همچنان پیام می‌گیرد، پس
   کلیدی که داده‌های ذخیره‌شده را باز می‌کند تا بستن زبانه یا برنامه در حافظه می‌ماند.
 - **همه‌چیز درون خزانه نیست.** زبان، پوسته و چند تنظیم دستگاه، وضعیت اشتراک پوش، هشِ

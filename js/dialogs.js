@@ -129,6 +129,21 @@
         button.className = 'poorija-dialog-choice';
         button.dataset.choiceValue = String(choice.value ?? index);
         button.textContent = String(choice.label ?? choice.value ?? '');
+        /* A face before the label (the accounts sheet): an image data: URL
+           only, or the initial in a circle. */
+        if (choice.image || choice.initial) {
+          const face = document.createElement('span');
+          face.className = 'poorija-dialog-choice-face';
+          const image = String(choice.image || '');
+          if (/^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,/.test(image)) {
+            const picture = document.createElement('img');
+            picture.src = image;
+            picture.alt = '';
+            face.append(picture);
+          } else face.textContent = String(choice.initial || '').slice(0, 2);
+          button.classList.add('has-face');
+          button.prepend(face);
+        }
         /* A second line for choices that need one. Set as text, never markup:
            these strings come from callers and one day one of them will come
            from something a user typed. */

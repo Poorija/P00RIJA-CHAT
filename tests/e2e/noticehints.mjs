@@ -62,7 +62,10 @@ console.log('\n===== the line a phone shows, from the hint =====');
   const both = await said(await keys({ s: true, p: true }), { n: name, p: text });
   check('both on: the name is the title and the text is the line', both?.title === 'Ali' && /^Dinner at eight\?/.test(both.body), JSON.stringify(both));
   const nameOnly = await said(await keys({ s: true, p: false }), { n: name, p: text });
-  check('only the name: "New message from Ali", and the text is not said', nameOnly?.title === 'P00RIJA Chat' && /New message from Ali/.test(nameOnly.body) && !/Dinner/.test(nameOnly.body), JSON.stringify(nameOnly));
+  /* 2.24: the name is the title, "New message" the line; no count while the
+     notice says who wrote (owner's request, 2026-12-05). */
+  check('only the name: "Ali" over "New message", and the text is not said', nameOnly?.title === 'Ali' && nameOnly.body === 'New message' && !/Dinner/.test(JSON.stringify(nameOnly)), JSON.stringify(nameOnly));
+  check('a notice that says who wrote carries no unread count', !/unread/i.test(String(both?.body || '') + String(nameOnly?.body || '')), JSON.stringify([both?.body, nameOnly?.body]));
   const textOnly = await said(await keys({ s: false, p: true }), { n: name, p: text });
   check('only the text: no name anywhere', textOnly?.title === 'P00RIJA Chat' && /Dinner at eight/.test(textOnly.body) && !/Ali/.test(JSON.stringify(textOnly)), JSON.stringify(textOnly));
   check('media says what it is, not its bytes', (await said(await keys({ s: false, p: true }), { p: photo }))?.body.startsWith('Photo')
@@ -71,7 +74,7 @@ console.log('\n===== the line a phone shows, from the hint =====');
   const fa = await said(await keys({ s: true, p: true }), { n: name, p: photo }, 'fa');
   check('in the person\'s language: a photo is "عکس"', fa?.title === 'Ali' && fa.body.startsWith('عکس'), JSON.stringify(fa));
   const faName = await said(await keys({ s: true, p: false }), { n: name }, 'fa');
-  check('and a name alone: "پیام تازه از Ali"', /پیام تازه از Ali/.test(faName?.body || ''), JSON.stringify(faName));
+  check('and a name alone: "Ali" over "پیام جدید"', faName?.title === 'Ali' && faName?.body === 'پیام جدید', JSON.stringify(faName));
 
   console.log('\n===== and the fixed line, whenever it cannot be more =====');
   check('switches off: the fixed line, though a hint came', (await said(await keys({ s: false, p: false }), { n: name, p: text }))?.body.startsWith(FIXED));
@@ -81,7 +84,7 @@ console.log('\n===== the line a phone shows, from the hint =====');
   check('a hint under another key: the fixed line, not an error', (await said(await keys({ s: true, p: true }), { n: stranger, p: stranger }))?.body.startsWith(FIXED));
   check('a hint that is not even a hint: the fixed line', (await said(await keys({ s: true, p: true }), { n: 5, p: 'x' }))?.body.startsWith(FIXED));
   const sign = await seal(nameKey, { n: 'Mom', at: Date.now() });
-  check('the name shown is the one this device saved, not the one the hint says', (await said(await keys({ s: true, p: false }), { n: sign }))?.body === 'New message from Ali');
+  check('the name shown is the one this device saved, not the one the hint says', (await said(await keys({ s: true, p: false }), { n: sign }))?.title === 'Ali');
   const mixed = await said(await keys({ s: true, p: true }), { n: name, p: await seal(other, { k: 'text', t: 'x', at: Date.now() }) });
   check('a name and a line that open under different contacts are not believed', mixed?.body.startsWith(FIXED), JSON.stringify(mixed));
   const old = await seal(nameKey, { n: 'Ali', at: Date.now() - 3 * 24 * 3600 * 1000 });

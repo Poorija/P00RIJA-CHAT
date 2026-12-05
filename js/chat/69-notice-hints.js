@@ -213,14 +213,24 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
   try {
     if (wants.s || wants.p) {
       const list = [];
+      const raw = [];
       for (const [id, mine] of Object.entries(keys.per)) {
         const peer = audience.get(id);
-        list.push({ s: await noticeOpeningKey(mine.s), p: await noticeOpeningKey(mine.p), name: noticeSavedName(peer) });
+        const pic = wants.s ? await noticePicOf(peer) : '';
+        list.push({ s: await noticeOpeningKey(mine.s), p: await noticeOpeningKey(mine.p), name: noticeSavedName(peer), ...(pic ? { pic } : {}) });
+        raw.push({ s: mine.s || '', p: mine.p || '', name: noticeSavedName(peer), ...(pic ? { pic } : {}) });
       }
-      if (keys.self?.s) list.push({ s: await noticeOpeningKey(keys.self.s), p: await noticeOpeningKey(keys.self.p), name: t('آزمایش اعلان', 'Notification test') });
-      await noticeStoreWrite({ list, show: wants, at: keys.at });
+      if (keys.self?.s) {
+        list.push({ s: await noticeOpeningKey(keys.self.s), p: await noticeOpeningKey(keys.self.p), name: t('آزمایش اعلان', 'Notification test') });
+        raw.push({ s: keys.self.s, p: keys.self.p, name: t('آزمایش اعلان', 'Notification test') });
+      }
+      await noticeStoreWrite({ list, show: wants, at: keys.at, accounts: noticeAccountCount() });
+      try {
+        await noticeCacheWrite({ raw, show: wants, at: keys.at, owner: noticeOwner(), profile: noticeOpenProfile(), label: noticeAccountLabel(), accounts: noticeAccountCount() });
+      } catch (error) { console.warn('[Chat] the second copy of the notification keys was not kept:', error); }
     } else {
       await noticeStoreWrite(null);
+      try { await noticeCacheWrite(null); } catch (_error) { /* nothing kept */ }
     }
   } catch (error) {
     console.warn('[Chat] the notification keys could not be kept for the worker:', error);
@@ -236,11 +246,15 @@ async function syncNoticeKeys({ redistribute = false } = {}) {
           profile: noticeOpenProfile(),
           label: noticeAccountLabel(),
           list: [
-            ...Object.entries(keys.per).map(([id, mine]) => ({ s: mine.s || '', p: mine.p || '', name: noticeSavedName(audience.get(id)) })),
+            ...await Promise.all(Object.entries(keys.per).map(async ([id, mine]) => {
+              const pic = wants.s ? await noticePicOf(audience.get(id)) : '';
+              return { s: mine.s || '', p: mine.p || '', name: noticeSavedName(audience.get(id)), ...(pic ? { pic } : {}) };
+            })),
             ...(keys.self?.s ? [{ s: keys.self.s, p: keys.self.p, name: t('آزمایش اعلان', 'Notification test') }] : []),
           ],
           show: wants,
           at: keys.at,
+          accounts: noticeAccountCount(),
         }
         : { owner: noticeOwner(), profile: noticeOpenProfile(), off: true });
       await native.invoke('notice_keys_native_set', { record });
@@ -297,6 +311,50 @@ function noticeAudience() {
    a hint carries: a contact holding a key could otherwise sign as "Mom". */
 function noticeSavedName(peer) {
   return String(peer?.nickname || peer?.username || peer?.name || '').trim().slice(0, 60);
+}
+/* A small copy of a contact's picture for the notification that names them
+   (where the system shows one: Android, desktop browsers; iOS shows the app's
+   icon whatever is given). Made once per picture and kept in memory. */
+const noticePicCache = new Map();
+async function noticePicOf(peer) {
+  const source = String(peer?.avatarData || '');
+  if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(source) || source.length > 3_000_000) return '';
+  if (noticePicCache.has(source)) return noticePicCache.get(source);
+  let small = '';
+  try {
+    const bitmap = await createImageBitmap(await (await fetch(source)).blob());
+    const side = 96;
+    const canvas = document.createElement('canvas');
+    canvas.width = side; canvas.height = side;
+    const scale = Math.max(side / bitmap.width, side / bitmap.height);
+    const w = bitmap.width * scale; const h = bitmap.height * scale;
+    canvas.getContext('2d').drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h);
+    bitmap.close?.();
+    small = canvas.toDataURL('image/jpeg', 0.72);
+    if (small.length > 12000) small = '';
+  } catch (_error) { small = ''; }
+  noticePicCache.set(source, small);
+  return small;
+}
+/* The small picture already made for this avatar, or '' (no work here: the
+   local notice is raised synchronously). */
+function noticePicCached(avatarData) {
+  return noticePicCache.get(String(avatarData || '')) || '';
+}
+function noticeAccountCount() {
+  try { return typeof window.chatAccountList === 'function' ? Math.max(1, window.chatAccountList().length) : 1; } catch (_error) { return 1; }
+}
+/* A second copy of what the worker needs, in Cache Storage: a locked iPhone has
+   been seen to give the worker nothing from IndexedDB (the first notice after
+   locking opened, the ones after it did not). The keys here are the same raw
+   keys the native Android app keeps in its private storage. */
+const NOTICE_CACHE = 'poorija-notice-v1';
+async function noticeCacheWrite(record) {
+  if (typeof caches === 'undefined') return;
+  const url = new URL(`./__notice-keys/${encodeURIComponent(noticeOwner())}`, location.href).href;
+  const cache = await caches.open(NOTICE_CACHE);
+  if (!record) { await cache.delete(url); return; }
+  await cache.put(url, new Response(JSON.stringify(record), { headers: { 'Content-Type': 'application/json' } }));
 }
 function noticeKeyTag(mine) { return `${String(mine?.s || '').slice(0, 6)}|${String(mine?.p || '').slice(0, 6)}`; }
 function noticeConfirmedBy(id) {
@@ -434,6 +492,23 @@ function renderNoticeKeyStatus() {
     `${confirmed} of ${total} contacts have confirmed they hold your notification keys. A notice from a contact who has not (or runs an older version) may arrive without the name.`,
   );
   el.classList.remove('hidden');
+  noticeLastWhy().then((why) => {
+    if (!why || !el.isConnected) return;
+    const reason = {
+      nokey: t('آخرین اعلان بی‌نام ماند: کلیدی که این گوشی دارد با آن باز نشد. یک بار برنامه را باز کنید تا کلیدها دوباره نوشته شوند.', 'The last notice stayed bare: no key this phone holds opened it. Open the app once so the keys are written again.'),
+      'idb:none': t('آخرین اعلان بی‌نام ماند: سیستم هنگام قفل بودن گوشی کلیدها را به برنامه نداد.', 'The last notice stayed bare: the system did not let the app read its keys while the phone was locked.'),
+    }[why];
+    if (reason) el.textContent += ` ${reason}`;
+  }).catch(() => {});
+}
+/* Why the newest bare notice on screen stayed bare, as the service worker
+   recorded it (sw.js data.why), or ''. */
+async function noticeLastWhy() {
+  if (!('serviceWorker' in navigator)) return '';
+  const registration = await navigator.serviceWorker.ready;
+  const shown = await registration.getNotifications();
+  const marked = shown.filter((notice) => notice?.data?.why).sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+  return String(marked[0]?.data?.why || '');
 }
 
 /* ---- the hint a sender adds --------------------------------------------------- */
@@ -566,6 +641,12 @@ Object.defineProperties(globalThis, {
   "sendNoticeKeyToPeer": { get() { return sendNoticeKeyToPeer; }, set(value) { sendNoticeKeyToPeer = value; }, configurable: true },
   "noticeAudience": { get() { return noticeAudience; }, set(value) { noticeAudience = value; }, configurable: true },
   "noticeSavedName": { get() { return noticeSavedName; }, set(value) { noticeSavedName = value; }, configurable: true },
+  "noticePicCache": { get() { return noticePicCache; }, set() { throw new TypeError('Assignment to constant variable noticePicCache.'); }, configurable: true },
+  "noticePicOf": { get() { return noticePicOf; }, set(value) { noticePicOf = value; }, configurable: true },
+  "noticePicCached": { get() { return noticePicCached; }, set(value) { noticePicCached = value; }, configurable: true },
+  "noticeAccountCount": { get() { return noticeAccountCount; }, set(value) { noticeAccountCount = value; }, configurable: true },
+  "NOTICE_CACHE": { get() { return NOTICE_CACHE; }, set() { throw new TypeError('Assignment to constant variable NOTICE_CACHE.'); }, configurable: true },
+  "noticeCacheWrite": { get() { return noticeCacheWrite; }, set(value) { noticeCacheWrite = value; }, configurable: true },
   "noticeKeyTag": { get() { return noticeKeyTag; }, set(value) { noticeKeyTag = value; }, configurable: true },
   "noticeConfirmedBy": { get() { return noticeConfirmedBy; }, set(value) { noticeConfirmedBy = value; }, configurable: true },
   "noticeKeyStatus": { get() { return noticeKeyStatus; }, set(value) { noticeKeyStatus = value; }, configurable: true },
@@ -574,6 +655,7 @@ Object.defineProperties(globalThis, {
   "handleNoticeKeyOk": { get() { return handleNoticeKeyOk; }, set(value) { handleNoticeKeyOk = value; }, configurable: true },
   "sendNoticeTest": { get() { return sendNoticeTest; }, set(value) { sendNoticeTest = value; }, configurable: true },
   "renderNoticeKeyStatus": { get() { return renderNoticeKeyStatus; }, set(value) { renderNoticeKeyStatus = value; }, configurable: true },
+  "noticeLastWhy": { get() { return noticeLastWhy; }, set(value) { noticeLastWhy = value; }, configurable: true },
   "NOTICE_WAKING_TYPES": { get() { return NOTICE_WAKING_TYPES; }, set() { throw new TypeError('Assignment to constant variable NOTICE_WAKING_TYPES.'); }, configurable: true },
   "noticePadded": { get() { return noticePadded; }, set(value) { noticePadded = value; }, configurable: true },
   "noticeSeal": { get() { return noticeSeal; }, set(value) { noticeSeal = value; }, configurable: true },

@@ -21,6 +21,7 @@
 21-device-sync-beacons-the.js
 22-rosters-across-the-family.js
 23-retention.js
+24-push-acks.js
 24-pruneexpiredpolicies.js
 25-identity-proof.js
 26-wsserver.js

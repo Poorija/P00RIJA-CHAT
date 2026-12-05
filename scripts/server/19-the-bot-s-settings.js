@@ -152,6 +152,43 @@ const TRANSIT_LINK_SOFT_LIMIT_BYTES = Number(process.env.CHAT_TRANSIT_LINK_SOFT_
    in-flight messages ever need; far below what a loop needs to hurt. */
 const TRANSIT_WAIT_PER_CLIENT = Number(process.env.CHAT_TRANSIT_WAIT_PER_CLIENT || 256);
 const transitWaiting = new Map();
+/* Where a carried message's "delivered" goes back to (24-pruneexpiredpolicies.js
+   takePushAck): the far relay answers the same ref again when the recipient's
+   device acknowledges the push, long after the wait above is over. Kept two
+   days, at most one entry per carried message, only for the link it left by. */
+const transitAckRoutes = new Map();
+const TRANSIT_ACK_ROUTES_MAX = Number(process.env.CHAT_TRANSIT_ACK_ROUTES_MAX || 50000);
+function rememberTransitAckRoute(ref, { clientId, tag, via }) {
+  if (!ref || !tag || !clientId || String(clientId).startsWith('relay:')) return;
+  while (transitAckRoutes.size >= TRANSIT_ACK_ROUTES_MAX) transitAckRoutes.delete(transitAckRoutes.keys().next().value);
+  const record = openPresenceRecord(clientId);
+  transitAckRoutes.set(ref, {
+    clientId, tag, via,
+    fingerprint: record?.identityVerified ? String(record.fingerprint || '') : '',
+    expiresAt: Date.now() + 48 * 60 * 60 * 1000,
+  });
+}
+function deliverTransitAck(link, ref) {
+  const route = transitAckRoutes.get(ref);
+  if (!route || route.via !== link.peerId) return;
+  transitAckRoutes.delete(ref);
+  if (route.expiresAt < Date.now()) return;
+  const frame = { type: 'push-delivered', tag: route.tag };
+  let told = 0;
+  if (route.fingerprint) {
+    for (const candidate of verifiedByFingerprint.get(route.fingerprint) || []) {
+      if (candidate.ws?.readyState !== WebSocket.OPEN) continue;
+      safeSend(candidate.ws, frame);
+      told += 1;
+    }
+  }
+  const record = told ? null : openPresenceRecord(route.clientId);
+  if (record?.ws) safeSend(record.ws, frame);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ref, route] of transitAckRoutes) if (route.expiresAt < now) transitAckRoutes.delete(ref);
+}, 10 * 60 * 1000).unref?.();
 const transitWaitingByClient = new Map();
 function rememberTransitWait(ref, entry) {
   transitWaiting.set(ref, entry);
@@ -295,6 +332,7 @@ function carryOverLink(activeLink, envelope, facts, { clientId, tag, reply, hop 
     rememberTransitWait(ref, {
       clientId, tag, reply, toRelay: facts.toRelay, via: activeLink.peerId, expiresAt: Date.now() + TRANSIT_WAIT_MS,
     });
+    rememberTransitAckRoute(ref, { clientId, tag, via: activeLink.peerId });
     const frame = hop === undefined ? { kind: 'transit', ref, envelope } : { kind: 'transit', ref, envelope, hop };
     if (!activeLink.send(frame)) {
       forgetTransitWait(ref);
@@ -539,6 +577,10 @@ function handleTransitFrame(payload, link) {
       fromFingerprint: '',
       reply: (answer) => link.send({ kind: 'transit-result', ref: payload.ref, answer }),
     });
+    return;
+  }
+  if (payload?.kind === 'transit-result' && String(payload.answer?.type || '') === 'push-delivered') {
+    deliverTransitAck(link, String(payload.ref || ''));
     return;
   }
   if (payload?.kind === 'transit-result') {

@@ -390,7 +390,19 @@
       try { accounts = typeof global.chatAccountList === 'function' ? global.chatAccountList() : []; } catch (_error) { accounts = []; }
       const open = accounts.find((item) => item.active);
       const name = String(open?.name || (typeof chatState === 'object' && chatState?.profile?.name) || '').trim();
-      accountBtn.querySelector('.ui-head-account-initial').textContent = (name[0] || '•').toUpperCase();
+      const initial = accountBtn.querySelector('.ui-head-account-initial');
+      const picture = String(open?.avatar || '');
+      /* The open account's picture, as Telegram and WhatsApp show it; its
+         initial when it has none. */
+      if (picture) {
+        let image = initial.querySelector('img');
+        if (!image) { image = document.createElement('img'); image.alt = ''; initial.replaceChildren(image); }
+        if (image.getAttribute('src') !== picture) image.src = picture;
+        accountBtn.classList.add('has-picture');
+      } else {
+        initial.textContent = (name[0] || '•').toUpperCase();
+        accountBtn.classList.remove('has-picture');
+      }
       accountBtn.querySelector('.ui-head-account-dot').classList.toggle('hidden', !accounts.some((item) => !item.active && item.unread > 0));
       accountBtn.title = t('حساب‌ها', 'Accounts');
       accountBtn.setAttribute('aria-label', accountBtn.title);

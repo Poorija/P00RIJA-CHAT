@@ -323,7 +323,11 @@ html.msgr .chat-msg-status.is-failed {
   background-color: var(--red);
 }
 html.msgr .ui-row-tick { vertical-align: middle; margin-inline-end: 4px; }
-html.msgr .ui-row-tick.is-seen { background-color: var(--tick-read); }
+/* The chat list shows the last message's tick in the colours chosen in the
+   chat's appearance settings, as the thread does. */
+html.msgr .ui-row-tick.is-sent, html.msgr .ui-row-tick.is-relayed { color: var(--ap-sent-tick, var(--label-2)); background-color: currentColor; }
+html.msgr .ui-row-tick.is-delivered { color: var(--ap-delivered-tick, var(--ap-sent-tick, var(--label-2))); background-color: currentColor; }
+html.msgr .ui-row-tick.is-seen { color: var(--ap-seen-tick, var(--tick-read)); background-color: var(--ap-seen-tick, var(--tick-read)); }
 
 /* ---- what sits in the thread that is not a bubble -------------------------- */
 

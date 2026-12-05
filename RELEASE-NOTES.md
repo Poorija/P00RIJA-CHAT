@@ -1,3 +1,52 @@
+# P00RIJA Chat 2.24.0
+
+Version 2.24.0 · build chat-v56
+
+**Fixed — iPhone (web app): later notices on a locked phone came without the sender and the message**
+
+- On a locked iPhone the first notice said who wrote and what, and every one
+  after it only "New encrypted message" with a count; unlocked, all of them
+  said more. The system had stopped letting the app read the keys that open a
+  notice while the phone stayed locked. The app now keeps those keys at hand
+  between notices, tries again, and keeps a second copy where the system lets
+  it read, so a locked phone and an unlocked one show the same notice.
+- Should a notice still stay bare, Settings → Notifications says why.
+
+**Changed — what a notice says**
+
+- The sender's name is the title and the message is on the line below. With the
+  name or the message shown there is no "unread messages" count; the count
+  ("4 unread messages") is shown only with both switches off.
+- With several accounts on the phone, the title names the account the message
+  is for first: "Account → Sara" (in Persian "حساب ← سارا"). Tapping the notice
+  opens that account, as in Telegram and WhatsApp.
+- With the name shown, the sender's profile picture is beside it — on Android
+  and wherever else the system draws one (an iPhone shows the app's icon).
+
+**New — two ticks when the message reaches the other phone**
+
+- One tick when the message has left; two ticks the moment the other person's
+  phone shows its notice, though the app there is still closed; the ticks
+  change colour once they have read it. Until now a message stayed on one tick
+  until the other side opened the app.
+- The chat list shows the last message's ticks in the colours chosen in the
+  chat's appearance settings, so its state can be seen without opening the
+  conversation.
+
+**New — account pictures**
+
+- The accounts sheet shows each account's profile picture beside its name, and
+  the button at the top of the chat list shows the open account's picture
+  instead of its first letter.
+
+**Checked**
+
+- A new suite: the push carries a one-time token, the phone's answer turns the
+  message "delivered" on the same relay and across two relays, the token works
+  once, and the chat list shows the same tick.
+- Notices on the web app and on Android, push carried by another relay, several
+  accounts, notification privacy, and sending to someone away.
+
 # P00RIJA Chat 2.23.0
 
 Version 2.23.0 · build chat-v55
