@@ -246,6 +246,7 @@
         parkHeroParts();
         return heroHtml()
           + group('', [
+            row({ icon: 'fa-user-group', tile: '#0a84ff', label: t('حساب‌ها', 'Accounts'), value: accountCount() > 1 ? String(accountCount()) : '', row: 'accounts', go: 'accounts' }),
             row({ icon: 'fa-mobile-screen-button', tile: '#ff9500', label: t('دستگاه‌های من', 'My devices'), row: 'devices', go: 'devices' }),
             row({ icon: 'fa-tower-broadcast', tile: '#30b0c7', label: t('محلی', 'Local'), row: 'local', arrow: true, fn: () => PoorijaMessenger.openRow('local') }),
           ])
@@ -422,6 +423,40 @@
      (renderDevicesCard); this page is that section, so it asks for the draw,
      and tells the chat it is the open one so a device coming or going redraws
      it. */
+  /* -- the chat accounts of this profile: open one, add one, remove one -- */
+  const accountsHere = () => { try { return typeof global.chatAccountList === 'function' ? global.chatAccountList() : []; } catch (_error) { return []; } };
+  const accountCount = () => accountsHere().length;
+  const accountName = (account) => account.name || (account.n === 0 ? t('حساب اصلی', 'Main account') : t(`حساب ${account.n + 1}`, `Account ${account.n + 1}`));
+  definePage('accounts', {
+    title: () => t('حساب‌ها', 'Accounts'),
+    blocks: [{
+      native: () => {
+        const accounts = accountsHere();
+        const max = global.PoorijaVault?.ACCOUNTS_MAX || 3;
+        return group(t('حساب‌های این پروفایل', 'Accounts of this profile'), [
+          ...accounts.map((account) => row({
+            icon: account.active ? 'fa-circle-check' : 'fa-user',
+            tile: account.active ? '#34c759' : '#8e8e93',
+            label: accountName(account),
+            value: account.active ? t('باز', 'Open') : (account.unread ? String(account.unread) : ''),
+            row: `account-${account.n}`,
+            arrow: !account.active,
+            fn: account.active ? null : () => global.switchChatAccount?.(account.n),
+          })),
+          accounts.length < max ? row({ icon: 'fa-plus', tile: '#0a84ff', label: t('افزودن حساب', 'Add account'), row: 'account-add', fn: () => global.addChatAccount?.() }) : '',
+        ], t('هر حساب هویت، مخاطبان و گفتگوهای خودش را دارد؛ رمز و قفل برنامه مشترک است.', 'Each account has its own identity, contacts and conversations; the app\'s password and lock are shared.'))
+          + (accounts.length > 1 ? group(t('حذف حساب', 'Remove an account'), accounts.map((account) => row({
+            icon: 'fa-trash',
+            tile: '#ff3b30',
+            danger: true,
+            label: t(`حذف «${accountName(account)}»`, `Remove "${accountName(account)}"`),
+            row: `account-remove-${account.n}`,
+            fn: () => global.removeChatAccount?.(account.n),
+          })), t('حساب و همهٔ داده‌اش از این دستگاه پاک می‌شود و از رله خواسته می‌شود صندوق و ثبت اعلانش را پاک کند. دو بار تأیید می‌خواهد و جز از پشتیبان برنمی‌گردد.', 'The account and everything it keeps go from this device, and the relay is asked to delete its mailbox and notification registration. It asks twice and cannot be undone except from a backup.')) : '');
+      },
+    }],
+  });
+
   definePage('devices', {
     title: () => t('دستگاه‌های من', 'My devices'),
     blocks: [{ legacy: () => paneNodes('devices'), wrap: true }],

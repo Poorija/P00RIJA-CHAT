@@ -151,6 +151,16 @@ These are known, documented properties, not vulnerabilities:
   a decoy without any can tell the two apart. An account that is not open is not
   connected: its messages wait on the relay, and the notice that announces them
   relies on the push registration it made when last opened.
+- **Removing a chat account asks the relay to forget it.** The app sends
+  `purge-me` from that account's own proven connection, and the relay deletes
+  its mailbox, beacons and push registrations; to remove an account that is not
+  open, the app opens it for that moment. When the account is also on another
+  device the mailbox is left for that device and only this device's push rows
+  are cancelled, by endpoint. If the relay cannot be reached, what waits there
+  stays until the relay's own retention removes it; it is sealed to an identity
+  that no longer exists on this device. A profile whose first account was
+  removed says so in its accounts record (`noFirst`), which is still numbers
+  only.
 - **The first prekey of a contact is trusted on first sight.** A relay that
   leaves the post-quantum half out of it is not noticed until the contact has
   been seen with both halves; compare safety numbers for anyone who matters.
@@ -278,6 +288,13 @@ These are known, documented properties, not vulnerabilities:
   آن‌ها را برای هر پروفایل بشمارد؛ پس پروفایل واقعی با حساب اضافه کنار پروفایل طعمهٔ بی‌حساب اضافه
   از هم تشخیص داده می‌شوند. حسابی که باز نیست وصل نیست: پیام‌هایش روی رله می‌ماند و اعلانی که
   خبرشان را می‌دهد به ثبت پوشی تکیه دارد که آن حساب آخرین بار هنگام باز بودن انجام داده است.
+- **حذف یک حساب چت از رله می‌خواهد آن را فراموش کند.** برنامه `purge-me` را از اتصال
+  اثبات‌شدهٔ خود همان حساب می‌فرستد و رله صندوق، beaconها و ثبت‌های پوش آن را پاک می‌کند؛ برای
+  حذف حسابی که باز نیست، برنامه آن را همان لحظه باز می‌کند. اگر حساب روی دستگاه دیگری هم باشد،
+  صندوق برای آن دستگاه می‌ماند و فقط ثبت پوشِ این دستگاه (بر اساس endpoint) لغو می‌شود. اگر رله
+  در دسترس نباشد، آنچه آنجا مانده تا پاک‌سازی دوره‌ای خود رله می‌ماند؛ برای هویتی مهر شده که دیگر
+  روی این دستگاه نیست. پروفایلی که حساب اولش حذف شده این را در رکورد حساب‌هایش (`noFirst`)
+  می‌گوید، که همچنان فقط عدد است.
 - **اولین prekey مخاطب در نگاه اول پذیرفته می‌شود.** رله‌ای که نیمهٔ پساکوانتومی
   را از آن حذف کند، تا وقتی مخاطب یک‌بار با هر دو نیمه دیده نشده، به چشم نمی‌آید؛
   برای هر کسی که مهم است شمارهٔ امنیتی را تطبیق دهید.

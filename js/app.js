@@ -8,7 +8,7 @@
  */
 
 const APP_VERSION = '2.26';
-const APP_VERSION_SEMVER = '2.24.1';
+const APP_VERSION_SEMVER = '2.24.2';
 /* Same-number patch rounds are invisible to the user otherwise — the About
    page prints the build tag so any device can say which round it is on.
  *
@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v57';
+  return 'chat-v58';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -5428,7 +5428,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.24.1-chat-v57';
+const reloadKey = 'poorija-sw-reload-2.24.2-chat-v58';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5441,7 +5441,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.24.1-chat-v57', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.24.2-chat-v58', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -6621,7 +6621,7 @@ function getPinUnlockRecord() {
 try {
 const record = JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null');
 if (record?.v === 2 && Array.isArray(record.slots) && record.slots.length === PIN_SLOT_COUNT) return record;
-/* 2.24.1 kept one slot, the password unpadded: read as slot 0 of two. */
+/* 2.24.2 kept one slot, the password unpadded: read as slot 0 of two. */
 if (record?.v === 1 && record.cipher && record.iv && record.salt) {
 return { v: 2, iterations: record.iterations, tries: record.tries || 0, slots: [{ salt: record.salt, iv: record.iv, cipher: record.cipher, legacy: true }, pinFillerSlot()] };
 }
@@ -6637,7 +6637,7 @@ try { localStorage.removeItem(PIN_UNLOCK_STORAGE_KEY); } catch (_error) { /* not
 function pinLocalSlots() {
 let local = {};
 try { local = JSON.parse(localStorage.getItem(PIN_SLOT_LOCAL_KEY) || '{}') || {}; } catch (_error) { local = {}; }
-/* A 2.24.1 record (one slot, read as slot 0) belongs to the profile that set it,
+/* A 2.24.2 record (one slot, read as slot 0) belongs to the profile that set it,
    which in practice is the primary one. */
 if (!Number.isInteger(local.mine) && !Number.isInteger(local.decoy)) {
 try { if (JSON.parse(localStorage.getItem(PIN_UNLOCK_STORAGE_KEY) || 'null')?.v === 1 && profileIsPrimaryHere()) local = { mine: 0 }; } catch (_error) { /* none */ }
@@ -6783,7 +6783,7 @@ setPinLocalSlots({ ...local, [which]: index });
 setPinKeys({ ...pinKeys(), [which]: pinB64(sealed.rawKey) });
 }
 /* A new password for the profile whose slot this is: sealed again under the same
-   K, so the PIN goes on opening it. Without K (a slot from before 2.24.1) the PIN
+   K, so the PIN goes on opening it. Without K (a slot from before 2.24.2) the PIN
    is turned off instead, as before. */
 async function resealPinSlot(which, password) {
 const record = getPinUnlockRecord();
@@ -7135,7 +7135,7 @@ const stored = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
 try { const raw = JSON.parse(stored || '{}'); raw.tries = tries; localStorage.setItem(PIN_UNLOCK_STORAGE_KEY, JSON.stringify(raw)); } catch (_error) { /* counted next time */ }
 return { result: 'retry', message: fa ? `پین اشتباه است. ${PIN_UNLOCK_MAX_TRIES - tries} تلاش دیگر باقی است.` : `Wrong PIN. ${PIN_UNLOCK_MAX_TRIES - tries} tries left.` };
 }
-/* 2.24.1's single unpadded slot becomes a padded one now that the PIN is known. */
+/* 2.24.2's single unpadded slot becomes a padded one now that the PIN is known. */
 /* A slot from an older version (no key of its own) is sealed again now that
    the PIN is known, so it survives the next password change. */
 const older = !record.slots[found.index]?.wrap;
@@ -8204,31 +8204,136 @@ if (Object.keys(keep).length) nativeSet(`${api.accountPrefix(profile, n)}chat_pr
 } catch (_error) { /* it asks for a relay like a first start */ }
 return switchChatAccount(n);
 }
+/* Removing an account from this device (2.24.2). Two confirmations; then the
+   relay is asked to forget it (its mailbox, beacons and push rows, through
+   purge-me), this device's push rows for it are dropped by endpoint, its notice
+   keys and notices go from the worker, Cache Storage and the Android app, and
+   its keys, history and files go from here. The relay acts only for a socket
+   that proved the identity, so another account is first opened, finished
+   there, and the page comes back to the one it was on. Any account may go,
+   the first one too, as long as one is left. */
+const ACCOUNT_REMOVAL_KEY = 'poorija_account_removal';
+const ACCOUNT_REMOVED_KEY = 'poorija_account_removed';
 async function removeChatAccount(n) {
 const api = chatAccountsApi();
 const profile = state.activeProfile;
 const fa = state.language === 'fa';
-if (!api || !profile?.pid || !(n > 0)) return false;
-const account = chatAccountList().find((item) => item.n === n);
+if (!api || !profile?.pid || !Number.isInteger(n)) return false;
+const accounts = chatAccountList();
+const account = accounts.find((item) => item.n === n);
 if (!account) return false;
-const sure = await PoorijaDialogs.confirm(fa
-? `حساب «${chatAccountLabel(account)}» و همهٔ گفتگوها، مخاطبان و فایل‌هایش از این دستگاه پاک شود؟ هویت چت آن هم پاک می‌شود و برنمی‌گردد، مگر از پشتیبان.`
-: `Remove the account "${chatAccountLabel(account)}" with all its conversations, contacts and files from this device? Its chat identity goes too and cannot be brought back except from a backup.`);
-if (!sure) return false;
-const wasOpen = account.active;
-if (wasOpen) {
-try { if (typeof window.flushEncryptedStoreCache === 'function') window.flushEncryptedStoreCache(); } catch (_error) { /* it is going anyway */ }
-api.freezeAccounts();
+if (accounts.length < 2) {
+showNotification(fa
+? 'این تنها حساب چت این پروفایل است و حذف نمی‌شود. برای پاک کردن آن، پاک‌سازی اضطراری یا بازنشانی برنامه را به کار ببرید.'
+: 'This is the only chat account of this profile and cannot be removed. To erase it, use the emergency wipe or reset the app.', 'warning');
+return false;
 }
+const label = chatAccountLabel(account);
+const first = await PoorijaDialogs.confirm(fa
+? `حساب «${label}» از این دستگاه حذف شود؟ همهٔ گفتگوها، مخاطبان، فایل‌ها و هویت چت آن از این دستگاه پاک می‌شود، و از رله خواسته می‌شود صندوق و ثبت اعلانش را پاک کند.`
+: `Remove the account "${label}" from this device? All its conversations, contacts, files and its chat identity go from this device, and the relay is asked to delete its mailbox and its notification registration.`,
+{ tone: 'danger', okLabel: fa ? 'ادامه' : 'Continue' });
+if (!first) return false;
+const second = await PoorijaDialogs.confirm(fa
+? `آخرین تأیید: حساب «${label}» برای همیشه حذف شود؟ جز از پشتیبان برنمی‌گردد.`
+: `Last confirmation: remove "${label}" for good? It cannot be brought back except from a backup.`,
+{ tone: 'danger', okLabel: fa ? 'حذف برای همیشه' : 'Remove for good' });
+if (!second) return false;
+if (!account.active) {
+const back = api.activeAccount(profile);
+try { sessionStorage.setItem(ACCOUNT_REMOVAL_KEY, JSON.stringify({ pid: profile.pid, n, back, at: Date.now() })); } catch (_error) { /* it is removed without the relay then */ }
+showNotification(fa ? `حساب «${label}» باز می‌شود تا رله آن را فراموش کند…` : `Opening "${label}" so the relay can forget it…`, 'info');
+return switchChatAccount(n);
+}
+return finishChatAccountRemoval(n, null);
+}
+/* This device's push rows for one fingerprint, by endpoint: the browser's,
+   UnifiedPush's and the native token. The subscription itself stays: the
+   other accounts on this device use the same one. */
+async function dropThisDevicePushRows(fingerprint) {
+const origin = chatRelayOriginForPush();
+if (!fingerprint || !origin) return 0;
+const endpoints = new Set();
 try {
-const owner = api.ownerId(profile, n);
-await window.clearMediaVaultFor?.(owner);
-} catch (_error) { /* files of that account stay until the next clean-up */ }
-api.removeAccount(profile, n);
-showNotification(fa ? 'حساب پاک شد.' : 'Account removed.', 'success');
-if (wasOpen) return handOffAndReload(state.masterPassword);
-renderChatAccountsUi();
-return true;
+const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+const subscription = await registration?.pushManager?.getSubscription?.();
+if (subscription?.endpoint) endpoints.add(subscription.endpoint);
+} catch (_error) { /* no browser push here */ }
+try {
+const status = await unifiedPushStatus();
+if (status?.endpoint) endpoints.add(String(status.endpoint));
+} catch (_error) { /* no UnifiedPush here */ }
+if (unifiedPushRegistered.endpoint) endpoints.add(unifiedPushRegistered.endpoint);
+if (nativePushRegistered.token) {
+const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+endpoints.add(ios ? `apns:${state.nativePush?.sandbox ? 'sandbox' : 'production'}:${nativePushRegistered.token}` : `fcm:${nativePushRegistered.token}`);
+}
+await Promise.all([...endpoints].map((endpoint) => fetch(new URL('/push/unsubscribe', origin), {
+method: 'POST',
+headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ fingerprint, endpoint }),
+}).catch(() => {})));
+return endpoints.size;
+}
+/* Runs in the account being removed, which is the open one. */
+async function finishChatAccountRemoval(n, back) {
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+const fa = state.language === 'fa';
+if (!api || !profile?.pid) return false;
+showNotification(fa ? 'حساب در حال حذف است…' : 'Removing the account…', 'info');
+let fingerprint = '';
+try { fingerprint = window.PoorijaChat?.identityFingerprint?.() || await window.PoorijaChat?.ensureIdentityFingerprint?.() || ''; } catch (_error) { fingerprint = ''; }
+try { await dropThisDevicePushRows(fingerprint); } catch (_error) { /* the relay's own expiry then */ }
+let report = {};
+try { report = await window.PoorijaChat?.leaveAccountHere?.() || {}; } catch (_error) { report = {}; }
+api.freezeAccounts();
+try { await window.clearMediaVaultFor?.(api.ownerId(profile, n)); } catch (_error) { /* files of that account stay until the next clean-up */ }
+try { api.removeAccount(profile, n); } catch (error) {
+showNotification(fa ? 'حساب حذف نشد.' : 'The account was not removed.', 'error');
+console.warn('[Accounts] removal failed:', error);
+return handOffAndReload(state.masterPassword);
+}
+const left = api.listAccounts(profile);
+if (Number.isInteger(back) && left.includes(back)) api.setActiveAccount(profile, back);
+const relay = report.relayPurged ? 'purged' : report.keptForOtherDevices ? 'kept' : 'unreached';
+try { sessionStorage.setItem(ACCOUNT_REMOVED_KEY, relay); } catch (_error) { /* no toast then */ }
+return handOffAndReload(state.masterPassword);
+}
+/* After the reload into the account the person chose to remove. */
+async function resumeChatAccountRemoval() {
+let pending = null;
+try {
+pending = JSON.parse(sessionStorage.getItem(ACCOUNT_REMOVAL_KEY) || 'null');
+sessionStorage.removeItem(ACCOUNT_REMOVAL_KEY);
+} catch (_error) { pending = null; }
+const api = chatAccountsApi();
+const profile = state.activeProfile;
+if (!pending || !api || !profile?.pid || pending.pid !== profile.pid) return;
+if (Date.now() - Number(pending.at || 0) > 10 * 60 * 1000) return;
+if (api.activeAccount(profile) !== pending.n) return;
+const connected = () => typeof chatState === 'object' && chatState?.connected === true;
+if (!connected()) {
+try { window.PoorijaChat?.goOnline?.(); } catch (_error) { /* no relay set */ }
+await new Promise((resolve) => {
+const done = () => { window.removeEventListener('poorija:relay-connected', done); resolve(); };
+window.addEventListener('poorija:relay-connected', done);
+setTimeout(done, 20000);
+});
+}
+await finishChatAccountRemoval(pending.n, Number(pending.back));
+}
+function reportChatAccountRemoved() {
+let relay = null;
+try { relay = sessionStorage.getItem(ACCOUNT_REMOVED_KEY); sessionStorage.removeItem(ACCOUNT_REMOVED_KEY); } catch (_error) { relay = null; }
+if (relay === null) return;
+const fa = state.language === 'fa';
+const said = {
+purged: fa ? 'حساب حذف شد. رله هم صندوق و ثبت اعلان آن را پاک کرد.' : 'Account removed. The relay deleted its mailbox and notification registration too.',
+kept: fa ? 'حساب از این دستگاه حذف شد. چون روی دستگاه دیگری هم هست، صندوقش روی رله ماند و فقط اعلان‌های این دستگاه لغو شد.' : 'Account removed from this device. It is on another device too, so its mailbox stays on the relay; only this device\'s notifications were cancelled.',
+unreached: fa ? 'حساب از این دستگاه حذف شد. رله در دسترس نبود؛ پیام‌های مانده در صندوقش طبق مهلت نگه‌داری رله پاک می‌شوند و جز آن هویت کسی نمی‌تواند بازشان کند.' : 'Account removed from this device. The relay could not be reached; what is left in its mailbox expires on the relay\'s own schedule and cannot be opened without that identity.',
+};
+showNotification(said[relay] || said.unreached, relay === 'purged' ? 'success' : 'info');
 }
 /* The accounts card in Settings › Chat, and the switcher sheet. */
 function renderChatAccountsUi() {
@@ -8272,7 +8377,7 @@ open.textContent = fa ? 'رفتن' : 'Switch';
 open.addEventListener('click', () => switchChatAccount(account.n));
 row.append(open);
 }
-if (account.n > 0) {
+if (accounts.length > 1) {
 const remove = document.createElement('button');
 remove.type = 'button';
 remove.className = 'chat-account-remove';
@@ -8302,9 +8407,21 @@ image: account.avatar || '',
 initial: (chatAccountLabel(account).trim()[0] || '?').toUpperCase(),
 }));
 if (api && accounts.length < api.ACCOUNTS_MAX) options.push({ value: 'add', label: fa ? '+ افزودن حساب' : '+ Add account' });
+if (accounts.length > 1) options.push({ value: 'remove', label: fa ? '− حذف یک حساب…' : '− Remove an account…' });
 const choice = await PoorijaDialogs.choose(fa ? 'حساب چت را انتخاب کنید. هر حساب هویت، مخاطبان و گفتگوهای خودش را دارد.' : 'Choose a chat account. Each has its own identity, contacts and conversations.', options, { title: fa ? 'حساب‌ها' : 'Accounts' }).catch(() => null);
 if (!choice) return;
 if (choice === 'add') { await addChatAccount(); return; }
+if (choice === 'remove') {
+const which = await PoorijaDialogs.choose(fa ? 'کدام حساب از این دستگاه حذف شود؟' : 'Which account should be removed from this device?', accounts.map((account) => ({
+value: `a${account.n}`,
+label: `${chatAccountLabel(account)}${account.active ? (fa ? ' (باز)' : ' (open)') : ''}`,
+image: account.avatar || '',
+initial: (chatAccountLabel(account).trim()[0] || '?').toUpperCase(),
+})), { title: fa ? 'حذف حساب' : 'Remove an account', tone: 'danger' }).catch(() => null);
+const n = which ? Number(String(which).slice(1)) : NaN;
+if (Number.isInteger(n)) await removeChatAccount(n);
+return;
+}
 const n = Number(String(choice).slice(1));
 if (Number.isInteger(n)) await switchChatAccount(n);
 }
@@ -8315,7 +8432,9 @@ window.chatAccountList = chatAccountList;
 window.openChatAccountSwitcher = openChatAccountSwitcher;
 window.renderChatAccountsUi = renderChatAccountsUi;
 window.addEventListener('poorija:unlock', () => {
+setTimeout(() => resumeChatAccountRemoval().catch((error) => console.warn('[Accounts] removal did not finish:', error)), 1500);
 setTimeout(() => {
+reportChatAccountRemoved();
 renderChatAccountsUi();
 let switched = null;
 try { switched = sessionStorage.getItem('poorija_account_switched'); sessionStorage.removeItem('poorija_account_switched'); } catch (_error) { switched = null; }
@@ -8370,7 +8489,7 @@ try { const owner = String(await window.PoorijaDesktop.invoke('notice_open_accou
 
 /* ---- the decoy profile, made clean once ---------------------------------------
  *
- * Versions before 2.24.1 opened the decoy over the real profile's memory when it
+ * Versions before 2.24.2 opened the decoy over the real profile's memory when it
  * was entered at the lock screen, and saved what they found into the decoy: the
  * real conversations, the real name and the real chat identity (with which the
  * decoy then went online and kept receiving the real profile's mail, shown under

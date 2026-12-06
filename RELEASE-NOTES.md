@@ -1,3 +1,41 @@
+# P00RIJA Chat 2.24.2
+
+Version 2.24.2 · build chat-v58
+
+**New — removing a chat account from a device**
+
+- Settings → Accounts lists the chat accounts of the open profile: open one,
+  add one, or remove one. The accounts sheet at the top of the chat list has
+  "Remove an account" too. Until now the only remove button was on a card the
+  messenger's settings never showed.
+- Removing asks twice. The account goes from the device with its
+  conversations, contacts, files, history and chat identity; it cannot be
+  brought back except from a backup.
+- The relay is asked to forget it: its mailbox, its waiting messages and its
+  notification registration are deleted there. This device's notification
+  registration for it is cancelled, and the keys its notices opened with go
+  from the app, so a removed account no longer wakes the phone or shows a
+  notice. Its notices still on the screen close.
+- To remove an account that is not open, the app opens it for a moment (the
+  relay deletes only for the account that proves itself), removes it, and comes
+  back to the one that was open.
+- If the account is also on another device, its mailbox stays on the relay for
+  that device; only this device's notifications are cancelled. If the relay
+  cannot be reached, the account still goes from the device and the app says
+  so.
+- Any account can be removed, the first one too, as long as another is left.
+  Removing the first one removes only its chat data, not the profile's
+  passwords and notes. The only account of a profile is not removed this way;
+  the emergency wipe or a reset does that.
+
+**Checked**
+
+- A new suite removes a second account and then the first through the
+  settings page, and checks the relay's mailbox, the push registration, the
+  notice keys, the stored keys and history, and that the profile's other data
+  and the remaining account stay whole. Several accounts, notices, push,
+  UnifiedPush and the settings pages.
+
 # P00RIJA Chat 2.24.1
 
 Version 2.24.1 · build chat-v57

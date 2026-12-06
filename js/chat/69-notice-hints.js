@@ -356,6 +356,40 @@ async function noticeCacheWrite(record) {
   if (!record) { await cache.delete(url); return; }
   await cache.put(url, new Response(JSON.stringify(record), { headers: { 'Content-Type': 'application/json' } }));
 }
+/* An account left this device (2.24.2): the keys its notices opened with go
+   from every place they were kept, and its notices still on screen close. The
+   other accounts' records stay. */
+async function forgetNoticeKeysOf(owner) {
+  const who = String(owner || '');
+  if (!who) return;
+  try {
+    const db = await noticeDbOpen();
+    try {
+      await new Promise((resolve) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').delete(`keys:${who}`);
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+        tx.onabort = resolve;
+      });
+    } finally { db.close(); }
+  } catch (_error) { /* no database here */ }
+  try {
+    if (typeof caches !== 'undefined') {
+      const cache = await caches.open(NOTICE_CACHE);
+      await cache.delete(new URL(`./__notice-keys/${encodeURIComponent(who)}`, location.href).href);
+    }
+  } catch (_error) { /* no cache here */ }
+  try {
+    const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    const shown = registration ? await registration.getNotifications() : [];
+    shown.filter((notice) => notice.data?.account === who).forEach((notice) => notice.close());
+  } catch (_error) { /* nothing shown */ }
+  try {
+    const native = window.__POORIJA_NATIVE_MOBILE__ && /Android/i.test(navigator.userAgent || '') ? window.PoorijaDesktop : null;
+    if (native?.invoke) await native.invoke('notice_keys_native_set', { record: JSON.stringify({ owner: who, profile: who.split(':')[0], off: true, removed: true }) });
+  } catch (_error) { /* the app keeps nothing then */ }
+}
 function noticeKeyTag(mine) { return `${String(mine?.s || '').slice(0, 6)}|${String(mine?.p || '').slice(0, 6)}`; }
 function noticeConfirmedBy(id) {
   const confirmed = chatState.prefs?.noticeConfirmed;
@@ -647,6 +681,7 @@ Object.defineProperties(globalThis, {
   "noticeAccountCount": { get() { return noticeAccountCount; }, set(value) { noticeAccountCount = value; }, configurable: true },
   "NOTICE_CACHE": { get() { return NOTICE_CACHE; }, set() { throw new TypeError('Assignment to constant variable NOTICE_CACHE.'); }, configurable: true },
   "noticeCacheWrite": { get() { return noticeCacheWrite; }, set(value) { noticeCacheWrite = value; }, configurable: true },
+  "forgetNoticeKeysOf": { get() { return forgetNoticeKeysOf; }, set(value) { forgetNoticeKeysOf = value; }, configurable: true },
   "noticeKeyTag": { get() { return noticeKeyTag; }, set(value) { noticeKeyTag = value; }, configurable: true },
   "noticeConfirmedBy": { get() { return noticeConfirmedBy; }, set(value) { noticeConfirmedBy = value; }, configurable: true },
   "noticeKeyStatus": { get() { return noticeKeyStatus; }, set(value) { noticeKeyStatus = value; }, configurable: true },

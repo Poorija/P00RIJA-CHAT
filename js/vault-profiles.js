@@ -911,29 +911,39 @@
      its chat data under poorija_p_<pid>_a<n>_chat_*, so it is still inside the
      profile (purged with it, encrypted with its key) and invisible to the other
      profile. Which accounts exist and which is open is a short record of
-     numbers only (no names): poorija_p_<pid>_accounts. */
+     numbers only (no names): poorija_p_<pid>_accounts.
+
+     Account 0 may be removed too once another exists (2.24.2): the record then
+     says noFirst, the list goes without 0, and the next account added takes
+     number 0 again. Only its chat keys go with it; what lives beside them under
+     poorija_p_<pid>_ (passwords, notes) is the profile's. */
   const ACCOUNTS_MAX = 3;
   const accountCache = new Map();
   function accountsRecordKey(pid) { return `${PROFILE_PREFIX}${pid}_accounts`; }
   function readAccounts(profile) {
     const pid = profile && profile.pid;
-    if (!pid) return { list: [0], active: 0 };
+    if (!pid) return { list: [0], active: 0, noFirst: false };
     if (accountCache.has(pid)) return accountCache.get(pid);
-    let record = { list: [0], active: 0 };
+    let record = { list: [0], active: 0, noFirst: false };
     try {
       const raw = (global.PoorijaVault.__native ? global.PoorijaVault.__native.getItem : global.localStorage.getItem.bind(global.localStorage))(accountsRecordKey(pid));
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && Array.isArray(parsed.list)) {
-        const list = [...new Set([0, ...parsed.list.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < ACCOUNTS_MAX)])].sort();
-        const active = list.includes(Number(parsed.active)) ? Number(parsed.active) : 0;
-        record = { list, active };
+        const named = parsed.list.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < ACCOUNTS_MAX);
+        /* Without 0 only when it was removed and another account is left. */
+        const noFirst = parsed.noFirst === true && named.some((n) => n > 0);
+        const list = [...new Set([...(noFirst ? [] : [0]), ...named])].sort();
+        const active = list.includes(Number(parsed.active)) ? Number(parsed.active) : list[0];
+        record = { list, active, noFirst };
       }
     } catch (_error) { /* a broken record is the one account */ }
     accountCache.set(pid, record);
     return record;
   }
   function writeAccounts(profile, record) {
-    const clean = { list: [...new Set([0, ...record.list])].sort(), active: record.active };
+    const noFirst = record.noFirst === true && record.list.some((n) => n > 0);
+    const list = [...new Set([...(noFirst ? [] : [0]), ...record.list])].sort();
+    const clean = { list, active: list.includes(record.active) ? record.active : list[0], ...(noFirst ? { noFirst: true } : {}) };
     accountCache.set(profile.pid, clean);
     const set = global.PoorijaVault.__native ? global.PoorijaVault.__native.setItem : global.localStorage.setItem.bind(global.localStorage);
     set(accountsRecordKey(profile.pid), JSON.stringify(clean));
@@ -960,7 +970,7 @@
     const record = readAccounts(profile);
     if (!record.list.includes(n)) throw new Error('no such account');
     activeAccount(profile);
-    return writeAccounts(profile, { list: record.list, active: n });
+    return writeAccounts(profile, { list: record.list, active: n, noFirst: record.noFirst });
   }
   /* Once a switch (or the removal of the open account) is decided, this page
      writes no more chat data at all: what it held was flushed just before, and
@@ -971,9 +981,10 @@
   function addAccount(profile) {
     const record = readAccounts(profile);
     if (record.list.length >= ACCOUNTS_MAX) return null;
-    let n = 1;
+    /* A removed first account leaves number 0 free, and nothing of it behind. */
+    let n = record.noFirst ? 0 : 1;
     while (record.list.includes(n)) n += 1;
-    writeAccounts(profile, { list: [...record.list, n], active: record.active });
+    writeAccounts(profile, { list: [...record.list, n], active: record.active, noFirst: record.noFirst && n !== 0 });
     return n;
   }
   /* The key prefix an account's chat data lives under, inside the profile. */
@@ -987,12 +998,16 @@
     const account = n === undefined ? activeAccount(profile) : n;
     return account > 0 ? `${profile.pid}:a${account}` : profile.pid;
   }
-  /* Removes an account other than the first, with everything it stored here. */
+  /* Removes an account, with everything it stored here. The last one left
+     stays: a profile without a chat account is what resetting the chat is for. */
   function removeAccount(profile, n) {
-    if (!(n > 0)) throw new Error('the first account cannot be removed');
     const record = readAccounts(profile);
-    if (!record.list.includes(n)) return false;
-    const prefix = `${PROFILE_PREFIX}${profile.pid}_a${n}_`;
+    if (!Number.isInteger(n) || !record.list.includes(n)) return false;
+    if (record.list.length < 2) throw new Error('the only account cannot be removed');
+    /* Account n > 0: everything under its own prefix. Account 0: its chat keys
+       and its history segments only (poorija_p_<pid>_chat_*, ids
+       poorija_p_<pid>_chat_history|...), never the profile's other keys. */
+    const prefix = n > 0 ? `${PROFILE_PREFIX}${profile.pid}_a${n}_` : `${PROFILE_PREFIX}${profile.pid}_chat_`;
     const doomed = [];
     for (let i = 0; i < global.localStorage.length; i++) {
       const key = global.localStorage.key(i);
@@ -1011,7 +1026,8 @@
         tx.onabort = () => db.close();
       };
     } catch (_error) { /* no database here */ }
-    writeAccounts(profile, { list: record.list.filter((item) => item !== n), active: record.active === n ? 0 : record.active });
+    const left = record.list.filter((item) => item !== n);
+    writeAccounts(profile, { list: left, active: record.active === n ? left[0] : record.active, noFirst: record.noFirst || n === 0 });
     return true;
   }
 

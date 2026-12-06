@@ -43,8 +43,8 @@ object NoticeHint {
        pid:aN for a second or third account), and "open" = the open profile:
        only the open profile's accounts are used, so opening the decoy profile
        does not leave the real contacts' names readable on its lock screen. A
-       record with "off" removes that account's keys. The single "record" of
-       earlier versions goes. */
+       record with "off" removes that account's keys, and one with "removed" its
+       notices too. The single "record" of earlier versions goes. */
     @JvmStatic
     fun set(context: Context, json: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -55,6 +55,8 @@ object NoticeHint {
             val profile = record.optString("profile")
             if (profile.isNotBlank()) prefs.putString(OPEN, profile)
             if (record.optBoolean("off")) prefs.remove("$KEY:$owner") else prefs.putString("$KEY:$owner", json)
+            /* The account itself left this phone: its notices still on screen go too. */
+            if (record.optBoolean("removed")) NoticeStack.clearOwner(context, owner)
         }
         prefs.apply()
     }

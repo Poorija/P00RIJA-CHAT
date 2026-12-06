@@ -134,7 +134,7 @@ try {
   const settings = await press(page, 'settings');
   check('Settings is the settings tab', settings.tab === 'settings' && settings.lit.join() === 'settings' && settings.title === 'Settings');
   check('with a row for everything the bar does not carry',
-    settings.rows.join(' ') === 'profile devices local notifications privacy data appearance language connection help about lock', settings.rows.join(' '));
+    settings.rows.join(' ') === 'profile accounts devices local notifications privacy data appearance language connection help about lock', settings.rows.join(' '));
   check('Saved messages and Recent calls are not in Settings: they live in Chats and Calls', !settings.rows.includes('saved') && !settings.rows.includes('calls'));
   const hero = await page.evaluate(() => ({
     card: Boolean(document.querySelector('#msgrSettingsList .msgr-hero-card')),

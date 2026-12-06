@@ -917,8 +917,61 @@ async function emergencyWipeChat({ purgeRelay = true, waitMs = 1500 } = {}) {
 }
 window.__emergencyWipeChat = emergencyWipeChat;
 
+/* The chat module's part of removing the open account from this device
+   (2.24.2). The relay is asked to drop its mailbox, beacons and push rows
+   (purge-me, which it does only for a socket that proved the identity) unless
+   the account lives on another device too: that device still reads the same
+   mailbox, so then only this device's push rows go (the app does that by
+   endpoint). Then the notice keys go, and nothing reconnects: the page is
+   about to reload into another account. */
+async function leaveAccountHere({ waitMs = 4000 } = {}) {
+  const report = { relayPurged: false, removed: 0, keptForOtherDevices: false, refused: '' };
+  const owner = typeof noticeOwner === 'function' ? noticeOwner() : '';
+  if (chatState.hasLinkedDevices || chatState.profile?.hasLinkedDevices) {
+    report.keptForOtherDevices = true;
+  } else if (chatState.ws?.readyState === WebSocket.OPEN) {
+    /* The relay proves the socket's identity a moment after it connects; asked
+       before that it refuses with identity-unverified, so it is asked again. */
+    const askOnce = () => new Promise((resolve) => {
+      const socket = chatState.ws;
+      const onMessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data?.type === 'purged') {
+            socket.removeEventListener('message', onMessage);
+            resolve({ ok: !data.refused, removed: Number(data.removed || 0), refused: String(data.refused || '') });
+          }
+        } catch (_error) { /* not ours */ }
+      };
+      socket.addEventListener('message', onMessage);
+      setTimeout(() => { socket.removeEventListener('message', onMessage); resolve({ ok: false, removed: 0, refused: 'timeout' }); }, waitMs);
+      socket.send(JSON.stringify({ type: 'purge-me' }));
+    });
+    try {
+      let outcome = await askOnce();
+      for (let tries = 0; tries < 6 && outcome.refused === 'identity-unverified'; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        outcome = await askOnce();
+      }
+      report.relayPurged = outcome.ok;
+      report.removed = outcome.removed;
+      report.refused = outcome.refused;
+    } catch (error) {
+      report.refused = String(error?.message || error);
+    }
+  } else {
+    report.refused = 'offline';
+  }
+  try { await forgetNoticeKeysOf(owner); } catch (_error) { /* best effort */ }
+  chatState.shouldReconnect = false;
+  try { clearReconnectTimer(); } catch (_error) { /* never scheduled */ }
+  try { chatState.ws?.close?.(); } catch (_error) { /* already gone */ }
+  return report;
+}
+
 window.PoorijaChat = Object.assign(window.PoorijaChat || {}, {
   emergencyWipe: emergencyWipeChat,
+  leaveAccountHere,
   identityFingerprint: () => chatState.identity?.fingerprint || '',
   /* The fingerprint, loading or minting the identity if this page has not
      needed it yet.
@@ -1060,4 +1113,5 @@ Object.defineProperties(globalThis, {
   "isChatInitialized": { get() { return isChatInitialized; }, set(value) { isChatInitialized = value; }, configurable: true },
   "lazyInitChatModule": { get() { return lazyInitChatModule; }, set(value) { lazyInitChatModule = value; }, configurable: true },
   "emergencyWipeChat": { get() { return emergencyWipeChat; }, set(value) { emergencyWipeChat = value; }, configurable: true },
+  "leaveAccountHere": { get() { return leaveAccountHere; }, set(value) { leaveAccountHere = value; }, configurable: true },
 });

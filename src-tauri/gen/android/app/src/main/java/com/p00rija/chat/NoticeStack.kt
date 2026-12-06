@@ -303,6 +303,20 @@ object NoticeStack {
         if (kept.length() == 0) try { NotificationManagerCompat.from(context).cancel(tagFor(owner), SUMMARY_ID) } catch (_: Throwable) {}
     }
 
+    /** One account was removed from this phone: its notices go, and the
+        list of them with it. The other accounts' notices stay. */
+    @JvmStatic
+    fun clearOwner(context: Context, owner: String) {
+        val list = load(context, owner)
+        val tag = tagFor(owner)
+        try {
+            val manager = NotificationManagerCompat.from(context)
+            for (i in 0 until list.length()) list.optJSONObject(i)?.let { manager.cancel(tag, it.optInt("nid")) }
+            manager.cancel(tag, SUMMARY_ID)
+        } catch (_: Throwable) {}
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(keyFor(owner)).apply()
+    }
+
     /** The app is open: every message notice has been seen there. */
     @JvmStatic
     fun clearAll(context: Context) {
