@@ -70,7 +70,7 @@ html.msgr .poorija-dialog-btn, html.msgr .poorija-dialog-btn:focus, html.msgr .p
 html.msgr .poorija-dialog-actions { border-top: 0; }
 html.msgr .poorija-dialog-actions > .poorija-dialog-btn { border-top: 0.5px solid var(--sep); }
 html.msgr .poorija-dialog-actions > .poorija-dialog-btn + .poorija-dialog-btn { border-inline-start: 0; }
-html.msgr .poorija-dialog-btn.is-danger, html.msgr .poorija-dialog-ok.is-danger, html.msgr .poorija-dialog-btn.danger { color: var(--red); }
+html.msgr .poorija-dialog-btn.is-danger, html.msgr .poorija-dialog-ok.is-danger, html.msgr .poorija-dialog-btn.danger { color: var(--red); font-weight: 600; background: color-mix(in srgb, var(--red) 14%, transparent); }
 html.msgr .poorija-dialog-choices { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 html.msgr .poorija-dialog-choice {
   padding: 10px 14px;
@@ -82,6 +82,9 @@ html.msgr .poorija-dialog-choice {
   font-size: calc(16px * var(--fs, 1));
   text-align: start;
 }
+/* A choice that destroys something (remove an account): red, as its confirmations are. */
+html.msgr .poorija-dialog-choice.is-danger,
+html.msgr .poorija-dialog-choices.is-danger .poorija-dialog-choice { color: var(--red); font-weight: 600; background: color-mix(in srgb, var(--red) 14%, transparent); }
 html.msgr .poorija-dialog-choice-hint { display: block; margin-top: 2px; font-size: calc(13px * var(--fs, 1)); color: var(--label-2); }
 
 /* ---- toasts ---------------------------------------------------------------------- */

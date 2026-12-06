@@ -11,7 +11,7 @@
 
 [**English**](#-english) · [**فارسی**](#-فارسی) · [Install](#install-the-server) · [Native apps](#native-apps) · [Release notes](RELEASE-NOTES.md) · [Support](#support-the-project--حمایت-از-پروژه)
 
-Version 2.24.2 · build chat-v58 · AGPL-3.0-only
+Version 2.24.2 · build chat-v59 · AGPL-3.0-only
 
 <img src="docs/screenshots/chats-light.png" alt="Chats" width="19%"> <img src="docs/screenshots/thread-light.png" alt="A conversation" width="19%"> <img src="docs/screenshots/thread-dark.png" alt="A conversation, dark" width="19%"> <img src="docs/screenshots/calls-dark.png" alt="Calls" width="19%"> <img src="docs/screenshots/settings-dark.png" alt="Settings" width="19%">
 

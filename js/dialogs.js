@@ -126,7 +126,7 @@
       config.choices.forEach((choice, index) => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'poorija-dialog-choice';
+        button.className = `poorija-dialog-choice${choice.danger ? ' is-danger' : ''}`;
         button.dataset.choiceValue = String(choice.value ?? index);
         button.textContent = String(choice.label ?? choice.value ?? '');
         /* A face before the label (the accounts sheet): an image data: URL

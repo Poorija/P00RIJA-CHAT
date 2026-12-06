@@ -6292,6 +6292,8 @@ html.msgr .poorija-dialog-actions > .poorija-dialog-btn + .poorija-dialog-btn {
 }
 html.msgr .poorija-dialog-btn.is-danger, html.msgr .poorija-dialog-ok.is-danger, html.msgr .poorija-dialog-btn.danger {
   color: var(--red) !important;
+  font-weight: 600 !important;
+  background: color-mix(in srgb, var(--red) 14%, transparent) !important;
 }
 html.msgr .poorija-dialog-choices {
   padding: 0 12px 12px !important;
@@ -6308,6 +6310,12 @@ html.msgr .poorija-dialog-choice {
   font: inherit !important;
   font-size: calc(16px * var(--fs, 1)) !important;
   text-align: start !important;
+}
+html.msgr .poorija-dialog-choice.is-danger,
+html.msgr .poorija-dialog-choices.is-danger .poorija-dialog-choice {
+  color: var(--red) !important;
+  font-weight: 600 !important;
+  background: color-mix(in srgb, var(--red) 14%, transparent) !important;
 }
 html.msgr .poorija-dialog-choice-hint {
   display: block !important;

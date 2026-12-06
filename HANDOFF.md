@@ -2,7 +2,7 @@
 
 For the next person, or the next AI agent, to pick this up without asking.
 
-Package version: **2.24.2** (build chat-v58).
+Package version: **2.24.2** (build chat-v59).
 
 ## What this is
 

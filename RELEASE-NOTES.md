@@ -1,6 +1,6 @@
 # P00RIJA Chat 2.24.2
 
-Version 2.24.2 · build chat-v58
+Version 2.24.2 · build chat-v59
 
 **New — removing a chat account from a device**
 
@@ -27,6 +27,9 @@ Version 2.24.2 · build chat-v58
   Removing the first one removes only its chat data, not the profile's
   passwords and notes. The only account of a profile is not removed this way;
   the emergency wipe or a reset does that.
+- The buttons that remove an account ("Remove an account…" and both
+  confirmations) are red, like every other action that cannot be undone
+  (build chat-v59).
 
 **Checked**
 

@@ -27,7 +27,7 @@ const APP_BUILD_TAG = (() => {
     const found = /[?&]v=\d+\.\d+\.\d+-([A-Za-z0-9._-]+)/.exec(src);
     if (found) return found[1];
   } catch (_error) { /* no document, or no currentScript */ }
-  return 'chat-v58';
+  return 'chat-v59';
 })();
 /* The About page prints the version. Reading it from here rather than from a
    literal in the markup is what keeps the two from drifting apart again —
@@ -5428,7 +5428,7 @@ document.addEventListener('visibilitychange', () => {
 if (!document.hidden) checkForUpdate();
 });
 navigator.serviceWorker.addEventListener('controllerchange', () => {
-const reloadKey = 'poorija-sw-reload-2.24.2-chat-v58';
+const reloadKey = 'poorija-sw-reload-2.24.2-chat-v59';
 if (pwaReloadedForUpdate || sessionStorage.getItem(reloadKey) === '1') return;
 pwaReloadedForUpdate = true;
 sessionStorage.setItem(reloadKey, '1');
@@ -5441,7 +5441,7 @@ window.addEventListener('load', () => {
    URL had stopped changing, and tools/check-versions.cjs could not see it
    because it only asked whether this file mentions the tag anywhere, which
    the reload key above already satisfied. It is checked by itself now. */
-navigator.serviceWorker.register('./sw.js?v=2.24.2-chat-v58', { scope: './' }).then((registration) => {
+navigator.serviceWorker.register('./sw.js?v=2.24.2-chat-v59', { scope: './' }).then((registration) => {
 state.pwa.swReady = true;
 registration.update?.();
 setInstallButtonsVisibility();
@@ -8232,12 +8232,12 @@ const label = chatAccountLabel(account);
 const first = await PoorijaDialogs.confirm(fa
 ? `حساب «${label}» از این دستگاه حذف شود؟ همهٔ گفتگوها، مخاطبان، فایل‌ها و هویت چت آن از این دستگاه پاک می‌شود، و از رله خواسته می‌شود صندوق و ثبت اعلانش را پاک کند.`
 : `Remove the account "${label}" from this device? All its conversations, contacts, files and its chat identity go from this device, and the relay is asked to delete its mailbox and its notification registration.`,
-{ tone: 'danger', okLabel: fa ? 'ادامه' : 'Continue' });
+{ tone: 'danger', danger: true, okLabel: fa ? 'ادامه' : 'Continue' });
 if (!first) return false;
 const second = await PoorijaDialogs.confirm(fa
 ? `آخرین تأیید: حساب «${label}» برای همیشه حذف شود؟ جز از پشتیبان برنمی‌گردد.`
 : `Last confirmation: remove "${label}" for good? It cannot be brought back except from a backup.`,
-{ tone: 'danger', okLabel: fa ? 'حذف برای همیشه' : 'Remove for good' });
+{ tone: 'danger', danger: true, okLabel: fa ? 'حذف برای همیشه' : 'Remove for good' });
 if (!second) return false;
 if (!account.active) {
 const back = api.activeAccount(profile);
@@ -8407,7 +8407,7 @@ image: account.avatar || '',
 initial: (chatAccountLabel(account).trim()[0] || '?').toUpperCase(),
 }));
 if (api && accounts.length < api.ACCOUNTS_MAX) options.push({ value: 'add', label: fa ? '+ افزودن حساب' : '+ Add account' });
-if (accounts.length > 1) options.push({ value: 'remove', label: fa ? '− حذف یک حساب…' : '− Remove an account…' });
+if (accounts.length > 1) options.push({ value: 'remove', label: fa ? '− حذف یک حساب…' : '− Remove an account…', danger: true });
 const choice = await PoorijaDialogs.choose(fa ? 'حساب چت را انتخاب کنید. هر حساب هویت، مخاطبان و گفتگوهای خودش را دارد.' : 'Choose a chat account. Each has its own identity, contacts and conversations.', options, { title: fa ? 'حساب‌ها' : 'Accounts' }).catch(() => null);
 if (!choice) return;
 if (choice === 'add') { await addChatAccount(); return; }
@@ -8417,7 +8417,7 @@ value: `a${account.n}`,
 label: `${chatAccountLabel(account)}${account.active ? (fa ? ' (باز)' : ' (open)') : ''}`,
 image: account.avatar || '',
 initial: (chatAccountLabel(account).trim()[0] || '?').toUpperCase(),
-})), { title: fa ? 'حذف حساب' : 'Remove an account', tone: 'danger' }).catch(() => null);
+})), { title: fa ? 'حذف حساب' : 'Remove an account', tone: 'danger', danger: true }).catch(() => null);
 const n = which ? Number(String(which).slice(1)) : NaN;
 if (Number.isInteger(n)) await removeChatAccount(n);
 return;
